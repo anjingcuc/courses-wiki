@@ -1,0 +1,76 @@
+{
+  "levelId": "terminal-rift",
+  "questions": [
+    {
+      "id": "cli-batch-operations",
+      "q": "哪项任务最能体现 CLI 相较 GUI 的优势？",
+      "opts": [
+        "逐次打开窗口，手动重复同一组点击",
+        "编写命令脚本，对一批文件执行同一操作",
+        "依靠桌面图标的美观程度完成任务",
+        "只通过拖动窗口改变屏幕布局"
+      ],
+      "a": 1,
+      "explain": "CLI 便于精确表达操作并组合成脚本，因此适合批量任务与自动化；GUI 则通常降低了初学者的使用门槛。",
+      "intelRef": "gui-cli"
+    },
+    {
+      "id": "cli-terminal-emulator",
+      "q": "下列哪一个属于终端模拟器？",
+      "opts": ["Windows Terminal", "PowerShell", "cmd", "Windows 资源管理器"],
+      "a": 0,
+      "explain": "Windows Terminal 是承载输入输出的终端模拟器；PowerShell 与 cmd 是 Shell，Windows 资源管理器则属于 GUI Shell。",
+      "intelRef": "terminal-shell"
+    },
+    {
+      "id": "cli-conhost-cmd",
+      "q": "在经典“命令提示符”窗口中，conhost.exe 与 cmd.exe 分别承担什么角色？",
+      "opts": [
+        "两者都是磁盘分区工具",
+        "conhost.exe 是 Shell，cmd.exe 只负责显示桌面",
+        "conhost.exe 提供终端模拟器，cmd.exe 是解释命令的 Shell",
+        "两者都是用于浏览网页的 GUI Shell"
+      ],
+      "a": 2,
+      "explain": "原正文以“命令提示符”为例说明两个组成部分：conhost.exe 承载终端界面，cmd.exe 负责解释并执行命令。",
+      "intelRef": "terminal-shell"
+    },
+    {
+      "id": "cli-tab-completion",
+      "q": "在 PowerShell 中，需要快速补全命令或路径时应优先尝试哪个按键？",
+      "opts": ["Esc", "Tab", "Print Screen", "Caps Lock"],
+      "a": 1,
+      "explain": "原正文的快捷键清单指出，Tab 可自动补全命令；方向键用于翻看历史记录。",
+      "intelRef": "powershell-shortcuts"
+    },
+    {
+      "id": "cli-environment-scope",
+      "q": "关于 Windows 用户变量与系统变量的作用范围，哪项描述正确？",
+      "opts": [
+        "用户变量必然控制所有账户，系统变量只对当前账户生效",
+        "两者都只影响桌面壁纸，不影响命令运行",
+        "用户变量对当前用户生效，系统变量具有全局作用范围",
+        "系统变量只能保存最近打开的文件"
+      ],
+      "a": 2,
+      "explain": "用户变量与当前用户关联；系统变量由操作系统定义并面向系统全局。两者都可为进程提供运行信息。",
+      "intelRef": "environment-path"
+    },
+    {
+      "id": "cli-read-path",
+      "q": "在 PowerShell 中，哪条命令可显示当前 Path 环境变量的值？",
+      "opts": ["$env:Path", "Get-Process", "Set-Location", "Clear-Host"],
+      "a": 0,
+      "explain": "PowerShell 通过 env: 驱动器访问环境变量；$env:Path 表示读取 Path 的值。",
+      "intelRef": "environment-path"
+    },
+    {
+      "id": "cli-interrupt-command",
+      "q": "需要中断 PowerShell 中正在运行的命令或脚本时，应使用哪组快捷键？",
+      "opts": ["Ctrl+C", "Ctrl+P", "Alt+F4", "Ctrl+S"],
+      "a": 0,
+      "explain": "原正文的快捷键说明中，CTRL+C 用于中断当前指令或脚本；它不会保存或打印该命令。",
+      "intelRef": "powershell-shortcuts"
+    }
+  ]
+}

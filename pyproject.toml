@@ -12,5 +12,18 @@ dependencies = [
     "pyyaml>=6.0.0",
 ]
 
+[dependency-groups]
+dev = [
+    "playwright>=1.56.0",
+    "pytest>=8.4.0",
+    "pytest-playwright>=0.7.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "game: 《智域守望》构建产物浏览器端到端测试",
+]
+
 [tool.uv]
 index-url = "https://mirrors.aliyun.com/pypi/simple"

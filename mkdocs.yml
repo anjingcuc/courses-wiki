@@ -140,6 +140,9 @@ markdown_extensions:
 
 extra_css:
   - stylesheets/pyv2.css
+  - stylesheets/aissop-game.css
 
 extra_javascript:
   - javascripts/pyv2-loader.js
+  - javascripts/aissop-intel.js
+  - javascripts/aissop-game.js

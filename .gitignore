@@ -12,3 +12,7 @@ ENV/
 site/
 # Generated from teaching-innovation-deck/ during local/CI builds
 docs/innovation-report/
+
+# Browser test diagnostics
+test-results/
+.pytest_cache/

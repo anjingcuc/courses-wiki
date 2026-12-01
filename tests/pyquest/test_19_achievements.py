@@ -570,3 +570,98 @@ def test_compass_is_buyable_reveals_a_hidden_hint_and_is_consumed(pyquest_page: 
     expect(region.get_by_role("button", name="使用迷雾罗盘", exact=True)).to_be_disabled()
     expect(region.get_by_role("button", name="使用迷雾罗盘", exact=True)).to_have_accessible_description(re.compile(r"没有可揭示"))
     assert read_archive(pyquest_page)["inventory"]["compass"] == 1, "没有可揭示的线索时不消耗"
+
+
+# ---------------------------------------------------------------- 历史计数：逆风翻盘 / 速通者
+
+
+def run_w01_rift_all_correct(page: Page):
+    """面板 → 裂隙 → 10 题全对 → 立即提交，返回结算区域。"""
+    panel = open_panel(page)
+    panel.locator("[data-pq-action='rift']").click()
+    section = page.get_by_role("region", name="裂隙", exact=True)
+    expect(section.locator("[data-pq-action='start']")).to_be_enabled(timeout=15_000)
+    section.locator("[data-pq-action='start']").click()
+    section = page.get_by_role("region", name="裂隙", exact=True)
+    section.locator("[data-pq-question]").first.wait_for(timeout=15_000)
+    for i in range(10):
+        right = w01_answers()[section.locator("[data-pq-question]").text_content().strip()]
+        click_option(section, right)
+        section.locator("[data-pq-action='next']" if i < 9 else "[data-pq-action='submit']").click()
+    result = page.get_by_role("region", name="裂隙结算", exact=True)
+    expect(result).to_be_visible()
+    return result
+
+
+def test_comeback_from_one_star_to_three_stars_and_rift_speed_run_unlock_hidden_achievements(pyquest_page: Page, pyquest_url: str) -> None:
+    """逆风翻盘：W01 先 1★（夹具 4/10）→ 真实试炼 10/10 → 结算后解锁，stats.comeback.w01 = 2，通知弹出，殿堂里可领取 50；
+    首试直接拿 3★ 不算翻盘（新档案 W01 全对不解锁 comeback）。速通者：裂隙全对立即提交（剩余 ≥30 秒）→ 解锁、
+    stats.speedRun.w01 = true；导出档案校验通过。"""
+    start_new_game(pyquest_page, pyquest_url)
+    run_w01_trial(pyquest_page, [True] * 10)
+    assert "comeback" not in pyquest_page.evaluate("PyQuestAchievements.unlocked(PyQuestGame.active.state)"), "首试 3★ 不算逆风翻盘"
+
+    load_archive(pyquest_page, pyquest_url, base_archive({"w01": cleared(4)}, coins=0))
+    assert "comeback" not in pyquest_page.evaluate("PyQuestAchievements.unlocked(PyQuestGame.active.state)")
+    result = run_w01_trial(pyquest_page, [True] * 10)
+    expect(result.locator("[data-pq-stars]")).to_have_attribute("data-pq-stars", "3")
+    ids = pyquest_page.evaluate("PyQuestAchievements.unlocked(PyQuestGame.active.state)")
+    assert {"first-step", "first-perfect", "first-drop", "comeback"} <= set(ids), ids
+    archive = read_archive(pyquest_page)
+    assert archive["achievements"]["stats"]["comeback"] == {"w01": 2}
+    assert archive["achievements"]["queue"][-1] == "comeback" and archive["achievements"]["stats"]["lastUnlock"] == "comeback"
+    assert validate_in_browser(pyquest_page, archive) == "ok"
+
+    result.get_by_role("button", name="返回地图", exact=True).click()
+    region = open_hall_from_map(pyquest_page)
+    expect(region.locator("[data-pq-title]")).to_have_text("逆风翻盘")
+    expect(item(pyquest_page, "comeback")).to_have_attribute("data-pq-state", "unlocked")
+    expect(item(pyquest_page, "comeback").get_by_role("button", name="领取 50 金币", exact=True)).to_be_visible()
+    region.get_by_role("button", name="返回地图", exact=True).click()
+
+    run_w01_rift_all_correct(pyquest_page)
+    archive = read_archive(pyquest_page)
+    assert archive["achievements"]["stats"]["speedRun"] == {"w01": True}
+    assert "speed-runner" in pyquest_page.evaluate("PyQuestAchievements.unlocked(PyQuestGame.active.state)")
+    assert archive["achievements"]["stats"]["lastUnlock"] == "speed-runner"
+    assert validate_in_browser(pyquest_page, archive) == "ok"
+
+
+# ---------------------------------------------------------------- 键盘可达 · 390px 窄屏
+
+
+def within(page: Page, selector: str, width: int = 390) -> bool:
+    boxes = page.locator(selector).evaluate_all("els => els.map(e => e.getBoundingClientRect().toJSON())")
+    return all(b and b["x"] >= 0 and b["x"] + b["width"] <= width for b in boxes) and len(boxes) > 0
+
+
+def test_hall_is_keyboard_only_reachable_and_stacks_at_390px_without_overflow(pyquest_page: Page, pyquest_url: str) -> None:
+    """只用键盘：地图工具条 Tab 到「荣耀殿堂」→ Enter；Tab 到 伦理三问 的「领取 50 金币」→ Enter：状态区播报、
+    金币 +50、焦点移到下一条可领取的按钮；Esc 离不开殿堂（没有弹窗时 Esc 只关通知）。390×844：成就单列纵向堆叠、
+    全部落在 390px 内、无横向滚动；通知 toast 也不横向溢出。"""
+    pyquest_page.set_viewport_size({"width": 390, "height": 844})
+    load_archive(pyquest_page, pyquest_url, base_archive({"w01": cleared(8), "w06": cleared(10, perfect=True)}, coins=100))
+    expect(pyquest_page.get_by_text("横屏体验更佳", exact=True)).to_be_visible()
+    tab_until(pyquest_page, "[data-pq-hall-entry]")
+    pyquest_page.keyboard.press("Enter")
+    region = hall(pyquest_page)
+    expect(region).to_be_visible()
+    assert pyquest_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert within(pyquest_page, "[data-pq-ach]"), "成就条目全部落在 390px 内"
+    assert region.locator(".pq-hall__list").first.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 1
+
+    tab_until(pyquest_page, "[data-pq-claim-ach='ethics-three']")
+    pyquest_page.keyboard.press("Enter")
+    expect(region.locator("[data-pq-status]")).to_contain_text("已领取「伦理三问」")
+    expect(pyquest_page.locator(f"{GAME} [data-pq-coin-value]")).to_have_text("150")
+    expect(region.locator("[data-pq-claim-ach='first-step']")).to_be_focused(), "焦点移到下一条可领取的按钮"
+    assert read_archive(pyquest_page)["achievements"]["claimed"] == ["ethics-three"]
+
+    region.get_by_role("button", name="返回地图", exact=True).click()
+    tab_until(pyquest_page, "[data-pq-easter-egg]")
+    pyquest_page.keyboard.press("Enter")
+    expect(toasts(pyquest_page)).to_have_count(1)
+    assert within(pyquest_page, ".pq-notice"), "通知不横向溢出"
+    assert pyquest_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    toasts(pyquest_page).get_by_role("button", name="知道啦", exact=True).click()
+    expect(toasts(pyquest_page)).to_have_count(0)

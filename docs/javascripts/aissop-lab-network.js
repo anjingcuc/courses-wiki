@@ -140,6 +140,8 @@
     var workbench = element("div", "zg-lab-workbench");
     var left = element("div", "zg-lab-workbench-left");
     var right = element("div", "zg-lab-workbench-right");
+    var results = element("div", "zg-lab-results");
+    left.appendChild(results);
     left.appendChild(element("p", "zg-lab-brief", scene.brief));
     var list = element("ul", "zg-lab-requirements");
     list.setAttribute("aria-label", "接入需求");
@@ -187,7 +189,7 @@
     workbench.appendChild(left);
     workbench.appendChild(right);
     frame.challenge.appendChild(workbench);
-    frame.finish(left);
+    frame.finish(results);
 
     function verdictFor(mode) {
       var failures = scene.requirements.filter(function (requirement) {

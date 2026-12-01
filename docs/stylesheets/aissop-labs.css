@@ -220,7 +220,7 @@
   border-color: var(--zg-gold);
   background: rgba(60, 46, 12, 0.5);
 }
-.zg-root .zg-lab-card {
+.zg-root .zg-lab-cmd {
   display: grid;
   gap: 4px;
   min-width: 220px;
@@ -229,33 +229,33 @@
   text-align: left;
   cursor: grab;
 }
-.zg-root .zg-lab-card:active {
+.zg-root .zg-lab-cmd:active {
   cursor: grabbing;
 }
-.zg-lab-card-label {
+.zg-lab-cmd-label {
   color: #effdff;
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 18px;
   overflow-wrap: anywhere;
 }
-.zg-lab-card-note {
+.zg-lab-cmd-note {
   color: #8ca8c7;
   font-size: 14px;
 }
-.zg-lab-card.is-on-track {
+.zg-lab-cmd.is-on-track {
   border-color: var(--zg-gold);
 }
-.zg-lab-card-slot {
+.zg-lab-cmd-slot {
   color: var(--zg-gold);
   font-size: 13px;
   letter-spacing: 0.1em;
 }
-.zg-root .zg-lab-card.is-sealed {
+.zg-root .zg-lab-cmd.is-sealed {
   border-color: rgba(255, 173, 192, 0.6);
   background: repeating-linear-gradient(135deg, rgba(60, 20, 30, 0.9) 0 10px, rgba(30, 12, 20, 0.9) 10px 20px);
   cursor: not-allowed;
 }
-.zg-root .zg-lab-card.is-sealed .zg-lab-card-label {
+.zg-root .zg-lab-cmd.is-sealed .zg-lab-cmd-label {
   text-decoration: line-through;
 }
 .zg-lab-track-empty {
@@ -304,7 +304,7 @@
 .zg-lab-output-stream.is-file {
   color: #ffe2a3;
 }
-.zg-lab-card-seal {
+.zg-lab-cmd-seal {
   color: #ffadc0;
   font-size: 13px;
   font-weight: 800;
@@ -448,4 +448,57 @@
 .zg-lab-matrix-verdict.is-bad {
   color: #ffadc0;
   font-weight: 800;
+}
+
+/* 反馈与解释置于工作台左栏顶部，无需滚动即可见。 */
+.zg-lab-results {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border-left: 4px solid transparent;
+  border-radius: 10px;
+}
+.zg-lab-results:has(.is-wrong) {
+  border-left-color: #ffadc0;
+  background: rgba(70, 20, 32, 0.35);
+}
+.zg-lab-results:has(.is-correct) {
+  border-left-color: #83f4c5;
+  background: rgba(16, 56, 44, 0.35);
+}
+.zg-lab-results .zg-lab-feedback:empty {
+  min-height: 0;
+}
+/* 覆盖 Material 的 .md-typeset code 浅色配色，合成数据与命令卡沿用深色终端配色。 */
+.zg-root .zg-lab-lines {
+  color: #c7f9ff;
+  background: #030814;
+  box-shadow: none;
+}
+.zg-root .zg-lab-cmd-label {
+  padding: 0;
+  color: #effdff;
+  background: none;
+  box-shadow: none;
+}
+.zg-lab-workbench .zg-lab-results .zg-lab-feedback,
+.zg-lab-workbench .zg-lab-results .zg-lab-explanation {
+  margin: 0;
+}
+/* 枢纽：三张实验卡片在 1366×768 下尽量同屏。 */
+.zg-lab-hub .zg-lab-heading {
+  margin: 12px 0 14px;
+}
+.zg-lab-hub .zg-lab-card {
+  padding: 18px 28px 22px;
+}
+.zg-lab-hub .zg-lab-card + .zg-lab-card {
+  margin-top: 16px;
+}
+.zg-lab-hub .zg-lab-scene-list {
+  margin-top: 14px;
+}
+.zg-root .zg-lab-hub .zg-lab-scene {
+  min-height: 104px;
+  padding: 14px 20px;
 }

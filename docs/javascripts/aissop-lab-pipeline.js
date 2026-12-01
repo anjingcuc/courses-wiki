@@ -293,18 +293,18 @@
     }
 
     function cardButton(card, inTrack, position) {
-      var node = element("button", "zg-lab-card" + (card.kind === "sealed" ? " is-sealed" : "") + (inTrack ? " is-on-track" : ""));
+      var node = element("button", "zg-lab-cmd" + (card.kind === "sealed" ? " is-sealed" : "") + (inTrack ? " is-on-track" : ""));
       node.setAttribute("data-card-id", card.id);
       node.setAttribute("draggable", locked ? "false" : "true");
       node.disabled = locked;
-      node.appendChild(element("code", "zg-lab-card-label", card.label));
-      node.appendChild(element("span", "zg-lab-card-note", card.note));
+      node.appendChild(element("code", "zg-lab-cmd-label", card.label));
+      node.appendChild(element("span", "zg-lab-cmd-note", card.note));
       if (card.kind === "sealed") {
         node.setAttribute("aria-label", "已封存：" + card.label + "。选择后查看说明");
-        node.insertBefore(element("span", "zg-lab-card-seal", "已封存"), node.firstChild);
+        node.insertBefore(element("span", "zg-lab-cmd-seal", "已封存"), node.firstChild);
       } else if (inTrack) {
         node.setAttribute("aria-label", "第 " + (position + 1) + " 段：" + card.label + "。← → 调整顺序，Delete 取下");
-        node.appendChild(element("span", "zg-lab-card-slot", "第 " + (position + 1) + " 段"));
+        node.appendChild(element("span", "zg-lab-cmd-slot", "第 " + (position + 1) + " 段"));
       } else {
         node.setAttribute("aria-label", "加入：" + card.label);
       }
@@ -463,6 +463,8 @@
     var workbench = element("div", "zg-lab-workbench");
     var left = element("div", "zg-lab-workbench-left");
     var right = element("div", "zg-lab-workbench-right");
+    var results = element("div", "zg-lab-results");
+    left.appendChild(results);
     left.appendChild(element("p", "zg-lab-brief", scene.brief));
     left.appendChild(dataBlock(scene));
     left.appendChild(output);
@@ -480,7 +482,7 @@
     workbench.appendChild(left);
     workbench.appendChild(right);
     frame.challenge.appendChild(workbench);
-    frame.finish(left);
+    frame.finish(results);
 
     clearButton.addEventListener("click", function () {
       if (locked) return;

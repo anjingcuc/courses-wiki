@@ -193,7 +193,13 @@
   };
 
   Game.prototype.startNewGame = function () {
+    // 新档案沿用玩家已选的设置：无档案时是开局前在「设置」里记下的临时设置（#59），
+    // 有档案重开时是旧档案的设置——重置进度不重置动效减弱这类无障碍偏好。只拷显式的布尔值，其余留默认。
+    var carried = this.state ? this.state.settings : this.guestSettings;
     this.state = Core.createArchive();
+    ["reducedMotion", "sfx", "music"].forEach(function (key) {
+      if (carried && typeof carried[key] === "boolean") this.state.settings[key] = carried[key];
+    }, this);
     Core.saveArchive(this.state, { touch: false });
     this.renderHud();
     this.applyMotion();

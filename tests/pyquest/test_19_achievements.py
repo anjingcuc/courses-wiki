@@ -47,7 +47,7 @@ SHOP_SKINS = ["peach", "jade", "ember", "glacier", "ink", "void", "sunburst"]
 ALL_SCENES = {  # 注册表里全部场景（lab-wrapped.js / lab-*.js）
     "lab-m0": ["m0-prompt-build", "m0-prompt-diagnose"], "lab-m1": ["m1-interpreter"],
     "lab-m2": ["m2-objects", "m2-base64"], "lab-m3": ["m3-selectors", "m3-pipeline"], "lab-m4": ["m4-venv-conflict", "m4-review-spot"],
-    "lab-m5": ["m5-react-walkthrough"], "lab-m6": ["m6-integration-pits"], "lab-m7": ["m7-ability-model"],
+    "lab-m5": ["m5-rag-retrieval", "m5-react-walkthrough"], "lab-m6": ["m6-integration-pits"], "lab-m7": ["m7-ability-model"],
 }
 
 
@@ -327,7 +327,7 @@ def test_w06_perfect_unlocks_ethics_three_and_claim_pays_the_tier_reward_once(py
 
 def test_rift_walker_all_journeys_and_collector_follow_the_gdd_table(pyquest_page: Page, pyquest_url: str) -> None:
     """5 关裂隙完成 → 裂隙行者；16 个课程旅程完成 → 课堂常客；集齐 7 款集市皮肤 → 收藏家（隐藏：解锁后才显示名称与条件）；
-    工匠诊所的虚拟环境诊所场景完成 → 环境医生；RAG 检索台场景尚未落地 → 手搓 RAG 显示「即将开放」。
+    工匠诊所的虚拟环境诊所场景完成 → 环境医生；RAG 检索台场景未完成 → 手搓 RAG 显示 0 / 1（#59 已落地该场景）。
     期望集按 GDD §12 在这里用 Python 从夹具独立推出。"""
     levels = {week: cleared(8, journey=True) for week in WEEKS}
     for week in WEEKS[:5]:
@@ -349,9 +349,9 @@ def test_rift_walker_all_journeys_and_collector_follow_the_gdd_table(pyquest_pag
     hidden = item(pyquest_page, "collector")
     expect(hidden).to_have_attribute("data-pq-state", "locked")
     assert "收藏家" not in hidden.text_content() and "皮肤" not in hidden.text_content()
-    expect(item(pyquest_page, "rag-handmade").locator("[data-pq-progress]")).to_have_text("即将开放")
+    expect(item(pyquest_page, "rag-handmade").locator("[data-pq-progress]")).to_have_text("0 / 1")
     expect(item(pyquest_page, "rag-handmade")).to_have_attribute("data-pq-state", "locked")
-    expect(item(pyquest_page, "all-labs").locator("[data-pq-progress]")).to_have_text("3 / 12"), "注册表共 12 个场景"
+    expect(item(pyquest_page, "all-labs").locator("[data-pq-progress]")).to_have_text("3 / 13"), "注册表共 13 个场景"
 
     # 补齐第 7 款皮肤 → 收藏家 解锁：隐藏组里露出名称与条件，可领取 50 金币（隐藏成就档位 = 阶段）
     pyquest_page.evaluate("() => { PyQuestGame.active.state.skins.push('sunburst'); PyQuestCore.saveArchive(PyQuestGame.active.state); PyQuestGame.active.showHall('map'); }")

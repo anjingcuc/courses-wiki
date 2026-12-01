@@ -22,10 +22,12 @@ ARCHIVE_KEY = "pyquest:archive:v1"
 SFX_NAMES = ["click", "open", "close", "correct", "wrong", "coin", "star", "unlock", "achievement", "tick", "error"]
 REGION_KEYS = ["camp", "town", "capital", "harbor", "fortress", "tower", "lair", "arch"]
 
-# 统计页面一共构造过几个 AudioContext：证明首次手势前一个都没建过
-COUNT_AUDIO_CONTEXTS = """
+# 从平台侧观察：数 AudioContext 构造次数与振荡器 / 缓冲源节点的创建次数，
+# 证明「首次手势前一个都没建过」以及「每个音效 / 地区层确实合成了声音」
+INSTRUMENT_AUDIO = """
 (() => {
   window.__pqAudioContexts = 0;
+  window.__pqAudioNodes = 0;
   const Native = window.AudioContext || window.webkitAudioContext;
   if (!Native) return;
   const Counting = class extends Native {
@@ -33,6 +35,13 @@ COUNT_AUDIO_CONTEXTS = """
   };
   window.AudioContext = Counting;
   window.webkitAudioContext = Counting;
+  for (const method of ["createOscillator", "createBufferSource"]) {
+    const original = Native.prototype[method];
+    Native.prototype[method] = function (...args) {
+      window.__pqAudioNodes += 1;
+      return original.apply(this, args);
+    };
+  }
 })();
 """
 
@@ -61,18 +70,20 @@ def menu_button(page: Page, name: str):
 
 def test_silent_until_first_gesture_then_bed_follows_archive(pyquest_page: Page, pyquest_url: str) -> None:
     """首次手势前不建 AudioContext；点开始游戏后环境乐开启，音乐 / 音效状态与冒险档案的设置一致。"""
-    pyquest_page.add_init_script(COUNT_AUDIO_CONTEXTS)
+    pyquest_page.add_init_script(INSTRUMENT_AUDIO)
     open_game(pyquest_page, pyquest_url)
 
     assert audio(pyquest_page, "started") is False
     assert audio(pyquest_page, "active") is False
     assert audio(pyquest_page, "isPaused") is False
     assert pyquest_page.evaluate("window.__pqAudioContexts") == 0, "首次手势前不得创建音频上下文"
+    assert pyquest_page.evaluate("window.__pqAudioNodes") == 0, "首次手势前不得创建任何振荡器 / 噪声源"
 
     pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
     pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
     assert audio(pyquest_page, "active") is True
     assert pyquest_page.evaluate("window.__pqAudioContexts") == 1, "init 幂等：只建一个上下文"
+    assert pyquest_page.evaluate("window.__pqAudioNodes") > 0, "垫底声部开始发声"
     settings = archive_in_browser(pyquest_page)["settings"]
     assert audio(pyquest_page, "music") is settings["music"] is True
     assert audio(pyquest_page, "sfx") is settings["sfx"] is True
@@ -139,3 +150,58 @@ def test_settings_toggles_are_live_persist_and_export(pyquest_page: Page, pyques
     assert archive_in_browser(pyquest_page)["settings"]["music"] is True
     pyquest_page.keyboard.press("Escape")
     expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+
+
+def test_every_sfx_and_region_layer_runs_cleanly(pyquest_page: Page, pyquest_url: str) -> None:
+    """暴露给后续工单的契约：SFX_NAMES / REGION_KEYS 精确匹配；逐个触发音效与地区层都真正合成了声源、
+    不抛错、控制台干净；菜单清空地区层；音乐关着时换地区不建层，重开后当前地区层跟上。"""
+    pyquest_page.add_init_script(INSTRUMENT_AUDIO)
+    open_game(pyquest_page, pyquest_url)
+    pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
+    pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
+
+    assert audio(pyquest_page, "SFX_NAMES") == SFX_NAMES
+    assert audio(pyquest_page, "REGION_KEYS") == REGION_KEYS
+
+    # 每个音效至少创建一个振荡器 / 噪声源（计数来自平台侧包装，不是模块自报）
+    silent = pyquest_page.evaluate(
+        """names => names.map(n => { const before = window.__pqAudioNodes; window.PyQuestAudio.play(n); return [n, window.__pqAudioNodes - before]; })""",
+        SFX_NAMES,
+    )
+    assert all(delta > 0 for _, delta in silent), f"未合成声源的音效：{[n for n, d in silent if d <= 0]}"
+
+    # 每个地区停留 300ms：调度器至少跑一轮（鸟鸣 / 铃音在首个 tick 发声，浪 / 风持续发声），再切换做交叉淡出
+    result = pyquest_page.evaluate(
+        """async regions => {
+            const A = window.PyQuestAudio; const errors = []; const seen = []; const deltas = [];
+            for (const r of regions) {
+              const before = window.__pqAudioNodes;
+              try { A.setAmbient(r); seen.push(A.region); } catch (e) { errors.push(r + ': ' + e.message); }
+              await new Promise(res => setTimeout(res, 300));
+              deltas.push([r, window.__pqAudioNodes - before]);
+            }
+            try { A.setAmbient(null); } catch (e) { errors.push('null: ' + e.message); }
+            return { errors, seen, deltas, region: A.region, active: A.active };
+        }""",
+        REGION_KEYS,
+    )
+    assert result["errors"] == []
+    assert result["seen"] == REGION_KEYS, "setAmbient 后 region 立即反映新地区"
+    assert all(delta > 0 for _, delta in result["deltas"]), f"未合成声源的地区层：{[r for r, d in result['deltas'] if d <= 0]}"
+    assert result["region"] is None and result["active"] is True
+
+    # 地区层在身上时回到菜单：菜单只有垫底
+    pyquest_page.evaluate("window.PyQuestAudio.setAmbient('harbor')")
+    assert audio(pyquest_page, "region") == "harbor"
+    pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    expect(pyquest_page.get_by_role("region", name="主菜单", exact=True)).to_be_visible()
+    assert audio(pyquest_page, "region") is None
+
+    # 关掉音乐再换地区：不建层；重新打开后当前地区层跟上（平台侧计数增加）
+    settled = pyquest_page.evaluate("window.PyQuestAudio.setMusic(false); window.__pqAudioNodes")
+    pyquest_page.evaluate("window.PyQuestAudio.setAmbient('tower')")
+    assert audio(pyquest_page, "music") is False and audio(pyquest_page, "region") == "tower"
+    assert pyquest_page.evaluate("window.__pqAudioNodes") == settled, "音乐关着时不得为地区层建声源"
+    pyquest_page.evaluate("window.PyQuestAudio.setMusic(true)")
+    pyquest_page.wait_for_timeout(400)  # 让垫底与地区层建起来；夹具收尾时断言控制台无错误
+    assert pyquest_page.evaluate("window.__pqAudioNodes") > settled, "重开音乐后建垫底与当前地区层"

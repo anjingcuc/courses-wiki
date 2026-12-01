@@ -748,6 +748,7 @@
     } else {
       progress.intel.completed = true;
       progress.intel.rewardClaimed = true;
+      this.state.coins = (this.state.coins || 0) + 20;
     }
     this.save();
     this.intelNotice = "破译完成，档案已更新。";

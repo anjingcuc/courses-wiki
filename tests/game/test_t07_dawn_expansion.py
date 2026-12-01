@@ -319,6 +319,7 @@ def test_intel_completion_uses_content_ids_and_survives_reload(game_page: Page, 
     assert len(visited) == len(set(visited)) == 18
     assert completed["levels"]["zero-gate"]["intel"]["completed"] is True
     assert completed["levels"]["zero-gate"]["intel"]["rewardClaimed"] is True
+    assert completed["coins"] == first_archive["coins"] + 20
     assert completed["levels"]["terminal-rift"]["intel"]["completed"] is False
 
     game_page.reload()
@@ -329,6 +330,7 @@ def test_intel_completion_uses_content_ids_and_survives_reload(game_page: Page, 
     expect(game_page.get_by_role("button", name="已完成破译", exact=True)).to_be_disabled()
     reloaded = game_page.evaluate("JSON.parse(localStorage.getItem('zhiyu-watch:archive:v1'))")
     assert reloaded["levels"]["zero-gate"]["intel"]["visited"] == visited
+    assert reloaded["coins"] == completed["coins"]
 
 
 def test_independent_level_drafts_survive_reload_and_archive_roundtrip(game_page: Page, game_url: str) -> None:

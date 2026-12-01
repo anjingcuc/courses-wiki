@@ -383,11 +383,46 @@
       if (closed) return;
       closed = true;
       document.removeEventListener("keydown", onKeydown, true);
+      dialog.removeEventListener("load", onFrameLoad, true);
+      Array.prototype.forEach.call(dialog.querySelectorAll("iframe"), detachFrame);
       backdrop.remove();
       var i = modalStack.indexOf(api);
       if (i >= 0) modalStack.splice(i, 1);
       if (opts.onClose) opts.onClose();
       if (previousFocus && document.contains(previousFocus) && typeof previousFocus.focus === "function") previousFocus.focus();
+    }
+    // 弹层里的同源 iframe（完整课件 / 演示）拿到焦点后，键盘事件只到达 iframe 文档：
+    // 把 Escape 与「即将离开 iframe 的 Tab」也接到 iframe 文档上（捕获 iframe 的 load 事件挂监听；跨源则跳过）。
+    // 否则嵌入页就绪前 Esc 关不掉弹窗，Shift+Tab 会从 iframe 倒退穿出弹窗、落到遮罩后面的控件上。
+    function onFrameKeydown(event) {
+      // 嵌入页自己处于浏览器全屏时，这一下 Esc 只用来退出全屏（与 deck-skin 的握手监听同一规则）
+      if (event.key === "Escape" && !event.defaultPrevented && !event.currentTarget.fullscreenElement) { onKeydown(event); return; }
+      var view = event.currentTarget.defaultView; // frameElement 挂在 Window 上，不在 Document 上
+      if (event.key === "Tab" && atInnerBoundary(view && view.frameElement, event.shiftKey)) onKeydown(event); // 父文档的 activeElement 就是 iframe
+    }
+    // 嵌入页的焦点已在它自己的第一个（倒退）/ 最后一个（前进）可聚焦项上：默认的 Tab 会离开 iframe
+    function atInnerBoundary(frame, backwards) {
+      var doc;
+      try { doc = frame && frame.contentDocument; } catch (error) { return false; }
+      if (!doc) return false;
+      var active = doc.activeElement;
+      var nodes = Array.prototype.slice.call(doc.querySelectorAll(FOCUSABLE)).filter(function (el) { return el.offsetParent !== null; });
+      if (!nodes.length) return true;
+      var edge = backwards ? nodes[0] : nodes[nodes.length - 1];
+      return active === edge || active === doc.body || active === doc.documentElement;
+    }
+    function attachFrame(frame) {
+      try {
+        if (frame.contentDocument) frame.contentDocument.addEventListener("keydown", onFrameKeydown, true);
+      } catch (error) { /* 跨源文档不可访问：忽略 */ }
+    }
+    function detachFrame(frame) {
+      try {
+        if (frame.contentDocument) frame.contentDocument.removeEventListener("keydown", onFrameKeydown, true);
+      } catch (error) { /* 跨源文档不可访问：忽略 */ }
+    }
+    function onFrameLoad(event) {
+      if (event.target && event.target.tagName === "IFRAME") attachFrame(event.target);
     }
     function onKeydown(event) {
       if (modalStack[modalStack.length - 1] !== api) return; // 只响应最上层弹窗
@@ -409,6 +444,8 @@
       actions.appendChild(btn);
     });
     (host || document.body).appendChild(backdrop);
+    dialog.addEventListener("load", onFrameLoad, true); // load 不冒泡，但捕获阶段能接到后代 iframe 的 load
+    Array.prototype.forEach.call(dialog.querySelectorAll("iframe"), attachFrame); // 已挂进来的（about:blank 同源）
     document.addEventListener("keydown", onKeydown, true);
     modalStack.push(api);
     var target = dialog.querySelector("[data-pq-autofocus]") || dialog.querySelector(FOCUSABLE) || dialog;

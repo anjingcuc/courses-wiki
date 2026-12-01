@@ -203,3 +203,364 @@ def test_course_homepage_hero_links_to_the_game_outside_weekmap_regions() -> Non
     assert match, "构建产物里保留原生链接（mkdocs 不重写 HTML 块里的 href）"
     assert "pyv2-btn" in match.group(0), "沿用主页按钮样式"
     assert (SITE / "pyquest/index.html").is_file(), "链接目标存在"
+
+
+# ---------------------------------------------------------------- 三道审计共用：走遍全部屏幕
+#
+# 屏幕：menu / settings / archive / hall / shop / map / level panel / journey / deck modal / trial / result /
+#       rift / lab hub / lab scene。visit_screens(page, check) 每到一个屏幕调用 check(name) 并收集返回值，
+# check 内部不做断言——先收集再整体断言，一次运行就能看全所有屏幕的问题。
+
+QUIZ_SCRIPT = re.compile(r'<script type="application/json" class="quiz-data">\s*(.*?)\s*</script>', re.S)
+SCREEN_NAMES = ["menu", "settings", "archive", "hall", "shop", "map", "level panel", "journey", "deck modal", "trial",
+                "result", "rift", "lab hub", "lab scene"]
+
+
+def region(page: Page, name: str):
+    return page.get_by_role("region", name=name, exact=True)
+
+
+def wait_map_settled(page: Page) -> None:
+    page.wait_for_function("() => { const m = document.querySelector('[data-pyquest-game] .pq-map'); return !!m && !m.hasAttribute('data-pq-anim'); }")
+
+
+def open_panel(page: Page, level: str = "w01"):
+    page.evaluate("id => PyQuestMap.focusLevel(PyQuestGame.active, id, { instant: true })", level)
+    page.locator(f"{GAME} .pq-node[data-pq-level='{level}']").click()
+    title = page.evaluate("id => { const l = PyQuestCampaign.levelById(id); return PyQuestCampaign.weekLabel(l) + ' · ' + l.title; }", level)
+    panel = page.get_by_role("dialog", name=title, exact=True)
+    expect(panel).to_be_visible()
+    return panel
+
+
+def strip_ticks(text: str) -> str:
+    return text.replace("`", "")
+
+
+def w01_answers() -> dict[str, str]:
+    """W01 题池的正确答案：题干 → 正确选项文本（来自构建产物里的 quiz JSON 与补充题，与游戏同源但在这里独立解析）。"""
+    answers: dict[str, str] = {}
+
+    def take(html: str) -> None:
+        for match in QUIZ_SCRIPT.finditer(html):
+            for question in json.loads(match.group(1))["questions"]:
+                answers[strip_ticks(question["q"]).strip()] = strip_ticks(question["opts"][question["a"]])
+
+    take((SITE / "python/v2/slides/w01.html").read_text(encoding="utf-8"))
+    take((SITE / "python/v2/m0/index.html").read_text(encoding="utf-8"))
+    supplement = json.loads((SITE / "pyquest/game/w01.supplement.json").read_text(encoding="utf-8"))
+    for question in supplement["questions"]:
+        answers[strip_ticks(question["q"]).strip()] = strip_ticks(question["opts"][question["a"]])
+    return answers
+
+
+def run_w01_trial_to_result(page: Page, on_trial=None):
+    """从关卡面板进 W01 试炼，全部答对，停在结算页（返回结算区域）；第一题出现后先调 on_trial() 记录试炼屏。"""
+    panel = open_panel(page)
+    btn = panel.locator("[data-pq-action='trial']")
+    expect(btn).to_be_enabled()
+    btn.click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    section = region(page, "试炼")
+    section.locator("[data-pq-question]").first.wait_for(timeout=15_000)
+    if on_trial:
+        on_trial()
+    answers = w01_answers()
+    while section.locator("[data-pq-action='next']").count():
+        right = answers[section.locator("[data-pq-question]").text_content().strip()]
+        options = section.locator("button[data-pq-option]")
+        texts = [strip_ticks(options.nth(i).locator(".pq-trial__option-text").text_content().strip()) for i in range(options.count())]
+        options.nth(texts.index(right)).click()
+        section.locator("[data-pq-action='next']").click()
+        if section.locator("[data-pq-question]").count() == 0:
+            break
+    result = region(page, "试炼结算")
+    expect(result).to_be_visible()
+    return result
+
+
+def visit_screens(page: Page, check) -> tuple[dict, dict]:
+    """返回 (每屏 check 结果, 附加观测)：附加观测记录弹窗经 Esc 关闭后焦点是否回到触发元素。"""
+    out: dict = {}
+    extras: dict = {}
+
+    def at(name: str) -> None:
+        out[name] = check(name)
+
+    def remember_trigger(locator) -> None:
+        locator.evaluate("el => { window.__pqTrigger = el; }")
+
+    def focus_back() -> bool:
+        return page.evaluate("document.activeElement === window.__pqTrigger")
+
+    page.evaluate("PyQuestGame.active.showMenu()")
+    expect(region(page, "主菜单")).to_be_visible()
+    at("menu")
+    menu(page, "设置").click()
+    expect(region(page, "设置")).to_be_visible()
+    at("settings")
+    region(page, "设置").get_by_role("button", name="完成", exact=True).click()
+    menu(page, "冒险档案").click()
+    expect(region(page, "冒险档案")).to_be_visible()
+    at("archive")
+    region(page, "冒险档案").get_by_role("button", name="返回主菜单", exact=True).click()
+    menu(page, "荣耀殿堂").click()
+    expect(region(page, "荣耀殿堂")).to_be_visible()
+    at("hall")
+    region(page, "荣耀殿堂").get_by_role("button", name="返回主菜单", exact=True).click()
+    menu(page, "集市").click()
+    expect(region(page, "集市")).to_be_visible()
+    at("shop")
+    region(page, "集市").get_by_role("button", name="返回主菜单", exact=True).click()
+
+    menu(page, "继续游戏").click()
+    expect(region(page, "地图")).to_be_visible()
+    wait_map_settled(page)
+    at("map")
+
+    node = page.locator(f"{GAME} .pq-node[data-pq-level='w01']")
+    remember_trigger(node)
+    panel = open_panel(page)
+    at("level panel")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    extras["panel_focus_restored"] = focus_back()
+    panel = open_panel(page)
+    panel.locator("[data-pq-action='journey']").click()
+    journey = page.locator(f"{GAME} section.pq-journey")
+    expect(journey).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
+    at("journey")
+    deck_btn = journey.get_by_role("button", name="完整课件", exact=True).first
+    remember_trigger(deck_btn)
+    deck_btn.click()
+    deck = page.locator(f"{GAME} [data-pq-deck-modal]")
+    expect(deck).to_be_visible()
+    deck_frame = page.frame_locator(f"{GAME} [data-pq-deck-modal] iframe.pq-deck__frame")
+    expect(deck_frame.locator("style[data-pq-skin]")).to_have_count(1, timeout=15_000)  # 课件皮肤握手就绪
+    at("deck modal")
+    deck_frame.locator("body").click(position={"x": 5, "y": 5})  # 焦点进课件：Esc 要经 iframe 转发
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    extras["deck_focus_restored"] = focus_back()
+    journey.locator("[data-pq-journey-back]").click()
+    expect(region(page, "地图")).to_be_visible()
+
+    result = run_w01_trial_to_result(page, on_trial=lambda: at("trial"))
+    at("result")
+    result.get_by_role("button", name="返回地图", exact=True).click()
+    expect(region(page, "地图")).to_be_visible()
+
+    panel = open_panel(page)
+    rift_btn = panel.locator("[data-pq-action='rift']")
+    expect(rift_btn).to_be_enabled()
+    rift_btn.click()
+    rift = region(page, "裂隙")
+    expect(rift.locator("[data-pq-action='start']")).to_be_enabled(timeout=15_000)
+    at("rift")
+    rift.get_by_role("button", name="返回", exact=True).click()
+    expect(region(page, "地图")).to_be_visible()
+
+    region(page, "地图").get_by_role("button", name="实验室", exact=True).click()
+    hub = region(page, "实验室")
+    expect(hub).to_be_visible()
+    at("lab hub")
+    hub.get_by_role("button", name="进入解释器之旅", exact=True).click()
+    lab = region(page, "解释器之旅")
+    lab.locator("[data-pq-scene='m1-interpreter']").get_by_role("button", name=re.compile(r"^(开始|继续|再做一次)$")).click()
+    scene = region(page, "编译 vs 解释流水线")
+    expect(scene.locator("iframe.pq-lab-demo")).to_have_attribute("src", re.compile(r"interpreter\.html$"))
+    at("lab scene")
+    scene.get_by_role("button", name="返回实验室", exact=True).click()
+    lab.get_by_role("button", name="返回地图", exact=True).click()
+    expect(region(page, "地图")).to_be_visible()
+    assert list(out) == SCREEN_NAMES, list(out)
+    return out, extras
+
+
+# 页面内检查脚本：返回结构化结果，断言在 Python 侧
+OVERFLOW_JS = """() => {
+  const vw = window.innerWidth;
+  const root = document.querySelector('[data-pyquest-game]');
+  const scrollable = el => {
+    if (el.closest('[data-pq-map-viewport]')) return true; // 地图视口是可平移 / 缩放的世界内容（方向键自动平移），不是被裁掉的面板
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      const cs = getComputedStyle(n); if (/(auto|scroll)/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 1) return true; } return false; };
+  const name = el => el.getAttribute('aria-label') || (el.textContent || '').trim().slice(0, 14) || el.className;
+  const clipped = [];
+  for (const el of root.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="radio"], [tabindex]:not([tabindex="-1"])')) {
+    if (el.disabled || el.closest('[hidden]') || el.closest('[aria-hidden="true"]')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (r.right > vw + 1 || r.left < -1) { if (!scrollable(el)) clipped.push('<' + el.tagName.toLowerCase() + '> ' + Math.round(r.left) + '→' + Math.round(r.right) + ' ' + name(el)); }
+  }
+  return { overflow: document.documentElement.scrollWidth - vw, body: document.body.scrollWidth - vw, clipped: clipped.slice(0, 8) };
+}"""
+
+ANIMATIONS_JS = """() => document.getAnimations().filter(a => a.playState === 'running').map(a => {
+  const t = a.effect && a.effect.target;
+  const name = t ? ('' + (t.className && t.className.baseVal !== undefined ? t.className.baseVal : t.className) || t.tagName) : '?';
+  const kind = a.animationName || (a.transitionProperty ? 'transition:' + a.transitionProperty : a.constructor.name);
+  const inGame = !!(t && t.closest && t.closest('[data-pyquest-game]'));
+  return (inGame ? 'game ' : 'shell ') + name + ' : ' + kind;
+}).slice(0, 12)"""
+
+A11Y_JS = """() => {
+  const root = document.querySelector('[data-pyquest-game]');
+  const issues = [];
+  const labelOf = id => { const n = document.getElementById(id); return n ? n.textContent.trim() : ''; };
+  const nameOf = el => {
+    const lb = el.getAttribute('aria-labelledby'); if (lb && labelOf(lb)) return true;
+    if ((el.getAttribute('aria-label') || '').trim()) return true;
+    if (el.labels && el.labels.length && Array.from(el.labels).some(l => l.textContent.trim())) return true;
+    if (el.tagName === 'INPUT' && (el.type === 'button' || el.type === 'submit') && (el.value || '').trim()) return true;
+    if ((el.getAttribute('title') || '').trim()) return true;
+    return (el.textContent || '').trim().length > 0;
+  };
+  const visible = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !el.closest('[hidden]'); };
+  root.querySelectorAll('section.pq-screen').forEach(s => {
+    if (s.getAttribute('role') !== 'region') issues.push('屏幕缺 role=region: ' + s.className);
+    if (!(s.getAttribute('aria-label') || '').trim()) issues.push('屏幕缺 aria-label: ' + s.className);
+  });
+  root.querySelectorAll('[role="dialog"]').forEach(d => {
+    const lb = d.getAttribute('aria-labelledby');
+    if (!lb || !labelOf(lb)) issues.push('弹窗缺可读标题: ' + d.className);
+    if (d.getAttribute('aria-modal') !== 'true') issues.push('弹窗缺 aria-modal: ' + d.className);
+  });
+  const focusable = root.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"]');
+  for (const el of focusable) {
+    if (!visible(el) || el.disabled || el.closest('[aria-hidden="true"]')) continue;
+    const tag = '<' + el.tagName.toLowerCase() + (el.type ? ' type=' + el.type : '') + ' class="' + el.className + '">';
+    if (!nameOf(el)) issues.push('无可访问名称: ' + tag);
+    if (el.tagName === 'IFRAME') continue; // iframe 的焦点环改用真实 Tab 验证（程序化聚焦 iframe 不继承 :focus-visible）
+    el.focus();
+    const cs = getComputedStyle(el);
+    const ring = (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== 'none');
+    if (!ring) issues.push('无可见焦点环: ' + tag + (el.matches(':focus-visible') ? '' : '（未匹配 :focus-visible）'));
+  }
+  root.querySelectorAll('[data-pq-feedback]').forEach(f => { if (!/^(status|alert)$/.test(f.getAttribute('role') || '')) issues.push('反馈区缺 role: ' + f.className); });
+  root.querySelectorAll('[data-pq-status]').forEach(f => { if (f.getAttribute('role') !== 'status') issues.push('status 区缺 role=status'); });
+  root.querySelectorAll('[data-pq-alert]').forEach(f => { if (f.getAttribute('role') !== 'alert') issues.push('alert 区缺 role=alert'); });
+  const coins = root.querySelector('[data-pq-coins]');
+  if (coins && coins.getAttribute('aria-live') !== 'polite') issues.push('标题栏金币缺 aria-live');
+  return issues.slice(0, 16);
+}"""
+
+
+def keyboard_modality(page: Page) -> None:
+    """把焦点放回父文档的弹窗（若有）再按一次 Tab：之后的程序化焦点按 :focus-visible 处理。
+    课件弹层打开时 Tab 会进 iframe 文档，父文档看不到键盘事件，所以先聚焦弹窗本身。"""
+    page.evaluate("() => { const d = document.querySelector('[data-pyquest-game] .pq-modal'); if (d) d.focus(); }")
+    page.keyboard.press("Tab")
+
+
+def sweep(page: Page, script: str, before=None) -> tuple[dict, dict]:
+    def check(_name):
+        if before:
+            before()
+        return page.evaluate(script)
+    return visit_screens(page, check)
+
+
+# ---------------------------------------------------------------- A2：≤700px 重排审计
+
+
+@pytest.mark.parametrize("width", [390, 700])  # 390 = 手机竖屏；700 = NARROW_MAX 边界（≤ 仍走重排）
+def test_narrow_viewport_sweep_no_horizontal_overflow_and_panels_operable(pyquest_page: Page, pyquest_url: str, width: int) -> None:
+    """≤700px（390 与 700 两档）下走遍全部屏幕：documentElement 无横向溢出，且每个可用控件都完整落在视口横向范围内
+    （或处于可横向滚动 / 可平移的容器里）。"""
+    pyquest_page.set_viewport_size({"width": width, "height": 844})
+    load_archive(pyquest_page, pyquest_url, everything_done_archive())
+    results, _ = sweep(pyquest_page, OVERFLOW_JS)
+    bad = {name: r for name, r in results.items() if r["overflow"] > 0 or r["body"] > 0 or r["clipped"]}
+    assert not bad, json.dumps(bad, ensure_ascii=False, indent=1)
+
+
+# ---------------------------------------------------------------- A3：动效减弱审计
+
+
+def test_reduced_motion_sweep_has_no_running_css_animation_or_transition(pyquest_page: Page, pyquest_url: str) -> None:
+    """系统偏好 prefers-reduced-motion: reduce 下走遍全部屏幕：document.getAnimations() 没有处于 running 的 CSS 过渡 / 动画。"""
+    pyquest_page.emulate_media(reduced_motion="reduce")
+    load_archive(pyquest_page, pyquest_url, everything_done_archive())
+    results, _ = sweep(pyquest_page, ANIMATIONS_JS)
+    bad = {name: running for name, running in results.items() if running}
+    assert not bad, json.dumps(bad, ensure_ascii=False, indent=1)
+
+
+# ---------------------------------------------------------------- A4：无障碍审计
+
+
+def test_a11y_sweep_regions_dialogs_names_focus_rings_and_live_regions(pyquest_page: Page, pyquest_url: str) -> None:
+    """走遍全部屏幕：每个 section.pq-screen 是 role=region 且有 aria-label；弹窗 role=dialog + aria-modal + 可读标题；
+    可用控件都有可访问名称；键盘模态下任何控件获得焦点都有可见焦点环；反馈区是 status / alert live region，
+    标题栏金币 aria-live。关卡面板与课件弹层经 Esc 关闭后焦点回到触发元素。"""
+    load_archive(pyquest_page, pyquest_url, everything_done_archive())
+    results, extras = sweep(pyquest_page, A11Y_JS, before=lambda: keyboard_modality(pyquest_page))
+    bad = {name: issues for name, issues in results.items() if issues}
+    assert not bad, json.dumps(bad, ensure_ascii=False, indent=1)
+    assert extras == {"panel_focus_restored": True, "deck_focus_restored": True}, extras
+
+    # 课件 iframe：真实 Tab 进入后，焦点落在课件内的控件上（Chromium 不在 iframe 元素本身匹配 :focus-visible），
+    # 该控件必须有可见焦点指示；Shift+Tab 回到父文档的关闭按钮，带游戏的 3px 金色焦点环
+    open_deck_modal(pyquest_page)
+    keyboard_modality(pyquest_page)  # 弹窗获焦后 Tab → 第一个可聚焦项就是课件
+    inner_ring = pyquest_page.evaluate("""() => { const f = document.querySelector('[data-pyquest-game] iframe.pq-deck__frame');
+        const a = f.contentDocument.activeElement; const cs = getComputedStyle(a);
+        return { inFrame: document.activeElement === f, tag: a.tagName, visible: a.matches(':focus-visible'), style: cs.outlineStyle, width: cs.outlineWidth }; }""")
+    assert inner_ring["inFrame"] and inner_ring["tag"] not in ("BODY", "HTML"), inner_ring
+    assert inner_ring["visible"] and inner_ring["style"] != "none" and inner_ring["width"] != "0px", inner_ring
+    # 课件内一路 Shift+Tab 倒退：焦点只能在弹窗内移动（iframe 元素或弹窗控件），最终落到关闭按钮并带 3px 金色焦点环
+    outer = None
+    for _ in range(6):
+        pyquest_page.keyboard.press("Shift+Tab")
+        outer = pyquest_page.evaluate("""() => { const d = document.querySelector('[data-pyquest-game] [data-pq-deck-modal]'); const a = document.activeElement;
+            const cs = getComputedStyle(a);
+            return { inside: d.contains(a), close: a.hasAttribute('data-pq-deck-close'), tag: a.tagName, text: (a.textContent || '').trim().slice(0, 6),
+                     visible: a.matches(':focus-visible'), style: cs.outlineStyle, width: cs.outlineWidth }; }""")
+        assert outer["inside"], f"Shift+Tab 从课件倒退时穿出了弹窗：{outer}"
+        if outer["close"]:
+            break
+    assert outer["close"] and outer["visible"] and outer["style"] == "solid" and outer["width"] == "3px", outer
+    pyquest_page.keyboard.press("Escape")
+    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+
+
+def open_deck_modal(page: Page):
+    panel = open_panel(page)
+    panel.locator("[data-pq-action='journey']").click()
+    journey = page.locator(f"{GAME} section.pq-journey")
+    expect(journey).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
+    journey.get_by_role("button", name="完整课件", exact=True).first.click()
+    frame = page.frame_locator(f"{GAME} [data-pq-deck-modal] iframe.pq-deck__frame")
+    expect(frame.locator("style[data-pq-skin]")).to_have_count(1, timeout=15_000)
+    return frame
+
+
+def test_modal_with_an_embedded_iframe_closes_on_escape_and_keeps_tab_focus_inside(pyquest_page: Page, pyquest_url: str) -> None:
+    """弹窗里的同源 iframe（课件 / 演示）拿到焦点时，键盘事件只到达 iframe 文档。openModal 必须：
+    ① 把 Esc 监听也挂进 iframe 文档（否则嵌入页加载完成、皮肤握手就绪之前 Esc 关不掉弹窗）；
+    ② 嵌入页焦点在它自己的首 / 末可聚焦项时接管 Tab（否则 Shift+Tab 从 iframe 倒退穿出弹窗、落到遮罩后面的控件上）。
+    关闭后焦点回到触发按钮。"""
+    open_game(pyquest_page, pyquest_url)
+    pyquest_page.evaluate("""() => {
+      const box = document.createElement('div');
+      const frame = document.createElement('iframe');
+      frame.title = '嵌入页'; frame.tabIndex = 0; frame.src = 'about:blank';
+      box.appendChild(frame);
+      PyQuestGame.active.settingsBtn.focus();
+      PyQuestCore.openModal({ title: '嵌入测试', content: box, host: document.querySelector('[data-pq-modal]'),
+                              actions: [{ label: '关闭', className: 'pq-btn' }] });
+    }""")
+    dialog = pyquest_page.get_by_role("dialog", name="嵌入测试", exact=True)
+    expect(dialog).to_be_visible()
+    active = "document.activeElement"
+    dialog.frame_locator("iframe").locator("body").click()  # 焦点进入 iframe 文档
+    assert pyquest_page.evaluate(f"{active}.tagName") == "IFRAME"
+
+    pyquest_page.keyboard.press("Shift+Tab")  # 嵌入页没有可聚焦项：默认会倒退穿出弹窗
+    assert pyquest_page.evaluate(f"{active}.textContent") == "关闭", "倒退离开 iframe 时绕到弹窗最后一个控件"
+    pyquest_page.keyboard.press("Tab")  # 从最后一个控件再前进：绕回 iframe，不出弹窗
+    assert pyquest_page.evaluate(f"{active}.tagName") == "IFRAME"
+    pyquest_page.keyboard.press("Escape")
+    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    assert pyquest_page.evaluate(f"{active} === document.querySelector('[data-pyquest-game] [data-pq-settings]')"), "焦点回到触发按钮"

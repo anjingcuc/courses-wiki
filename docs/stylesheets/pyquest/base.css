@@ -1,0 +1,422 @@
+/* ============================================================
+ * base.css — 《蟒蛇远征》基础：隐藏 Material 外壳、标题栏、舞台缩放、
+ *             窄屏重排、弹窗、按钮、动效减弱
+ * 规则只挂在 body.pq-active / .pq-root 下，与隔壁 body.zg-active 互不干扰。
+ * ============================================================ */
+
+/* ---------- 隐藏 Material 外壳（只在游戏页生效） ---------- */
+body.pq-active {
+  overflow: hidden;
+}
+body.pq-active .md-header,
+body.pq-active .md-tabs,
+body.pq-active .md-footer,
+body.pq-active .md-sidebar--primary,
+body.pq-active .md-sidebar--secondary,
+body.pq-active .md-top {
+  display: none !important;
+}
+body.pq-active .md-main__inner,
+body.pq-active .md-content,
+body.pq-active .md-content__inner {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+/* instant navigation 的内容淡入会与 fixed 根叠加，关掉 */
+body.pq-active .md-container,
+body.pq-active .md-main {
+  transition: none;
+}
+body.pq-active .md-content__inner.md-typeset {
+  font-size: 1rem;
+}
+
+/* ---------- 设计 token（GDD §14） ---------- */
+.pq-root {
+  --pq-parchment: #f3e7c9;
+  --pq-parchment-deep: #e8d5a8;
+  --pq-ink: #2b1d0e;
+  --pq-ink-soft: rgba(43, 29, 14, 0.72);
+  --pq-forest: #2f6b3a;
+  --pq-river: #3aa7b8;
+  --pq-rock: #8a7a66;
+  --pq-gold: #e3a33b;
+  --pq-gold-line: rgba(227, 163, 59, 0.6);
+  --pq-camp: #e07a2f;
+  --pq-danger: #b23a3a;
+  --pq-radius: 16px;
+  --pq-titlebar-h: 44px;
+  --pq-font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --pq-font-mono: "JetBrains Mono", "Fira Mono", ui-monospace, Consolas, monospace;
+
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--pq-parchment-deep);
+  color: var(--pq-ink);
+  font-family: var(--pq-font-body);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+}
+.pq-root *,
+.pq-root *::before,
+.pq-root *::after {
+  box-sizing: border-box;
+}
+/* 覆盖 Material 对 .md-typeset 内 h1/h2/p 的排版默认值；
+   :where() 不计特异度，使后续 .pq-root p.xxx 之类的规则按书写顺序覆盖这里的 margin:0 */
+body.pq-active .pq-root :where(h1, h2, h3, p, dl, dt, dd, nav, section) {
+  margin: 0;
+  color: inherit;
+}
+.pq-root :focus-visible {
+  outline: 3px solid var(--pq-gold);
+  outline-offset: 2px;
+}
+.pq-root code,
+.pq-root pre {
+  font-family: var(--pq-font-mono);
+}
+
+/* ---------- 纤细标题栏 ---------- */
+.pq-titlebar {
+  flex: none;
+  height: var(--pq-titlebar-h);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  background: linear-gradient(180deg, #f8f0de, var(--pq-parchment));
+  border-bottom: 1px solid var(--pq-gold-line);
+}
+.pq-logo {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--pq-ink);
+  white-space: nowrap;
+}
+.pq-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.45);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pq-coin {
+  width: 18px;
+  height: 18px;
+}
+.pq-titlebar__spacer {
+  flex: 1;
+}
+.pq-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pq-ink);
+  cursor: pointer;
+}
+.pq-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+.pq-icon-btn:hover {
+  background: rgba(43, 29, 14, 0.08);
+}
+.pq-icon-btn[aria-pressed="true"] {
+  color: var(--pq-forest);
+  background: rgba(47, 107, 58, 0.12);
+  border-color: var(--pq-gold-line);
+}
+
+/* ---------- 舞台：固定 1600×900 逻辑坐标，按视口等比缩放 ---------- */
+.pq-frame-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+}
+.pq-frame {
+  position: relative;
+  flex: none;
+  width: 1600px;
+  height: 900px;
+  overflow: hidden;
+  border-radius: var(--pq-radius);
+  border: 1px solid var(--pq-gold-line);
+  background: var(--pq-parchment);
+  box-shadow: 0 18px 40px rgba(43, 29, 14, 0.28);
+}
+.pq-stage {
+  position: relative;
+  width: 1600px;
+  height: 900px;
+  overflow: hidden;
+  transform-origin: top left;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.5), transparent 60%),
+    var(--pq-parchment);
+}
+.pq-screen-host {
+  position: absolute;
+  inset: 0;
+}
+.pq-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 全屏（Fullscreen API 作用于挂载根） ---------- */
+.pq-root.pq-is-fullscreen .pq-frame-wrap {
+  padding: 16px 20px;
+}
+.pq-root.pq-is-fullscreen .pq-titlebar {
+  background: linear-gradient(180deg, #f1e3c4, var(--pq-parchment));
+}
+
+/* ---------- 窄屏：≤700px 舞台 100%×100% 重排为纵向滚动列 ---------- */
+.pq-root.pq-narrow .pq-frame,
+.pq-root.pq-narrow .pq-stage {
+  width: 100%;
+  height: 100%;
+}
+.pq-root.pq-narrow .pq-frame {
+  border-radius: 12px;
+}
+.pq-root.pq-narrow .pq-stage {
+  transform: none !important;
+}
+.pq-root.pq-narrow .pq-screen-host {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.pq-rotate-hint {
+  display: none;
+}
+.pq-root.pq-narrow .pq-rotate-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(43, 29, 14, 0.82);
+  color: var(--pq-parchment);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* JS 尚未运行时也保证窄屏布局正确 */
+@media (max-width: 700px) {
+  .pq-frame,
+  .pq-stage {
+    width: 100%;
+    height: 100%;
+  }
+  .pq-frame {
+    border-radius: 12px;
+  }
+  .pq-stage {
+    transform: none !important;
+  }
+  .pq-screen-host {
+    overflow-y: auto;
+  }
+  .pq-rotate-hint {
+    display: inline-flex;
+  }
+}
+
+/* ---------- 按钮 ---------- */
+.pq-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-ink);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--pq-ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+.pq-btn:hover {
+  background: #fff;
+  box-shadow: 0 4px 12px rgba(43, 29, 14, 0.12);
+}
+.pq-btn:active {
+  transform: translateY(1px);
+}
+.pq-btn--primary {
+  background: var(--pq-forest);
+  border-color: var(--pq-forest);
+  color: #fff8e8;
+}
+.pq-btn--primary:hover {
+  background: #387f45;
+}
+.pq-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--pq-ink-soft);
+}
+.pq-btn--ghost:hover {
+  background: rgba(43, 29, 14, 0.08);
+  box-shadow: none;
+}
+.pq-btn--danger {
+  background: #fff;
+  border-color: var(--pq-danger);
+  color: var(--pq-danger);
+}
+.pq-btn--sm {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+.pq-btn[disabled],
+.pq-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+.pq-root a.pq-link {
+  color: var(--pq-forest);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- 弹窗：role=dialog，不随舞台缩放，全屏时仍在挂载根内可见 ---------- */
+.pq-modal-host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pq-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(43, 29, 14, 0.55);
+  pointer-events: auto;
+}
+.pq-modal {
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 24px 24px 20px;
+  border-radius: var(--pq-radius);
+  border: 1.5px solid var(--pq-gold);
+  background: var(--pq-parchment);
+  color: var(--pq-ink);
+  font-family: var(--pq-font-body);
+  box-shadow: 0 24px 60px rgba(43, 29, 14, 0.4);
+}
+.pq-root h2.pq-modal__title {
+  margin: 0 0 12px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.pq-modal__body {
+  font-size: 16px;
+}
+.pq-root .pq-modal__body p + * {
+  margin-top: 10px;
+}
+.pq-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+/* ---------- 反馈 / 占位 / 隐藏 ---------- */
+.pq-status {
+  min-height: 1.5em;
+  color: var(--pq-forest);
+  font-weight: 600;
+}
+.pq-alert {
+  min-height: 1.5em;
+  color: var(--pq-danger);
+  font-weight: 600;
+}
+.pq-loading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--pq-ink-soft);
+  font-size: 20px;
+}
+.pq-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.pq-noscript {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+.pq-noscript a {
+  color: var(--pq-forest);
+}
+
+/* ---------- 动效减弱：系统偏好或用户开关都杀掉全部动画 ---------- */
+.pq-root.pq-reduced-motion *,
+.pq-root.pq-reduced-motion *::before,
+.pq-root.pq-reduced-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pq-root *,
+  .pq-root *::before,
+  .pq-root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

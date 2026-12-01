@@ -125,8 +125,8 @@ def base_archive(levels: dict | None = None, labs: dict | None = None, **overrid
 
 
 def everything_done_archive() -> dict:
-    """16 关原始无协助 3★（部分完美）、16 个课程旅程、5 关裂隙、13 个实验场景、7 款皮肤，外加四条隐藏成就的历史计数。"""
-    levels = {week: level_entry(best(10, perfect=i % 2 == 0), journey=True, rift=1 if i < 5 else 0) for i, week in enumerate(WEEKS)}
+    """16 关原始无协助 3★ 且全部完美、16 个课程旅程、5 关裂隙、13 个实验场景、7 款皮肤，外加四条隐藏成就的历史计数。"""
+    levels = {week: level_entry(best(10, perfect=True), journey=True, rift=1 if i < 5 else 0) for i, week in enumerate(WEEKS)}
     labs = {lab: lab_entry(lab, scenes) for lab, scenes in ALL_SCENES.items()}
     return base_archive(
         levels, labs, skins=["default", *SHOP_SKINS],
@@ -564,3 +564,229 @@ def test_modal_with_an_embedded_iframe_closes_on_escape_and_keeps_tab_focus_insi
     pyquest_page.keyboard.press("Escape")
     expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
     assert pyquest_page.evaluate(f"{active} === document.querySelector('[data-pyquest-game] [data-pq-settings]')"), "焦点回到触发按钮"
+
+
+# ---------------------------------------------------------------- A6：16 关 3★ 与 28 成就可达
+
+GDD_IDS = [a[0] for a in GDD_ACHIEVEMENTS]
+# 领取金币按档位：隐藏 4 条在 GDD §12 里档位是「阶段」
+REWARDS = {"入门": 30, "阶段": 50, "实验": 50, "精通": 80, "隐藏": 50}
+
+
+def evaluate_in_browser(page: Page, archive: dict) -> dict:
+    return page.evaluate("a => PyQuestAchievements.evaluate(a)", archive)
+
+
+def test_sixteen_three_stars_unlocks_all_28_achievements_and_every_one_is_claimable_in_the_hall(pyquest_page: Page, pyquest_url: str) -> None:
+    """导入夹具布置「16 关原始无协助 3★ + 16 个课程旅程 + 5 关裂隙 + 13 个实验场景 + 全部皮肤 + 四条隐藏成就的历史计数」：
+    PyQuestAchievements.evaluate 按状态推出 GDD §12 的全部 28 条（表序），地图 16 关全部 mastered / 3 星；
+    真实 UI 路径：荣耀殿堂 28 条全部「已解锁 · 待领取」，逐条领取各得档位金币一次，领完全部变「已领取」。"""
+    archive = everything_done_archive()
+    open_game(pyquest_page, pyquest_url)
+    assert validate_in_browser(pyquest_page, archive) == "ok", "夹具本身是合法档案（含 stats / queue）"
+    result = evaluate_in_browser(pyquest_page, archive)
+    assert result["ids"] == GDD_IDS, "28 条按 GDD §12 表序全部解锁"
+    assert result["progress"]["all-stars"] == {"done": 16, "total": 16}
+    assert result["progress"]["pure-three-star"] == {"done": 16, "total": 16}
+    assert result["progress"]["all-labs"] == {"done": 13, "total": 13}
+    assert result["progress"]["all-journeys"] == {"done": 16, "total": 16}
+    assert result["progress"]["rift-walker"] == {"done": 5, "total": 5}
+
+    # 补星语义：W03 用加星卡把 2 星补到 3 星 → 群星归位（含补星）仍解锁，但无道具三星不再满足
+    boosted = everything_done_archive()
+    boosted["levels"]["w03"] = level_entry(best(8, boosted=True), journey=True)
+    result = evaluate_in_browser(pyquest_page, boosted)
+    assert "all-stars" in result["ids"] and "pure-three-star" not in result["ids"]
+    assert result["progress"]["pure-three-star"] == {"done": 15, "total": 16}
+
+    load_archive(pyquest_page, pyquest_url, archive)
+    stars = pyquest_page.evaluate("""() => PyQuestCampaign.LEVELS.map(l => [PyQuestMap.stateOf(PyQuestGame.active.state, l.id), PyQuestMap.displayStars(PyQuestGame.active.state, l.id)])""")
+    assert stars == [["mastered", 3]] * 16, "16 关全部 mastered 且地图 3 星"
+    assert pyquest_page.evaluate("PyQuestAchievements.unlocked(PyQuestGame.active.state)") == GDD_IDS
+
+    pyquest_page.get_by_role("region", name="地图", exact=True).get_by_role("button", name="荣耀殿堂", exact=True).click()
+    hall = region(pyquest_page, "荣耀殿堂")
+    expect(hall.locator("[data-pq-hall-summary]")).to_have_text("已解锁 28 / 28 项成就 · 28 项可领取金币")
+    items = hall.locator("[data-pq-ach]")
+    assert items.evaluate_all("els => els.map(e => e.getAttribute('data-pq-ach'))") == GDD_IDS, "殿堂按表序列出 28 条"
+    assert set(items.evaluate_all("els => els.map(e => e.getAttribute('data-pq-state'))")) == {"unlocked"}
+    before = coin_value(pyquest_page)
+    claims = hall.locator("[data-pq-claim-ach]")
+    seen: list[str] = []
+    while claims.count():
+        seen.append(claims.first.get_attribute("data-pq-claim-ach"))
+        claims.first.click()
+        expect(hall.locator("[data-pq-status]")).to_contain_text("已领取", timeout=3000)
+    assert seen == GDD_IDS and len(seen) == 28, "每条成就恰好一个领取按钮，顺序即表序"
+    assert coin_value(pyquest_page) == before + sum(REWARDS[tier] for _, _, tier in GDD_ACHIEVEMENTS), "各按档位发一次"
+    assert set(hall.locator("[data-pq-ach]").evaluate_all("els => els.map(e => e.getAttribute('data-pq-state'))")) == {"claimed"}
+    expect(hall.locator("[data-pq-claim-ach]")).to_have_count(0)
+    expect(hall.locator("[data-pq-hall-summary]")).to_have_text("已解锁 28 / 28 项成就")
+    assert archive_in_browser(pyquest_page)["coins"] == before + sum(REWARDS[tier] for _, _, tier in GDD_ACHIEVEMENTS)
+    assert sorted(archive_in_browser(pyquest_page)["achievements"]["claimed"]) == sorted(GDD_IDS), "领取记录落盘"
+
+
+def validate_in_browser(page: Page, archive: dict) -> str:
+    return page.evaluate("a => { try { PyQuestCore.validateArchive(a); return 'ok'; } catch (e) { return e.message; } }", archive)
+
+
+def test_corrupted_import_is_rejected_and_leaves_progress_intact(pyquest_page: Page, pyquest_url: str) -> None:
+    """真实导入路径：坏 JSON、结构损坏（负金币）、版本不对，三种都在解析 / 校验阶段被拒——只给 role=alert 的错误说明，
+    不弹确认、不替换档案：localStorage 原样、金币与关卡进度不变；随后导入合法档案照常成功。"""
+    archive = load_fixture("archive-w01-w08-done.json")
+    import_archive(pyquest_page, pyquest_url, b"{not json")
+    screen = region(pyquest_page, "冒险档案")
+    expect(screen.get_by_role("alert")).to_contain_text("损坏")
+    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    raw_before = pyquest_page.evaluate("key => localStorage.getItem(key)", ARCHIVE_KEY)
+    assert raw_before is None, "尚无档案时导入失败也不建档案"
+    assert coin_value(pyquest_page) == 0
+
+    # 先导入合法档案建立进度，再尝试三种损坏导入
+    import_archive(pyquest_page, pyquest_url, json.dumps(archive).encode("utf-8"))
+    pyquest_page.get_by_role("dialog", name="导入冒险档案", exact=True).get_by_role("button", name="确认导入并替换", exact=True).click()
+    expect(screen.get_by_role("status")).to_contain_text("导入完成")
+    raw_before = pyquest_page.evaluate("key => localStorage.getItem(key)", ARCHIVE_KEY)
+    for payload, fragment in ((b'{"version": 1, "coins": -5', "损坏"), (json.dumps({**archive, "coins": -5}).encode(), "金币"), (json.dumps({**archive, "version": 2}).encode(), "版本")):
+        pyquest_page.get_by_label("选择要导入的 JSON 档案", exact=True).set_input_files({"name": "bad.json", "mimeType": "application/json", "buffer": payload})
+        expect(screen.get_by_role("alert")).to_contain_text(fragment)
+        expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+        assert pyquest_page.evaluate("key => localStorage.getItem(key)", ARCHIVE_KEY) == raw_before, "进度原样不动"
+        assert coin_value(pyquest_page) == 1240
+    assert archive_in_browser(pyquest_page)["levels"]["w08"]["trial"]["best"]["stars"] == 3, "关卡进度完好"
+
+
+# ---------------------------------------------------------------- A7：禁用文案扫描
+
+
+def test_no_grading_policy_wording_on_game_pages(pyquest_page: Page) -> None:
+    """游戏页面不出现「成绩构成 / 评分比例 / 考核方式」：扫描构建产物的游戏页、游戏数据与脚本样式、docs/pyquest* 与主页 hero 按钮。"""
+    paths = [p for p in (SITE / "pyquest").rglob("*") if p.is_file()]
+    paths += [p for p in (SITE / "javascripts/pyquest").rglob("*.js")]
+    paths += [p for p in (SITE / "stylesheets/pyquest").rglob("*.css")]
+    paths += [SITE / "javascripts/pyquest-loader.js", ROOT / "docs/pyquest.md"]
+    paths += [p for p in (ROOT / "docs/pyquest").rglob("*") if p.is_file()]
+    hits = []
+    for path in paths:
+        text = path.read_text(encoding="utf-8", errors="replace")
+        hits += [f"{path.relative_to(ROOT)}: {word}" for word in FORBIDDEN if word in text]
+    hero = HERO_BUTTON.search((SITE / "python/index.html").read_text(encoding="utf-8"))
+    assert hero and not [word for word in FORBIDDEN if word in hero.group(0)]
+    assert not hits
+
+
+# ---------------------------------------------------------------- A5：三视口基准截图
+#
+# PNG 落在 test-results/screenshots/<宽>x<高>/NN-<屏幕>.png（不入库）；committed 的 WebP 拼图由
+# tests/pyquest/contact_sheet.py 生成。每张截图前都断言无横向溢出；控制台错误由 pyquest_page 夹具兜底。
+
+VIEWPORTS = [(1366, 768), (1920, 1080), (390, 844)]
+SHOTS = ["01-menu", "02-map", "03-map-achievement-toast", "04-journey", "05-trial", "06-result", "07-shop", "08-lab", "09-hall", "10-archive"]
+
+
+def screenshot_dir() -> Path:
+    return ROOT / "test-results" / "screenshots"
+
+
+@pytest.mark.parametrize(("width", "height"), VIEWPORTS)
+def test_viewport_screenshots_are_complete_without_horizontal_overflow(pyquest_page: Page, pyquest_url: str, width: int, height: int) -> None:
+    """GDD §19：1366×768 / 1920×1080 / 390×844 三视口截取主菜单、地图（含一条成就解锁通知）、课程旅程、试炼、结算、集市、
+    实验室（RAG 检索台）、荣耀殿堂、冒险档案；每屏无横向溢出、无控制台错误。"""
+    pyquest_page.set_viewport_size({"width": width, "height": height})
+    out = screenshot_dir() / f"{width}x{height}"
+    out.mkdir(parents=True, exist_ok=True)
+    page = pyquest_page
+
+    def shot(name: str) -> None:
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"{name} 横向溢出"
+        page.screenshot(path=str(out / f"{name}.png"))
+
+    def settle() -> None:
+        """等有限的入场动画落定（有无限动画在跑的屏幕等不到就算了）。"""
+        try:
+            page.wait_for_function("() => document.getAnimations().every(a => a.playState !== 'running')", timeout=4000)
+        except Exception:  # noqa: BLE001 - Playwright TimeoutError：屏幕本身有循环动画
+            pass
+
+    def dismiss_notices() -> None:
+        while page.locator(f"{GAME} .pq-notice").count():
+            page.locator(f"{GAME} .pq-notice").get_by_role("button", name="知道啦", exact=True).click()
+            expect(page.locator(f"{GAME} .pq-notice")).to_have_count(0)
+
+    load_archive(page, pyquest_url, load_fixture("archive-w01-w08-done.json"))
+    page.get_by_role("region", name="地图", exact=True).get_by_role("button", name="返回主菜单", exact=True).click()
+    expect(region(page, "主菜单")).to_be_visible()
+    shot("01-menu")
+    menu(page, "冒险档案").click()
+    expect(region(page, "冒险档案")).to_be_visible()
+    shot("10-archive")
+    region(page, "冒险档案").get_by_role("button", name="返回主菜单", exact=True).click()
+    menu(page, "荣耀殿堂").click()
+    expect(region(page, "荣耀殿堂")).to_be_visible()
+    shot("09-hall")
+    region(page, "荣耀殿堂").get_by_role("button", name="返回主菜单", exact=True).click()
+    menu(page, "集市").click()
+    expect(region(page, "集市")).to_be_visible()
+    shot("07-shop")
+    region(page, "集市").get_by_role("button", name="返回主菜单", exact=True).click()
+
+    menu(page, "继续游戏").click()
+    expect(region(page, "地图")).to_be_visible()
+    wait_map_settled(page)
+    shot("02-map")
+    page.locator(f"{GAME} [data-pq-easter-egg]").click()  # 真实路径：点小蟒 → 成就「蟒蛇彩蛋」解锁通知
+    notice = page.locator(f"{GAME} .pq-notice")
+    expect(notice).to_be_visible()
+    expect(notice).to_have_attribute("data-pq-notice", "easter-egg")
+    shot("03-map-achievement-toast")
+    notice.get_by_role("button", name="知道啦", exact=True).click()
+    expect(notice).to_have_count(0)
+
+    panel = open_panel(page)
+    panel.locator("[data-pq-action='journey']").click()
+    journey = page.locator(f"{GAME} section.pq-journey")
+    expect(journey).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
+    settle()  # 节拍入场淡入落定再截
+    shot("04-journey")
+    journey.locator("[data-pq-journey-back]").click()
+    expect(region(page, "地图")).to_be_visible()
+
+    panel = open_panel(page)
+    panel.locator("[data-pq-action='trial']").click()
+    trial = region(page, "试炼")
+    trial.locator("[data-pq-question]").first.wait_for(timeout=15_000)
+    answers = w01_answers()
+    section = trial
+    right = answers[section.locator("[data-pq-question]").text_content().strip()]
+    options = section.locator("button[data-pq-option]")
+    texts = [strip_ticks(options.nth(i).locator(".pq-trial__option-text").text_content().strip()) for i in range(options.count())]
+    options.nth(texts.index(right)).click()
+    expect(section.locator("[data-pq-feedback]")).to_contain_text("回答正确")
+    shot("05-trial")
+    while section.locator("[data-pq-action='next']").count():
+        section.locator("[data-pq-action='next']").click()
+        if section.locator("[data-pq-question]").count() == 0:
+            break
+        if section.locator("[data-pq-question]").count():
+            right = answers[section.locator("[data-pq-question]").text_content().strip()]
+            options = section.locator("button[data-pq-option]")
+            texts = [strip_ticks(options.nth(i).locator(".pq-trial__option-text").text_content().strip()) for i in range(options.count())]
+            options.nth(texts.index(right)).click()
+    result = region(page, "试炼结算")
+    expect(result).to_be_visible()
+    expect(result.locator("[data-pq-beat='tip']")).to_have_class(re.compile(r"\bis-in\b"), timeout=15_000)  # 五个节拍全部落定
+    shot("06-result")
+    result.get_by_role("button", name="返回地图", exact=True).click()
+    expect(region(page, "地图")).to_be_visible()
+    dismiss_notices()  # 结算时的掉落通知不带进实验室截图
+
+    region(page, "地图").get_by_role("button", name="实验室", exact=True).click()
+    region(page, "实验室").get_by_role("button", name="进入魔导工坊", exact=True).click()
+    lab = region(page, "魔导工坊")
+    lab.locator("[data-pq-scene='m5-rag-retrieval']").get_by_role("button", name=re.compile(r"^(开始|继续|再做一次)$")).click()
+    scene = region(page, "RAG 检索台")
+    expect(scene).to_have_attribute("data-pq-scene-id", "m5-rag-retrieval")
+    page.frame_locator(f"{GAME} iframe.pq-lab-demo").locator("#goBtn").wait_for(timeout=15_000)  # 演示加载完成
+    shot("08-lab")
+
+    assert sorted(p.name for p in out.glob("*.png")) == [f"{name}.png" for name in SHOTS], "\n".join(hits)

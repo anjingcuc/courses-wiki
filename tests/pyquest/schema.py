@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 from datetime import date
 from pathlib import Path
@@ -256,6 +257,8 @@ def validate_journey(data: object, *, docs_root: Path | str | None = None, label
         if kind == "scene" and "art" in beat and not _is_str(beat["art"]):
             errors.append(_tag(label, f"{where}.art 必须是字符串"))
     _check_consecutive_numbers(beats, "-b", errors, label)
+    if docs_root:
+        errors.extend(_check_deck_demos(decks, beats, docs_root, label))
 
     checks = kind_counts.get("check", 0)
     if not MIN_CHECKS <= checks <= MAX_CHECKS:
@@ -293,6 +296,40 @@ def _check_demo(beat: dict, where: str, docs_root: Path | str | None, errors: li
         path = urlsplit(src).path.lstrip("/")
         if not (Path(docs_root) / path).is_file():
             errors.append(_tag(label, f"{where}.src 引用的演示页不存在：{path}"))
+
+
+# 周课件里嵌入的演示：<iframe src="../../demos/X.html?mode=…">（相对 slides/ 目录）；只有 <a href> 链接不算嵌入
+IFRAME_SRC_RE = re.compile(r"<iframe\b[^>]*\bsrc=[\"']([^\"']+)[\"']", re.I)
+SLIDES_URL_DIR = "python/v2/slides"  # docs/python/v2/slides/ 在站点里的位置（相对站点根）
+
+
+def deck_demo_paths(deck_html: str) -> list[str]:
+    """课件 HTML 里 iframe 嵌入的演示页，归一为站点根相对路径（/python/demos/X.html，去掉查询串）。"""
+    out: list[str] = []
+    for raw in IFRAME_SRC_RE.findall(deck_html):
+        path = posixpath.normpath(posixpath.join(SLIDES_URL_DIR, urlsplit(raw).path))
+        if posixpath.dirname(path) == "python/demos" and path not in out:
+            out.append("/" + path)
+    return out
+
+
+def _check_deck_demos(decks: list, beats: list, docs_root: Path | str, label: str) -> list[str]:
+    """课程旅程必须用 demo 节拍承接课件的每个嵌入演示（按路径比较，忽略 ?mode= 查询串）。"""
+    embedded: list[str] = []
+    for deck in decks:
+        deck_path = Path(docs_root) / SLIDES_URL_DIR / deck
+        if DECK_RE.match(deck) and deck_path.is_file():
+            for path in deck_demo_paths(deck_path.read_text(encoding="utf-8", errors="replace")):
+                if path not in embedded:
+                    embedded.append(path)
+    if not embedded:
+        return []
+    offered = {urlsplit(beat["src"]).path for beat in beats if isinstance(beat, dict) and beat.get("kind") == "demo" and _is_str(beat.get("src"))}
+    return [
+        _tag(label, f"课件用 iframe 嵌入了演示 {path}，但课程旅程没有指向它的 demo 节拍（src={path}）")
+        for path in embedded
+        if path not in offered
+    ]
 
 
 # ---------- 文件级 / 目录级 ----------

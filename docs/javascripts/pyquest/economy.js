@@ -20,7 +20,7 @@
  *     里程碑（首通与重打都发，与「更新前的最佳」比较，首次达成即发）：
  *       首达 ≥2★ +30；首达 ≥3★ +60（1★ 直跳 3★ 两档都发）；首次完美通关 +40
  *       星级奖金按 stars 算，协助通关照发；完美奖金只给无协助满分
- *     state.doubleArmed 为真：整次所得 ×2，随后清掉标记（卡在「装备」时已消耗，这里只清标记）
+ *     state.doubleArmed 为真：整次所得 ×2，随后清掉标记（卡在「启用」时已消耗，这里只清标记）
  *   best 的语义是「最佳一次」：按 (星级, 答对, 无协助) 字典序比较，更好的那次替换
  *   correct/total/stars/perfect/assisted；unassistedStars 单调取最大；displayStars 重算。
  *   attempts 总是 +1；state.levelId = levelId。返回：
@@ -56,8 +56,8 @@
  *   余额不足 / 已满 / 未开卖 一律不改档。任何失败都不回滚金币以外的东西（扣款成功后不会再失败）。
  * PyQuestEconomy.addItem(state, id, n) → 实际加入数（#55 掉落用：受上限约束、不折算、落盘）
  * PyQuestEconomy.consume(state, id, n=1) → boolean（库存不足不改档返回 false；不产生负数；落盘）
- * PyQuestEconomy.armDouble(state) → { ok, reason, message } 双倍金币卡「装备」：
- *   消耗一张 double-coin 并置 state.doubleArmed = true（下次试炼结算 ×2；已装备时拒绝）
+ * PyQuestEconomy.armDouble(state) → { ok, reason, message } 双倍金币卡「启用」（GLOSSARY「道具」词条的禁用用词不用在这里）：
+ *   消耗一张 double-coin 并置 state.doubleArmed = true（下次试炼结算 ×2；已启用时拒绝）
  * PyQuestEconomy.wearSkin(state, key) → boolean（key ∈ skins 才生效；写 activeSkin 并落盘）
  * PyQuestEconomy.applyStarBoost(state, levelId) → { ok, reason, message } 道具补星（GDD §9）：
  *   只对原始成绩恰好 2 星且未补过的关卡生效，消耗一张 star-boost，
@@ -79,9 +79,7 @@
     if (!(n >= 0)) return 0;
     return Math.min(n, max);
   }
-  function isUint(value) {
-    return typeof value === "number" && isFinite(value) && value >= 0 && Math.floor(value) === value;
-  }
+  var isUint = Core.isUint;
   function invalid(message) { return new Core.ValidationError("档案损坏：" + message); }
 
   function starsFor(correct, total) {
@@ -208,7 +206,7 @@
       effectNote: "在原始成绩恰好 2 星的关卡面板里使用，每关限一次；只改地图显示，原始成绩与完美记录不变。" },
     { id: "double-coin", name: "双倍金币卡", price: 120, cap: 9, available: true,
       summary: "下一次试炼结算的金币 ×2",
-      effectNote: "在集市「装备」后消耗一张，下一次试炼结算整次 ×2（标题栏显示 ×2 标记）。" },
+      effectNote: "在集市「启用」后消耗一张，下一次试炼结算整次 ×2（标题栏显示 ×2 标记）。" },
     { id: "hourglass", name: "时间沙漏", price: 60, cap: 9, available: true,
       summary: "裂隙加时 30 秒",
       effectNote: "裂隙开始前使用，限时 +30 秒；开始后放弃不退。" },
@@ -325,16 +323,16 @@
     return true;
   }
 
-  // 双倍金币卡「装备」：卡在这里消耗，settleTrial 只认标记
+  // 双倍金币卡「启用」：卡在这里消耗，settleTrial 只认标记
   function armDouble(state) {
     if (!state || typeof state !== "object") return { ok: false, reason: "unknown", message: "没有冒险档案" };
     Core.ensureArchiveShape(state);
-    if (state.doubleArmed) return { ok: false, reason: "armed", message: "双倍金币卡已装备，下一次试炼结算就会生效" };
+    if (state.doubleArmed) return { ok: false, reason: "armed", message: "双倍金币卡已启用，下一次试炼结算就会生效" };
     if (countOf(state, "double-coin") <= 0) return { ok: false, reason: "empty", message: "没有双倍金币卡（可在集市购买）" };
     state.inventory["double-coin"] -= 1;
     state.doubleArmed = true;
     Core.saveArchive(state);
-    return { ok: true, reason: "", message: "已装备双倍金币卡：下一次试炼结算 ×2" };
+    return { ok: true, reason: "", message: "已启用双倍金币卡：下一次试炼结算 ×2" };
   }
 
   function wearSkin(state, key) {

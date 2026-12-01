@@ -21,7 +21,7 @@
       "kind": "code",
       "title": "现场案例：审查一段「能跑但糟糕」的代码",
       "code": "# AI 初稿：功能是对的，问题你来找\napi_key = \"sk-abc123\"                    # 问题①：密钥硬编码！\ndef process(d):                          # 问题②：process 是什么？d 是什么？\n    return d.split()                     # 问题③：d 为空串/None 时崩\nresults = []                             # 问题④：全局变量，多函数共用\n# ...零测试...                           # 问题⑤：没法验证对错",
-      "note": "重构后：密钥进 `os.getenv()`；函数改名 `count_words(text: str) -> dict`，名字说明职责；空输入返回 `{}`；结果收进函数返回值而不是全局列表；补 `assert count_words(\"a a b\") == {\"a\": 2, \"b\": 1}`。功能一样，样子天差之别——差距就在这五处。"
+      "note": "重构后：密钥进 `os.getenv()`；函数改名 `count_words(text: str) -> dict`，名字说明职责；空输入返回 `{}`；结果收进函数返回值而不是全局列表；补 `assert count_words(\"a a b\") == {\"a\": 2, \"b\": 1}`。功能一样，样子天差地别——差距就在这五处。"
     },
     {
       "id": "w08-b04",
@@ -31,13 +31,20 @@
     },
     {
       "id": "w08-b05",
+      "kind": "fieldnote",
+      "date": "2026-09-30",
+      "text": "前几个作业太简单了，……后面作业规模大一点，就会有非常多你需要介入和校验的一个过程了，就变成带着大家体验叫什么 human-in-the-loop 的感觉了——就是你在这个 Agent 的循环里面，你也介入其中的感觉。",
+      "context": "让 AI 接管写作业、建好作业分支后，回答同学「前面的作业全让 AI 做，是不是就没有意义了」"
+    },
+    {
+      "id": "w08-b06",
       "kind": "playground",
       "title": "动手：找 bug + 写测试（可变默认参数陷阱 + assert 三连）",
       "code": "def add_item(item, items=[]):   # ← 经典陷阱：默认值是列表！\n    items.append(item)\n    return items\n\nprint(add_item(\"a\"))    # 猜一下输出？\nprint(add_item(\"b\"))    # 再猜？为什么不是 ['b']？\n\n# 正确写法：默认 None + 函数体内建新列表\ndef add_item_safe(item, items=None):\n    if items is None:\n        items = []\n    items.append(item)\n    return items\n\n# 最轻量的测试：assert\nassert add_item_safe(\"a\") == [\"a\"]\nassert add_item_safe(\"b\") == [\"b\"]        # 互不污染\nassert add_item_safe(\"c\", [\"x\"]) == [\"x\", \"c\"]\nprint(\"全部测试通过 ✓\")",
       "expect": "['a']\n['a', 'b']\n全部测试通过 ✓"
     },
     {
-      "id": "w08-b06",
+      "id": "w08-b07",
       "kind": "check",
       "q": "AI 给的函数签名是 def add_tag(tag, tags=[])，而你希望每次调用 add_tag(\"a\") 都得到 [\"a\"]。审查时最该警惕的是？",
       "opts": [
@@ -50,21 +57,28 @@
       "explain": "默认值只在函数定义时求值一次，列表会在多次调用之间累积：第一次得 ['a']，第二次得 ['a', 'b']。正确写法是默认 None、在函数体内新建列表，再用 assert 分别验证「不传列表」与「传入列表」两种情形。"
     },
     {
-      "id": "w08-b07",
+      "id": "w08-b08",
+      "kind": "fieldnote",
+      "date": "2026-09-30",
+      "text": "写得非常的规整，比我写的强。……然后这里还做了很多测试用例，特殊字符他也试了一下，所有的测试都做好了。甚至定义了一个测试类，然后定义了很多方法。",
+      "context": "AI 交作业：老师在仓库里逐个文件查看它手搓的 Base64 编解码代码，看到它顺手补上的测试用例"
+    },
+    {
+      "id": "w08-b09",
       "kind": "point",
       "title": "模块化：把巨石拆成积木",
       "body": "300 行的 main.py——你愿意接手维护吗？单文件三大问题：找代码难、改一处怕崩别处、没法复用。拆分原则：按职责——一个文件一个主题。厨房类比：储物间（配置）/ 切配（数据处理）/ 烹饪（API 调用）/ 摆盘（输出），各司其职。",
       "code": "my_ai_app/\n├── .env               # API Key（不进仓库）\n├── .gitignore\n├── pyproject.toml     # 项目与直接依赖声明\n├── uv.lock            # UV 管理的精确解析结果\n├── .python-version    # 默认 Python 版本请求\n└── app/\n    ├── config.py      # 读环境变量\n    ├── client.py      # LLM 调用封装\n    ├── stats.py       # 数据处理\n    └── main.py        # 入口"
     },
     {
-      "id": "w08-b08",
+      "id": "w08-b10",
       "kind": "code",
       "title": "配置与代码分离：.env + python-dotenv + config.py",
       "code": "# .env（已被 .gitignore 排除）\nDEEPSEEK_KEY=sk-xxxxxxxx\n\n# config.py —— 密钥进 .env，配置集中管理\nimport os\nfrom dotenv import load_dotenv\nload_dotenv()\n\nAPI_KEY = os.getenv(\"DEEPSEEK_KEY\")   # 读不到就是 None，不会泄露\nMODEL = \"deepseek-chat\"\nMAX_TOKENS = 2048",
       "note": "原则：密钥进 .env，配置进 config.py，代码只读不存。附赠好处：文件边界清晰的项目，AI 生成代码的质量也更高——好的结构让 AI 更好帮你。"
     },
     {
-      "id": "w08-b09",
+      "id": "w08-b11",
       "kind": "check",
       "q": "把一个 300 行的单文件脚本拆成多个模块，最合理的拆分依据是？",
       "opts": [
@@ -77,13 +91,13 @@
       "explain": "按职责拆分才能同时解决巨石的三个问题：找代码容易、改一处不怕崩别处、可以复用。行数相等或字母序都不反映职责；全部塞进 utils.py 只是给巨石换了个名字。"
     },
     {
-      "id": "w08-b10",
+      "id": "w08-b12",
       "kind": "point",
       "title": "M4 收官：工程化基本功",
       "body": "W7 已完成：虚拟环境与依赖锁定，`pyproject.toml` + `uv.lock`，`uv sync` / `uv run --locked` 重建与验证，requirements.txt 可作其他工具的兼容交换格式。本周完成：AI 代码审查五类问题 + 三步法、assert 轻量测试、模块化结构 + 配置分离——合起来就是工程化基本功。课后练习：把之前的单文件脚本拆成 config / client / main 三模块。下半学期（W9–W13）进入 AI 应用开发：API 参数与流式输出 → Prompt 工程 → 结构化输出与 Function Calling → RAG → 多模态 → Agent → FastAPI 前后端——期末项目的全部零件，五周内集齐。"
     },
     {
-      "id": "w08-b11",
+      "id": "w08-b13",
       "kind": "scene",
       "art": "fortress",
       "caption": "闸门缓缓落下，哨塔的灯火次第亮起——这段城墙现在经得起审查了。去试炼里再过一遍五类问题、三步法与拆分原则，然后带着工程化基本功进入下半学期。"

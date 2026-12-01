@@ -248,3 +248,63 @@ def test_unparsable_file_is_reported_not_crash(tmp_path: Path) -> None:
 def test_valid_journey_survives_deep_copy_roundtrip(docs_root: Path) -> None:
     data = copy.deepcopy(journey())
     assert validate_journey(json.loads(json.dumps(data)), docs_root=docs_root) == []
+
+
+# ---------- 课堂实录：2026-09-30（Git / GitLab / MCP 课）的引述落到 W02 / W08 ----------
+
+# (周, 引述里必须出现的片段, 场景注脚里必须出现的片段) —— 出处见 D:\workspace\python-course\2026-09-30-episodes\E21\E21.srt、
+# E22\E22.srt、E23\E23.srt（润色分集字幕）；只裁剪加标点，不改写
+SEPT_30_QUOTES = {
+    "w02": [("直接贴密钥", "留好占位符", "MCP")],
+    "w08": [("human-in-the-loop", "介入其中", "作业"), ("写得非常的规整", "测试用例", "Base64")],
+}
+
+
+def test_sept_30_transcript_quotes_land_in_w02_and_w08() -> None:
+    """E21（Access Token 该填在哪）→ W02 一条；E22（human-in-the-loop）与 E23（AI 写的测试用例）→ W08 各一条：
+    date = 2026-09-30，引述与场景注脚带可核对的原话片段；替换 / 新增后每周节拍仍 8–14 个、理解检查 1–2 道、实录 ≤3 条。"""
+    for week, expected in SEPT_30_QUOTES.items():
+        data = json.loads((GAME_DIR / f"{week}.journey.json").read_text(encoding="utf-8"))
+        notes = [beat for beat in data["beats"] if beat["kind"] == "fieldnote" and beat["date"] == "2026-09-30"]
+        assert len(notes) == len(expected), (week, [beat["id"] for beat in notes])
+        for beat, (text_fragment, text_fragment_2, context_fragment) in zip(notes, expected):
+            assert text_fragment in beat["text"] and text_fragment_2 in beat["text"], (week, beat["id"], beat["text"])
+            assert context_fragment in beat["context"], (week, beat["id"], beat["context"])
+        beats = data["beats"]
+        kinds = [beat["kind"] for beat in beats]
+        assert MIN_BEATS <= len(beats) <= MAX_BEATS, (week, len(beats))
+        assert 1 <= kinds.count("check") <= 2 and kinds.count("fieldnote") <= 3, (week, kinds)
+
+
+# ---------- 课件里嵌入的演示，课程旅程必须有对应的 demo 节拍 ----------
+
+
+def deck_with_iframes(docs_root: Path, deck: str, sources: list[str], extra: str = "") -> None:
+    frames = "".join(f'<div class="demo-frame"><iframe src="{src}" loading="lazy"></iframe></div>' for src in sources)
+    (docs_root / "python" / "v2" / "slides" / deck).write_text(f"<html><body>{frames}{extra}</body></html>", encoding="utf-8")
+
+
+def test_deck_iframe_demos_require_a_matching_demo_beat(docs_root: Path) -> None:
+    """周课件用 demo-frame / iframe 嵌入的每个演示页，课程旅程至少要有一个 demo 节拍指向它（按路径比较，忽略 ?mode= 查询串）；
+    只有 <a href> 链接、没有 iframe 的演示不触发。"""
+    (docs_root / "python" / "demos" / "lab.html").write_text("<html></html>", encoding="utf-8")
+    deck_with_iframes(docs_root, "w03.html", ["../../demos/objects.html", "../../demos/lab.html?mode=a"])
+    data = journey()  # 样本只有 objects.html 一个 demo 节拍
+    assert any("python/demos/lab.html" in e and "demo 节拍" in e for e in validate_journey(data, docs_root=docs_root)), "课件嵌入的演示缺对应 demo 节拍"
+    data["beats"].append({"id": "w03-b10", "kind": "demo", "title": "实验室", "src": "/python/demos/lab.html?mode=b"})
+    assert validate_journey(data, docs_root=docs_root) == [], "路径相同即算对应，mode 查询串可以不同"
+
+    deck_with_iframes(docs_root, "w03.html", ["../../demos/objects.html"], extra='<a href="../../demos/lab.html">新窗口打开</a>')
+    data["beats"].pop()  # 去掉 lab 的 demo：课件里 lab 只剩链接、没有 iframe，不再要求
+    assert validate_journey(data, docs_root=docs_root) == []
+
+    # 没有 docs_root（纯数据校验）时不读课件：与「文件存在性」同类，交给目录级校验
+    deck_with_iframes(docs_root, "w03.html", ["../../demos/lab.html"])
+    assert any("python/demos/lab.html" in e for e in validate_journey(data, docs_root=docs_root)), "错误信息点名演示页"
+    assert validate_journey(data) == []
+
+
+def test_real_decks_embedded_demos_all_have_demo_beats() -> None:
+    """仓库内真实内容：每份周课件 iframe 嵌入的演示，当周课程旅程都有 demo 节拍（test_real_content_files_validate 的专项说明）。"""
+    errors = check_journeys(GAME_DIR, docs_root=DOCS)
+    assert not [e for e in errors if "demo 节拍" in e], errors

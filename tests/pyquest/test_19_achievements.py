@@ -322,6 +322,55 @@ def test_w06_perfect_unlocks_ethics_three_and_claim_pays_the_tier_reward_once(py
     expect(pyquest_page.locator(f"{GAME} [data-pq-coin-value]")).to_have_text("150")
 
 
+# ---------------------------------------------------------------- 单周 3 星成就：只认原始成绩，补星不算
+
+
+def test_per_week_three_star_achievements_count_original_stars_not_star_boosts(pyquest_page: Page, pyquest_url: str) -> None:
+    """W02 原始 2 星、用加星卡把地图补到 3 星：「工具齐全」（W02 3★）不解锁，殿堂进度仍是 ★ 2 / 3，补星后也不弹通知；
+    只有「群星归位」按地图星级算进度（含补星：1 / 16）。真实 UI 路径：关卡面板里用加星卡 → 地图节点 3 星、成就不动；
+    把 W02 刷到原始 3 星（哪怕是协助通关）→ 工具齐全 解锁。"""
+    levels = {"w01": cleared(10, perfect=True), "w02": cleared(8)}
+    load_archive(pyquest_page, pyquest_url, base_archive(levels, inventory={"star-boost": 1}))
+    game = "PyQuestGame.active"
+    ids = pyquest_page.evaluate(f"PyQuestAchievements.unlocked({game}.state)")
+    assert "first-step" in ids and "first-perfect" in ids and "toolchain" not in ids, ids
+    progress = pyquest_page.evaluate(f"PyQuestAchievements.evaluate({game}.state).progress")
+    assert progress["toolchain"] == {"done": 2, "total": 3, "unit": "star"}
+    assert progress["all-stars"] == {"done": 1, "total": 16}, "群星归位此刻只数到 W01 的地图 3 星"
+
+    # 关卡面板：用加星卡 → 地图 3 星（displayStars=3，stars 仍 2）
+    panel = open_panel(pyquest_page, "w02")
+    panel.locator("button[data-pq-item='star-boost']").click()
+    expect(panel.locator("#pq-star-boost-hint")).to_contain_text("已补到 3 星")
+    assert pyquest_page.evaluate(f"PyQuestMap.displayStars({game}.state, 'w02')") == 3
+    assert pyquest_page.evaluate(f"{game}.state.levels.w02.trial.best.stars") == 2
+    expect(toasts(pyquest_page)).to_have_count(0), "补星不是「达到 3 星」：不弹成就通知"
+    assert "toolchain" not in pyquest_page.evaluate(f"PyQuestAchievements.unlocked({game}.state)")
+    progress = pyquest_page.evaluate(f"PyQuestAchievements.evaluate({game}.state).progress")
+    assert progress["toolchain"] == {"done": 2, "total": 3, "unit": "star"}, "单周 3 星成就的进度只认原始星级"
+    assert progress["all-stars"] == {"done": 2, "total": 16}, "群星归位才数地图星级（含补星：W01 + W02）"
+    panel.get_by_role("button", name="关闭", exact=True).click()
+    expect(page_node(pyquest_page, "w02")).to_have_class(re.compile(r"\bis-mastered\b"))
+
+    region = open_hall_from_map(pyquest_page)
+    expect(item(pyquest_page, "toolchain")).to_have_attribute("data-pq-state", "locked")
+    expect(item(pyquest_page, "toolchain").locator("[data-pq-progress]")).to_have_text("★ 2 / 3")
+    expect(item(pyquest_page, "toolchain").locator(".pq-hall__cond")).to_have_text("W02 试炼拿到 3 星（加星卡不算）")
+    expect(item(pyquest_page, "all-stars").locator("[data-pq-progress]")).to_have_text("2 / 16")
+
+    # 原始 3 星（协助通关也算「达到 3 星」，与 GDD §12 一致）→ 重开殿堂重新推导：解锁并弹通知
+    pyquest_page.evaluate(f"""() => {{ const s = {game}.state; s.levels.w02.trial.best = {json.dumps(best(10, assisted=True))};
+                                    PyQuestCore.saveArchive(s); {game}.showHall('map'); }}""")
+    ids = pyquest_page.evaluate(f"PyQuestAchievements.unlocked({game}.state)")
+    assert "toolchain" in ids and "pure-three-star" not in ids, ids
+    expect(item(pyquest_page, "toolchain")).to_have_attribute("data-pq-state", "unlocked")
+    expect(toasts(pyquest_page).first).to_have_attribute("data-pq-notice", "toolchain")
+
+
+def page_node(page: Page, level: str):
+    return page.locator(f"{GAME} .pq-node[data-pq-level='{level}']")
+
+
 # ---------------------------------------------------------------- 表里的聚合条件：裂隙 / 旅程 / 皮肤 / 实验室
 
 

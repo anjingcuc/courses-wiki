@@ -80,7 +80,9 @@
     return best && typeof best.attempts === "number" && best.attempts > 0 ? best : null;
   }
   function attempted(state, id) { return !!bestOf(state, id); }
+  // 地图星级（含加星卡补星）只给「群星归位」用；单周「3★」成就看原始试炼星级（GDD §12）
   function displayStars(state, id) { var b = bestOf(state, id); return b ? Math.max(0, Math.min(3, Number(b.displayStars) || 0)) : 0; }
+  function originalStars(state, id) { var b = bestOf(state, id); return b ? Math.max(0, Math.min(3, Number(b.stars) || 0)) : 0; }
   function isPerfect(state, id) { var b = bestOf(state, id); return !!(b && b.perfect); }
   function riftDone(state, id) { var e = entryOf(state, id); return !!(e && e.rift && e.rift.completed === true); }
   function journeyDone(state, id) { var e = entryOf(state, id); return !!(e && e.journey && e.journey.completed === true); }
@@ -121,6 +123,16 @@
    * 目录（GDD §12 表，BINDING）
    * ============================================================ */
 
+  // 单周「3★」成就（GDD §12：W02 / W03 / W05 / W07 / W09 / W10 / W12 / W13）：原始试炼星级 ≥ 3 且有试炼记录；
+  // 加星卡只改地图星级（displayStars），不解锁这些成就——地图星级只归「群星归位」
+  function threeStarWeek(id, name, weekId) {
+    return {
+      id: id, name: name, cond: "W" + weekId.slice(1) + " 试炼拿到 3 星（加星卡不算）", tier: "stage", hidden: false,
+      test: function (s) { return attempted(s, weekId) && originalStars(s, weekId) >= 3; },
+      progress: function (s) { return originalStarProgress(s, weekId); },
+    };
+  }
+
   var LIST = [
     // ---- 入门 ----
     { id: "first-step", name: "启程", cond: "完成 W01 试炼", tier: "intro", hidden: false,
@@ -137,28 +149,21 @@
         return total ? { done: allScenes().filter(function (x) { return sceneDone(s, x.lab.id, x.scene.id); }).length, total: total } : null;
       } },
     // ---- 阶段 ----
-    { id: "toolchain", name: "工具齐全", cond: "W02 达到 3 星", tier: "stage", hidden: false,
-      test: function (s) { return attempted(s, "w02") && displayStars(s, "w02") >= 3; }, progress: function (s) { return starProgress(s, "w02"); } },
-    { id: "type-whisperer", name: "看数据先看类型", cond: "W03 达到 3 星", tier: "stage", hidden: false,
-      test: function (s) { return attempted(s, "w03") && displayStars(s, "w03") >= 3; }, progress: function (s) { return starProgress(s, "w03"); } },
+    // 单周「3★」= 原始试炼星级达到 3 星（协助通关也算；加星卡补出的地图三星不算）。八条共用一个工厂，条件文案与进度口径一致
+    threeStarWeek("toolchain", "工具齐全", "w02"),
+    threeStarWeek("type-whisperer", "看数据先看类型", "w03"),
     { id: "loop-slayer", name: "循环杀手克星", cond: "W04 完美通关", tier: "stage", hidden: false,
       test: function (s) { return isPerfect(s, "w04"); }, progress: function (s) { return correctProgress(s, "w04"); } },
-    { id: "exception-proof", name: "扛得住", cond: "W05 达到 3 星", tier: "stage", hidden: false,
-      test: function (s) { return attempted(s, "w05") && displayStars(s, "w05") >= 3; }, progress: function (s) { return starProgress(s, "w05"); } },
+    threeStarWeek("exception-proof", "扛得住", "w05"),
     { id: "ethics-three", name: "伦理三问", cond: "W06 完美通关", tier: "stage", hidden: false,
       test: function (s) { return isPerfect(s, "w06"); }, progress: function (s) { return correctProgress(s, "w06"); } },
-    { id: "honest-chart", name: "不说谎的图", cond: "W07 达到 3 星", tier: "stage", hidden: false,
-      test: function (s) { return attempted(s, "w07") && displayStars(s, "w07") >= 3; }, progress: function (s) { return starProgress(s, "w07"); } },
+    threeStarWeek("honest-chart", "不说谎的图", "w07"),
     { id: "review-three-step", name: "审查三步法", cond: "W08 完美通关", tier: "stage", hidden: false,
       test: function (s) { return isPerfect(s, "w08"); }, progress: function (s) { return correctProgress(s, "w08"); } },
-    { id: "engine-hood", name: "拧开引擎盖", cond: "W09 达到 3 星", tier: "stage", hidden: false,
-      test: function (s) { return attempted(s, "w09") && displayStars(s, "w09") >= 3; }, progress: function (s) { return starProgress(s, "w09"); } },
-    { id: "machine-talk", name: "机器话", cond: "W10 达到 3 星", tier: "stage", hidden: false,
-      test: function (s) { return attempted(s, "w10") && displayStars(s, "w10") >= 3; }, progress: function (s) { return starProgress(s, "w10"); } },
-    { id: "react-human", name: "人肉 ReAct", cond: "W12 达到 3 星", tier: "stage", hidden: false,
-      test: function (s) { return attempted(s, "w12") && displayStars(s, "w12") >= 3; }, progress: function (s) { return starProgress(s, "w12"); } },
-    { id: "three-pits", name: "联调三坑", cond: "W13 达到 3 星", tier: "stage", hidden: false,
-      test: function (s) { return attempted(s, "w13") && displayStars(s, "w13") >= 3; }, progress: function (s) { return starProgress(s, "w13"); } },
+    threeStarWeek("engine-hood", "拧开引擎盖", "w09"),
+    threeStarWeek("machine-talk", "机器话", "w10"),
+    threeStarWeek("react-human", "人肉 ReAct", "w12"),
+    threeStarWeek("three-pits", "联调三坑", "w13"),
     { id: "defense-three", name: "答辩三问", cond: "完成 W16 试炼", tier: "stage", hidden: false,
       test: function (s) { return attempted(s, "w16"); },
       progress: function (s) { return { done: attempted(s, "w16") ? 1 : 0, total: 1 }; } },
@@ -208,6 +213,8 @@
   ];
 
   function starProgress(state, id) { return { done: displayStars(state, id), total: 3, unit: "star" }; }
+  // 单周 3★ 成就的进度也只认原始星级：补星后殿堂里仍显示 ★ 2 / 3，与「不解锁」一致
+  function originalStarProgress(state, id) { return { done: originalStars(state, id), total: 3, unit: "star" }; }
   function correctProgress(state, id) {
     var b = bestOf(state, id);
     return b ? { done: Number(b.correct) || 0, total: Number(b.total) || 0, unit: "correct" } : { done: 0, total: 0, unit: "correct" };
@@ -274,10 +281,8 @@
     if (!Array.isArray(state.achievements.queue)) state.achievements.queue = [];
   }
 
-  function isUint(value) {
-    return typeof value === "number" && isFinite(value) && value >= 0 && Math.floor(value) === value;
-  }
-  function isPlainObject(value) { return typeof value === "object" && value !== null && !Array.isArray(value); }
+  var isUint = Core.isUint;
+  var isPlainObject = Core.isPlainObject;
   function invalid(message) { return new Core.ValidationError("档案损坏：成就" + message); }
 
   function validateArchive(value) {

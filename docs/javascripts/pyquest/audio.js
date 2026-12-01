@@ -453,11 +453,50 @@
     play("click");
   }
 
+  // 弹窗开 / 关：观察 [data-pq-modal] 下 backdrop 的增减——核心没有弹窗钩子，这是不打猴子补丁的办法
+  function onModals(mutations) {
+    if (!root || !root.isConnected) return; // 离开页面时 closeAllModals 不该出声
+    mutations.forEach(function (m) {
+      m.addedNodes.forEach(function (n) { if (n.nodeType === 1 && n.classList.contains("pq-modal-backdrop")) play("open"); });
+      m.removedNodes.forEach(function (n) { if (n.nodeType === 1 && n.classList.contains("pq-modal-backdrop")) play("close"); });
+    });
+  }
+
+  // 挂载根脱离文档 = 离开游戏页（即时导航）。与 game.js 同样的观察器：document$ 在 Material 中途抛错时不会触发
+  function onDomMutations() {
+    if (root && !root.isConnected) destroy();
+  }
+
   function attach(game) {
     if (!game || !game.root || root === game.root) return;
     root = game.root;
     root.addEventListener("click", onClick, true); // 捕获：在按钮自己的处理器之前 init
     document.addEventListener("visibilitychange", onVisibility);
+    modalObserver = new MutationObserver(onModals);
+    modalObserver.observe(game.modalHost || root.querySelector("[data-pq-modal]") || root, { childList: true });
+    detachObserver = new MutationObserver(onDomMutations);
+    detachObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  function destroy() {
+    stopScheduler();
+    if (detachObserver) { detachObserver.disconnect(); detachObserver = null; }
+    if (modalObserver) { modalObserver.disconnect(); modalObserver = null; }
+    if (root) root.removeEventListener("click", onClick, true);
+    document.removeEventListener("visibilitychange", onVisibility);
+    root = null;
+    bed = null;
+    layer = null;
+    userPaused = false; autoPaused = false;
+    api.isPaused = false;
+    api.region = null;
+    api.started = false;
+    api.active = false;
+    var closing = ctx;
+    ctx = null;
+    master = sfxBus = musicBus = null;
+    whiteBuffer = brownBuffer = null;
+    if (closing) { var p = closing.close(); if (p && p.catch) p.catch(noop); }
   }
 
   function onMenuShown(game) {
@@ -476,6 +515,6 @@
   api.setMusic = setMusic;
   api.pause = pause;
   api.resume = resume;
-  api.destroy = noop;
+  api.destroy = destroy;
   window.PyQuestAudio = api;
 })();

@@ -249,3 +249,71 @@ def test_pause_resume_and_visibility_change_flip_is_paused(pyquest_page: Page, p
     pyquest_page.evaluate("window.PyQuestAudio.play('coin')")
     assert pyquest_page.evaluate("window.__pqAudioNodes") > before
     assert audio(pyquest_page, "active") is True
+
+
+def test_modals_play_open_and_close_automatically(pyquest_page: Page, pyquest_url: str) -> None:
+    """弹窗开 / 关自动发音（不待人调）：标题栏 ⚙ 打开设置弹窗建声源，Esc 关闭再建声源；禁用按钮点击不出声。"""
+    pyquest_page.add_init_script(INSTRUMENT_AUDIO)
+    open_game(pyquest_page, pyquest_url)
+    pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
+    pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
+    pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    pyquest_page.wait_for_timeout(50)  # 让点击音效的节点计数落定
+
+    before = pyquest_page.evaluate("window.__pqAudioNodes")
+    pyquest_page.locator(f"{GAME} [data-pq-settings]").click()  # 一次点击 = click + open
+    expect(pyquest_page.get_by_role("dialog", name="设置", exact=True)).to_be_visible()
+    opened = pyquest_page.evaluate("window.__pqAudioNodes")
+    assert opened - before >= 4, "click 与 open 各自合成声源"
+
+    pyquest_page.keyboard.press("Escape")  # 关闭弹窗 = close
+    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    assert pyquest_page.evaluate("window.__pqAudioNodes") > opened, "关闭弹窗应播放 close"
+
+
+def test_instant_navigation_destroys_audio_and_return_reinitialises_cleanly(pyquest_page: Page, pyquest_server: str) -> None:
+    """即时导航离开游戏页：AudioContext 关闭、监听移除（active === false）；返回后下一次手势重新建上下文，且监听不重复。"""
+    pyquest_page.add_init_script(INSTRUMENT_AUDIO)
+    # 从经典课程笔记页（无内联 JSON 脚本）经侧栏入口即时进入，与 test_01 的导航路径一致
+    pyquest_page.goto(f"{pyquest_server}python/introduction/")
+    pyquest_page.wait_for_load_state("networkidle")
+    pyquest_page.get_by_role("link", name="蟒蛇远征 · 闯关", exact=True).click()
+    pyquest_page.wait_for_function("location.pathname === '/courses-wiki/pyquest/'")
+    expect(pyquest_page.get_by_role("region", name="主菜单", exact=True)).to_be_visible()
+
+    pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
+    pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
+    pyquest_page.evaluate("window.PyQuestAudio.setAmbient('lair')")
+    pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    pyquest_page.wait_for_timeout(50)
+    # 记下「点 ⚙ 开弹窗」建多少声源，返回后必须一样（监听 / 观察者不得翻倍）
+    base = pyquest_page.evaluate("window.__pqAudioNodes")
+    pyquest_page.locator(f"{GAME} [data-pq-settings]").click()
+    expect(pyquest_page.get_by_role("dialog", name="设置", exact=True)).to_be_visible()
+    nodes_per_open = pyquest_page.evaluate("window.__pqAudioNodes") - base
+    pyquest_page.keyboard.press("Escape")
+    assert nodes_per_open >= 4
+
+    pyquest_page.go_back()
+    pyquest_page.wait_for_function("location.pathname === '/courses-wiki/python/introduction/'")
+    pyquest_page.wait_for_function("window.PyQuestAudio && window.PyQuestAudio.active === false")
+    assert audio(pyquest_page, "started") is False
+    assert audio(pyquest_page, "isPaused") is False
+    assert pyquest_page.evaluate("document.documentElement.outerHTML.includes('[data-pyquest-game]')") is False
+
+    pyquest_page.go_forward()
+    pyquest_page.wait_for_function("location.pathname === '/courses-wiki/pyquest/'")
+    expect(pyquest_page.get_by_role("region", name="主菜单", exact=True)).to_be_visible()
+    assert audio(pyquest_page, "started") is False, "返回后首次手势前仍然静音"
+    assert pyquest_page.evaluate("window.__pqAudioContexts") == 1
+
+    pyquest_page.get_by_role("button", name="继续游戏", exact=True).click()
+    pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
+    assert pyquest_page.evaluate("window.__pqAudioContexts") == 2, "返回后重新建一个上下文"
+    assert audio(pyquest_page, "region") is None, "地图占位尚无地区：只有垫底"
+    pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    pyquest_page.wait_for_timeout(50)
+    base = pyquest_page.evaluate("window.__pqAudioNodes")
+    pyquest_page.locator(f"{GAME} [data-pq-settings]").click()
+    expect(pyquest_page.get_by_role("dialog", name="设置", exact=True)).to_be_visible()
+    assert pyquest_page.evaluate("window.__pqAudioNodes") - base == nodes_per_open, "返回后监听不得重复"

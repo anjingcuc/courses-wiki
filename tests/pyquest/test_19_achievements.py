@@ -1,0 +1,281 @@
+"""T19 · 荣耀殿堂（GDD §12 / §13）：28 条成就全部由真实档案状态推导（不预存解锁），公开成就显示进度、
+隐藏成就解锁前只留悬念；金币按档位（入门 30 / 阶段 50 / 实验 50 / 精通 80）在殿堂领取一次；称号随最近解锁的成就；
+解锁通知排队逐条弹出并可关闭、刷新不丢；导入存档若声称未满足的成就即拒绝；集市上架迷雾罗盘（80），
+使用后揭示一条随机隐藏成就的线索并消耗；地图角落的小蟒是彩蛋入口。
+
+接缝（seam 1）：对构建后的 site/ 在真实浏览器中驱动荣耀殿堂 / 集市 / 地图 / 试炼结算；
+PyQuestAchievements / PyQuestCore.hooks / PyQuestTrial.onResult / PyQuestRift.onSettle 是工单明文公开的接口。
+期望值不靠被测代码算：28 条成就的 id / 名称 / 分档按 GDD §12 表逐条写死在这里。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from functools import lru_cache
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import Page, expect
+
+
+pytestmark = pytest.mark.pyquest
+
+ROOT = Path(__file__).resolve().parents[2]
+SITE = ROOT / "site"
+GAME = "[data-pyquest-game]"
+ARCHIVE_KEY = "pyquest:archive:v1"
+QUIZ_SCRIPT = re.compile(r'<script type="application/json" class="quiz-data">\s*(.*?)\s*</script>', re.S)
+
+WEEKS = [f"w{i:02d}" for i in range(1, 17)]
+# GDD §12 表（id, 名称, 展示分组）—— 隐藏 4 条在 GDD 里档位是「阶段」，殿堂里单独成组
+GDD_ACHIEVEMENTS = [
+    ("first-step", "启程", "入门"), ("first-perfect", "完美首战", "入门"), ("first-drop", "意外之喜", "入门"), ("first-lab", "动手派", "入门"),
+    ("toolchain", "工具齐全", "阶段"), ("type-whisperer", "看数据先看类型", "阶段"), ("loop-slayer", "循环杀手克星", "阶段"),
+    ("exception-proof", "扛得住", "阶段"), ("ethics-three", "伦理三问", "阶段"), ("honest-chart", "不说谎的图", "阶段"),
+    ("review-three-step", "审查三步法", "阶段"), ("engine-hood", "拧开引擎盖", "阶段"), ("machine-talk", "机器话", "阶段"),
+    ("react-human", "人肉 ReAct", "阶段"), ("three-pits", "联调三坑", "阶段"), ("defense-three", "答辩三问", "阶段"),
+    ("rift-walker", "裂隙行者", "阶段"), ("all-journeys", "课堂常客", "阶段"),
+    ("rag-handmade", "手搓 RAG", "实验"), ("venv-doctor", "环境医生", "实验"), ("all-labs", "实验全能", "实验"),
+    ("full-clear", "全蟒通关", "精通"), ("all-stars", "群星归位", "精通"), ("pure-three-star", "无道具三星", "精通"),
+    ("comeback", "逆风翻盘", "隐藏"), ("speed-runner", "速通者", "隐藏"), ("collector", "收藏家", "隐藏"), ("easter-egg", "蟒蛇彩蛋", "隐藏"),
+]
+GROUP_ORDER = ["入门", "阶段", "实验", "精通", "隐藏"]
+GROUP_SIZES = {"入门": 4, "阶段": 14, "实验": 3, "精通": 3, "隐藏": 4}
+TIER_REWARDS = {"入门": 30, "阶段": 50, "实验": 50, "精通": 80}
+SHOP_SKINS = ["peach", "jade", "ember", "glacier", "ink", "void", "sunburst"]
+ALL_SCENES = {  # 注册表里全部场景（lab-wrapped.js / lab-*.js）
+    "lab-m0": ["m0-prompt-build", "m0-prompt-diagnose"], "lab-m1": ["m1-interpreter"],
+    "lab-m2": ["m2-objects", "m2-base64"], "lab-m3": ["m3-selectors", "m3-pipeline"], "lab-m4": ["m4-venv-conflict", "m4-review-spot"],
+    "lab-m5": ["m5-react-walkthrough"], "lab-m6": ["m6-integration-pits"], "lab-m7": ["m7-ability-model"],
+}
+
+
+# ---------------------------------------------------------------- 档案夹具（GDD §13 形状，全部通过 validateArchive）
+
+
+def best(correct: int = 0, *, total: int = 10, attempts: int = 1, perfect: bool = False, assisted: bool = False,
+         boosted: bool = False) -> dict:
+    """按 GDD §8 规则算星级：完成 1 星、≥70% 2 星、≥90% 3 星；完美 = 满分且未协助；补星只允许原始 2 星。"""
+    stars = 0 if total == 0 else 3 if correct >= -(-total * 9 // 10) else 2 if correct >= -(-total * 7 // 10) else 1
+    assert not perfect or (correct == total and not assisted)
+    assert not boosted or stars == 2
+    return {"correct": correct, "total": total, "stars": stars, "perfect": perfect, "unassistedStars": 0 if assisted else stars,
+            "displayStars": 3 if boosted else stars, "starBoosted": boosted, "assisted": assisted, "attempts": attempts}
+
+
+def level_entry(best_record: dict | None = None, *, journey: bool = False, rift: int = 0) -> dict:
+    return {
+        "journey": {"visited": [], "completed": journey, "rewarded": journey},
+        "trial": {"best": dict(best_record or best(correct=0, attempts=0)), "draft": None, "lastOrder": []},
+        "rift": {"completed": rift > 0, "completions": rift, "bestCorrect": 0, "draft": None},
+    }
+
+
+def lab_entry(lab_id: str, done: list[str]) -> dict:
+    return {"scenes": {s: {"done": s in done, "attempts": 1 if s in done else 0} for s in ALL_SCENES[lab_id]},
+            "rewarded": list(done), "drafts": {}}
+
+
+def base_archive(levels: dict | None = None, labs: dict | None = None, **overrides) -> dict:
+    archive = {
+        "version": 1, "levelId": "w01",
+        "settings": {"reducedMotion": False, "sfx": True, "music": True},
+        "coins": 1000, "rngState": 1831565813,
+        "inventory": {}, "skins": ["default"], "activeSkin": "default", "doubleArmed": False,
+        "levels": {} if levels is None else levels, "labs": {} if labs is None else labs,
+        "achievements": {"claimed": []},
+        "drops": {"misses": 0, "pending": []},
+        "createdAt": "2026-11-01T08:00:00.000Z", "updatedAt": "2026-11-20T08:00:00.000Z",
+    }
+    archive.update(overrides)
+    return archive
+
+
+def cleared(correct: int = 10, **kw) -> dict:
+    return level_entry(best(correct=correct, **kw))
+
+
+# ---------------------------------------------------------------- 小工具
+
+
+def strip_ticks(text: str) -> str:
+    return text.replace("`", "")
+
+
+@lru_cache(maxsize=1)
+def w01_answers() -> dict[str, str]:
+    answers: dict[str, str] = {}
+
+    def take_quiz(html: str) -> None:
+        for match in QUIZ_SCRIPT.finditer(html):
+            for question in json.loads(match.group(1))["questions"]:
+                answers[strip_ticks(question["q"]).strip()] = strip_ticks(question["opts"][question["a"]])
+
+    take_quiz((SITE / "python/v2/slides/w01.html").read_text(encoding="utf-8"))
+    take_quiz((SITE / "python/v2/m0/index.html").read_text(encoding="utf-8"))
+    supplement = json.loads((SITE / "pyquest/game/w01.supplement.json").read_text(encoding="utf-8"))
+    for question in supplement["questions"]:
+        answers[strip_ticks(question["q"]).strip()] = strip_ticks(question["opts"][question["a"]])
+    return answers
+
+
+def open_game(page: Page, pyquest_url: str) -> None:
+    page.emulate_media(reduced_motion="reduce")
+    page.goto(pyquest_url)
+    page.wait_for_load_state("networkidle")
+    expect(page.locator(f"{GAME} .pq-titlebar")).to_be_visible()
+
+
+def load_archive(page: Page, pyquest_url: str, archive: dict) -> None:
+    """走真实导入路径之外的「本机已有档案」路径：写入唯一存储键后重载，再点「继续游戏」进地图。"""
+    open_game(page, pyquest_url)
+    page.evaluate("([key, value]) => localStorage.setItem(key, JSON.stringify(value))", [ARCHIVE_KEY, archive])
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.get_by_role("button", name="继续游戏", exact=True).click()
+    expect(page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+
+
+def import_archive(page: Page, pyquest_url: str, archive: dict) -> None:
+    """真实导入路径：冒险档案 → 选择文件 → 确认导入并替换。"""
+    open_game(page, pyquest_url)
+    page.get_by_role("button", name="冒险档案", exact=True).click()
+    screen = page.get_by_role("region", name="冒险档案", exact=True)
+    screen.locator("#pq-import-input").set_input_files({"name": "pyquest-archive-v1.json", "mimeType": "application/json",
+                                                        "buffer": json.dumps(archive).encode("utf-8")})
+    page.get_by_role("dialog", name="导入冒险档案", exact=True).get_by_role("button", name="确认导入并替换", exact=True).click()
+    expect(screen.get_by_role("status")).to_contain_text("导入完成")
+
+
+def read_archive(page: Page) -> dict | None:
+    raw = page.evaluate("key => window.localStorage.getItem(key)", ARCHIVE_KEY)
+    return None if raw is None else json.loads(raw)
+
+
+def validate_in_browser(page: Page, archive: dict) -> str:
+    return page.evaluate("a => { try { PyQuestCore.validateArchive(a); return 'ok'; } catch (e) { return e.message; } }", archive)
+
+
+def hall(page: Page):
+    return page.get_by_role("region", name="荣耀殿堂", exact=True)
+
+
+def open_hall_from_map(page: Page):
+    page.get_by_role("region", name="地图", exact=True).get_by_role("button", name="荣耀殿堂", exact=True).click()
+    region = hall(page)
+    expect(region).to_be_visible()
+    return region
+
+
+def item(page: Page, achievement: str):
+    return hall(page).locator(f"[data-pq-ach='{achievement}']")
+
+
+def claim_button(page: Page, achievement: str):
+    return item(page, achievement).get_by_role("button", name=re.compile("^领取"))
+
+
+def toasts(page: Page):
+    return page.locator(f"{GAME} .pq-notice")
+
+
+def option_texts(section, count: int = 4) -> list[str]:
+    options = section.locator("button[data-pq-option]")
+    return [strip_ticks(options.nth(i).locator(".pq-trial__option-text").text_content().strip()) for i in range(count)]
+
+
+def click_option(section, text: str) -> None:
+    section.locator("button[data-pq-option]").nth(option_texts(section).index(text)).click()
+
+
+def open_panel(page: Page, level: str = "w01"):
+    page.evaluate("id => PyQuestMap.focusLevel(PyQuestGame.active, id, { instant: true })", level)
+    page.locator(f"{GAME} .pq-node[data-pq-level='{level}']").click()
+    title = page.evaluate("id => { const l = PyQuestCampaign.levelById(id); return PyQuestCampaign.weekLabel(l) + ' · ' + l.title; }", level)
+    panel = page.get_by_role("dialog", name=title, exact=True)
+    expect(panel).to_be_visible()
+    return panel
+
+
+def run_w01_trial(page: Page, plan: list[bool]):
+    """W01 试炼从第一题答到结算页，返回结算区域。"""
+    panel = open_panel(page)
+    btn = panel.locator("[data-pq-action='trial']")
+    expect(btn).to_be_enabled()
+    btn.click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    section = page.get_by_role("region", name="试炼", exact=True)
+    section.locator("[data-pq-question]").first.wait_for(timeout=15_000)
+    for correct in plan:
+        right = w01_answers()[section.locator("[data-pq-question]").text_content().strip()]
+        texts = option_texts(section)
+        click_option(section, right if correct else next(t for t in texts if t != right))
+        section.locator("[data-pq-action='next']").click()
+    result = page.get_by_role("region", name="试炼结算", exact=True)
+    expect(result).to_be_visible()
+    return result
+
+
+def tab_until(page: Page, selector: str, limit: int = 60) -> None:
+    for _ in range(limit):
+        if page.evaluate("sel => document.activeElement && document.activeElement.matches(sel)", selector):
+            return
+        page.keyboard.press("Tab")
+    raise AssertionError(f"Tab 未到达 {selector}")
+
+
+# ---------------------------------------------------------------- 殿堂：28 条成就、分档与公开进度
+
+
+def test_hall_lists_all_28_achievements_grouped_by_tier_with_public_progress(pyquest_page: Page, pyquest_url: str) -> None:
+    """主菜单与地图工具条都能进荣耀殿堂；殿堂按 入门 / 阶段 / 实验 / 精通 / 隐藏 分组列出 GDD §12 的 28 条，
+    id、名称、分组与表一致；公开成就显示进度（裂隙行者 3 / 5、全蟒通关 7 / 16、课堂常客 2 / 16），
+    隐藏成就解锁前只显示「？？？ · 继续探索」；evaluate 只读档案推导解锁集合。"""
+    # 偶数下标 8/10（2 星）、奇数下标满分且完美
+    levels = {week: cleared(10, perfect=True) if i % 2 else cleared(8) for i, week in enumerate(WEEKS[:7])}
+    for week in WEEKS[:3]:
+        levels[week]["rift"] = {"completed": True, "completions": 1, "bestCorrect": 0, "draft": None}
+    for week in ("w01", "w02"):
+        levels[week]["journey"] = {"visited": [], "completed": True, "rewarded": True}
+    archive = base_archive(levels)
+    load_archive(pyquest_page, pyquest_url, archive)
+
+    region = open_hall_from_map(pyquest_page)
+    assert region.get_attribute("data-pq-hall") is not None
+    groups = region.locator(".pq-hall__group")
+    assert groups.count() == 5
+    assert [groups.nth(i).locator("h3 span").first.text_content().strip() for i in range(5)] == [g + "成就" for g in GROUP_ORDER]
+    assert [groups.nth(i).locator("[data-pq-ach]").count() for i in range(5)] == [GROUP_SIZES[g] for g in GROUP_ORDER]
+    assert region.locator("[data-pq-ach]").count() == 28, "28 条成就全部列出"
+    ids = region.locator("[data-pq-ach]").evaluate_all("els => els.map(e => e.getAttribute('data-pq-ach'))")
+    assert set(ids) == {a[0] for a in GDD_ACHIEVEMENTS} and len(ids) == len(set(ids)), "id 与 GDD §12 表一致且不重复"
+
+    # id、名称、分组逐条对照 GDD 表（隐藏未解锁的不露名称）；
+    # 夹具里 W01–W07 有试炼记录、偶数下标 2 星 / 奇数下标满分 → 按 GDD §12 只有这 5 条已解锁
+    expected_unlocked = {"first-step", "first-perfect", "toolchain", "loop-slayer", "ethics-three"}
+    for achievement_id, name, group_name in GDD_ACHIEVEMENTS:
+        row = item(pyquest_page, achievement_id)
+        expect(row).to_have_count(1)
+        expect(row).to_have_attribute("data-pq-state", "unlocked" if achievement_id in expected_unlocked else "locked")
+        row_group = row.evaluate("el => el.closest('.pq-hall__group').querySelector('h3 span').textContent.trim()")
+        assert row_group == group_name + "成就", achievement_id
+        if group_name == "隐藏":
+            expect(row).to_contain_text("？？？")
+            expect(row).to_contain_text("继续探索")
+            assert name not in row.text_content(), "隐藏成就解锁前不露名称"
+        else:
+            expect(row.locator(".pq-hall__name")).to_have_text(name)
+
+    # 公开进度
+    expect(item(pyquest_page, "rift-walker").locator("[data-pq-progress]")).to_have_text("3 / 5")
+    expect(item(pyquest_page, "full-clear").locator("[data-pq-progress]")).to_have_text("7 / 16")
+    expect(item(pyquest_page, "all-journeys").locator("[data-pq-progress]")).to_have_text("2 / 16")
+
+    # 主菜单入口（从地图进来的殿堂有「返回地图」与「返回主菜单」）
+    expect(region.get_by_role("button", name="返回地图", exact=True)).to_be_visible()
+    region.get_by_role("button", name="返回主菜单", exact=True).click()
+    pyquest_page.get_by_role("region", name="主菜单", exact=True).get_by_role("button", name="荣耀殿堂", exact=True).click()
+    expect(hall(pyquest_page)).to_be_visible()
+    expect(hall(pyquest_page).get_by_role("button", name="返回地图", exact=True)).to_have_count(0), "从主菜单进来只回主菜单"
+    assert "showHall" in pyquest_page.evaluate("PyQuestCore.SCREEN_NAMES"), "屏幕名登记在 SCREEN_NAMES"

@@ -1,0 +1,193 @@
+/* ============================================================
+ * achievements.css — 荣耀殿堂：称号与汇总 / 分档成就网格（可滚动）/ 领取按钮 /
+ *                     解锁通知 toast / 地图角落的小蟒彩蛋
+ * 所有元素都在 1600×900 逻辑坐标内排版，再由舞台整体缩放；
+ * 窄屏（≤700px）重排为纵向滚动列。规则只挂在 .pq-root 下。
+ * 标题/段落规则带 .pq-root + 元素名，以压过 Material 的 .md-typeset 默认排版。
+ * ============================================================ */
+
+/* ---------- 屏幕 ---------- */
+.pq-hall {
+  padding: 24px 36px 18px;
+  gap: 10px;
+}
+.pq-hall__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+}
+.pq-root p.pq-hall__title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 18px;
+}
+.pq-hall__title-label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--pq-ink-soft);
+}
+.pq-hall__title-value {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--pq-forest);
+}
+.pq-hall__title-value:empty {
+  display: none;
+}
+.pq-root p.pq-hall__summary {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.pq-hall__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.pq-root p.pq-hall__compass-note {
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-hall__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 4px;
+  overflow: auto;
+}
+
+/* ---------- 分档与成就条目 ---------- */
+.pq-hall__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pq-root h3.pq-hall__group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.pq-hall__group-icon {
+  width: 22px;
+  height: 22px;
+}
+.pq-hall__group-note {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--pq-ink-soft);
+}
+.pq-hall__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pq-hall__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.5);
+}
+.pq-hall__item[data-pq-state="locked"] {
+  border-style: dashed;
+  background: rgba(243, 231, 201, 0.35);
+}
+.pq-hall__item[data-pq-state="locked"] > svg {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.pq-hall__item[data-pq-state="locked"] .pq-hall__name {
+  color: var(--pq-ink-soft);
+}
+.pq-hall__item[data-pq-state="unlocked"] {
+  border-color: var(--pq-gold);
+  box-shadow: 0 0 0 2px rgba(227, 163, 59, 0.22), 0 6px 18px rgba(43, 29, 14, 0.08);
+}
+.pq-hall__item[data-pq-state="claimed"] {
+  background: rgba(255, 255, 255, 0.3);
+}
+.pq-hall__item > svg.pq-hall__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+.pq-hall__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pq-root h4.pq-hall__name {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.pq-root p.pq-hall__cond {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pq-ink-soft);
+}
+.pq-hall__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.pq-hall__progress {
+  font-weight: 700;
+  color: var(--pq-forest);
+  font-variant-numeric: tabular-nums;
+}
+.pq-hall__tag {
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.pq-hall__tag.is-unlocked {
+  color: var(--pq-camp);
+}
+.pq-hall__tag.is-claimed {
+  color: var(--pq-ink-soft);
+}
+.pq-hall__item > .pq-hall__claim {
+  flex: none;
+}
+
+/* ---------- 窄屏（≤700px）：纵向滚动列，屏幕随内容增高 ---------- */
+@media (max-width: 700px) {
+  .pq-hall {
+    position: relative;
+    inset: auto;
+    min-height: 100%;
+    padding: 16px;
+  }
+  .pq-hall__body {
+    overflow: visible;
+  }
+  .pq-hall__list {
+    grid-template-columns: 1fr;
+  }
+}

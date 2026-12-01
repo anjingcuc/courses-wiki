@@ -77,7 +77,7 @@
   // showLevelPanel 由 map.js 在地图之上弹关卡面板时触发（钩子参数是上下文对象，见 map.js 头注释）；
   // showLabs / showLab 由 labs.js 装到 Game.prototype 上（实验室总览 / 实验室屏幕）；
   // showRift / showRiftResult 是 rift.js 经 Game#show 建屏时跑的钩子名（裂隙准备 / 进行 / 结算）
-  var SCREEN_NAMES = ["showMenu", "showMap", "showArchive", "showSettings", "showAbout", "showLevelPanel", "showLabs", "showLab", "showJourney", "showShop", "showRift", "showRiftResult"];
+  var SCREEN_NAMES = ["showMenu", "showMap", "showArchive", "showSettings", "showAbout", "showLevelPanel", "showLabs", "showLab", "showJourney", "showShop", "showRift", "showRiftResult", "showHall"];
 
   function createHooks() {
     var registry = { before: {}, after: {} };

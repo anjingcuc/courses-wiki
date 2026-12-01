@@ -493,6 +493,24 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
     for level_id in ("terminal-rift", "zero-gate", "core-district"):
         node_box = game_page.locator(f"[data-level-id='{level_id}']").bounding_box()
         assert node_box["y"] >= best_box["y"] + best_box["height"], f"{level_id} 盖住了历史最高一行"
+    # 已完成节点的详情更长（补星记录 + 加星卡 + 裂隙入口），仍须留在地图区域内，不遮挡顶栏按钮。
+    for width, height in ((1366, 768), (1920, 1080)):
+        game_page.set_viewport_size({"width": width, "height": height})
+        game_page.locator("[data-level-id='terminal-rift']").click()
+        expect(game_page.get_by_role("button", name=re.compile("使用加星卡"), exact=False)).to_be_attached()
+        field_box = game_page.locator(".zg-map-field").bounding_box()
+        panel_box = game_page.get_by_role("complementary", name="节点详情", exact=True).bounding_box()
+        assert panel_box["y"] >= field_box["y"], f"详情面板越出地图区域（{width}×{height}）"
+        menu_button = game_page.get_by_role("button", name="返回主菜单", exact=True)
+        menu_box = menu_button.bounding_box()
+        overlaps_panel = not (
+            menu_box["x"] + menu_box["width"] <= panel_box["x"]
+            or panel_box["x"] + panel_box["width"] <= menu_box["x"]
+            or menu_box["y"] + menu_box["height"] <= panel_box["y"]
+            or panel_box["y"] + panel_box["height"] <= menu_box["y"]
+        )
+        assert not overlaps_panel, f"详情面板盖住了顶栏按钮（{width}×{height}）"
+    game_page.set_viewport_size({"width": 1920, "height": 1080})
     game_page.locator("[data-level-id='process-tower']").click()
     game_page.screenshot(path="test-results/t09-system-map-1920.png", full_page=True)
 

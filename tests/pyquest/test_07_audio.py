@@ -87,7 +87,8 @@ def test_silent_until_first_gesture_then_bed_follows_archive(pyquest_page: Page,
     settings = archive_in_browser(pyquest_page)["settings"]
     assert audio(pyquest_page, "music") is settings["music"] is True
     assert audio(pyquest_page, "sfx") is settings["sfx"] is True
-    assert audio(pyquest_page, "region") is None, "菜单 / 尚未指定地区：只有垫底"
+    # #47 的地图按前沿所在地区挂音层：新档案前沿 W01 在启程营地（camp）
+    assert audio(pyquest_page, "region") == "camp", "进入地图：地区层 = 前沿所在地区"
 
     # 回到主菜单：环境乐仍在，地区层清空（菜单 = 只有垫底）
     pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
@@ -310,7 +311,7 @@ def test_instant_navigation_destroys_audio_and_return_reinitialises_cleanly(pyqu
     pyquest_page.get_by_role("button", name="继续游戏", exact=True).click()
     pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
     assert pyquest_page.evaluate("window.__pqAudioContexts") == 2, "返回后重新建一个上下文"
-    assert audio(pyquest_page, "region") is None, "地图占位尚无地区：只有垫底"
+    assert audio(pyquest_page, "region") == "camp", "返回地图后地区层重新挂上（#47：前沿 W01 在启程营地）"
     pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
     pyquest_page.wait_for_timeout(50)
     base = pyquest_page.evaluate("window.__pqAudioNodes")

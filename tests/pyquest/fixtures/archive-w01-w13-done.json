@@ -1,0 +1,434 @@
+{
+  "version": 1,
+  "levelId": "w13",
+  "settings": {
+    "reducedMotion": false,
+    "sfx": true,
+    "music": true
+  },
+  "coins": 1980,
+  "rngState": 1831565813,
+  "inventory": {
+    "solve-card": 2,
+    "scroll": 1
+  },
+  "skins": [
+    "default"
+  ],
+  "activeSkin": "default",
+  "doubleArmed": false,
+  "levels": {
+    "w01": {
+      "journey": {
+        "visited": [
+          "w01-b01",
+          "w01-b02",
+          "w01-b03",
+          "w01-b04"
+        ],
+        "completed": true,
+        "rewarded": true
+      },
+      "trial": {
+        "best": {
+          "correct": 10,
+          "total": 10,
+          "stars": 3,
+          "perfect": true,
+          "unassistedStars": 3,
+          "displayStars": 3,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 2
+        },
+        "draft": null,
+        "lastOrder": [
+          "w01-s01",
+          "w01-s02"
+        ]
+      },
+      "rift": {
+        "completed": true,
+        "completions": 1,
+        "bestCorrect": 9,
+        "draft": null
+      }
+    },
+    "w02": {
+      "journey": {
+        "visited": [
+          "w02-b01",
+          "w02-b02"
+        ],
+        "completed": true,
+        "rewarded": true
+      },
+      "trial": {
+        "best": {
+          "correct": 9,
+          "total": 10,
+          "stars": 3,
+          "perfect": false,
+          "unassistedStars": 3,
+          "displayStars": 3,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 1
+        },
+        "draft": null,
+        "lastOrder": [
+          "w02-s01",
+          "w02-s02"
+        ]
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w03": {
+      "journey": {
+        "visited": [],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 8,
+          "total": 10,
+          "stars": 2,
+          "perfect": false,
+          "unassistedStars": 2,
+          "displayStars": 3,
+          "starBoosted": true,
+          "assisted": false,
+          "attempts": 1
+        },
+        "draft": null,
+        "lastOrder": [
+          "w03-s01",
+          "w03-s02"
+        ]
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w04": {
+      "journey": {
+        "visited": [],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 7,
+          "total": 10,
+          "stars": 2,
+          "perfect": false,
+          "unassistedStars": 2,
+          "displayStars": 2,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 3
+        },
+        "draft": null,
+        "lastOrder": [
+          "w04-s01",
+          "w04-s02"
+        ]
+      },
+      "rift": {
+        "completed": true,
+        "completions": 2,
+        "bestCorrect": 6,
+        "draft": null
+      }
+    },
+    "w05": {
+      "journey": {
+        "visited": [
+          "w05-b01"
+        ],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 9,
+          "total": 10,
+          "stars": 3,
+          "perfect": false,
+          "unassistedStars": 1,
+          "displayStars": 3,
+          "starBoosted": false,
+          "assisted": true,
+          "attempts": 2
+        },
+        "draft": null,
+        "lastOrder": [
+          "w05-s01",
+          "w05-s02"
+        ]
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w06": {
+      "journey": {
+        "visited": [],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 6,
+          "total": 10,
+          "stars": 1,
+          "perfect": false,
+          "unassistedStars": 1,
+          "displayStars": 1,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 1
+        },
+        "draft": null,
+        "lastOrder": [
+          "w06-s01",
+          "w06-s02"
+        ]
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w07": {
+      "journey": {
+        "visited": [],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 5,
+          "total": 10,
+          "stars": 1,
+          "perfect": false,
+          "unassistedStars": 0,
+          "displayStars": 1,
+          "starBoosted": false,
+          "assisted": true,
+          "attempts": 1
+        },
+        "draft": null,
+        "lastOrder": [
+          "w07-s01",
+          "w07-s02"
+        ]
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w08": {
+      "journey": {
+        "visited": [
+          "w08-b01",
+          "w08-b02",
+          "w08-b03"
+        ],
+        "completed": true,
+        "rewarded": true
+      },
+      "trial": {
+        "best": {
+          "correct": 10,
+          "total": 10,
+          "stars": 3,
+          "perfect": true,
+          "unassistedStars": 3,
+          "displayStars": 3,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 1
+        },
+        "draft": null,
+        "lastOrder": [
+          "w08-s01",
+          "w08-s02"
+        ]
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w09": {
+      "journey": {
+        "visited": [],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 9,
+          "total": 10,
+          "stars": 3,
+          "perfect": false,
+          "unassistedStars": 3,
+          "displayStars": 3,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 1
+        },
+        "draft": null,
+        "lastOrder": []
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w10": {
+      "journey": {
+        "visited": [],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 8,
+          "total": 10,
+          "stars": 2,
+          "perfect": false,
+          "unassistedStars": 2,
+          "displayStars": 2,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 2
+        },
+        "draft": null,
+        "lastOrder": []
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w11": {
+      "journey": {
+        "visited": [],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 7,
+          "total": 10,
+          "stars": 2,
+          "perfect": false,
+          "unassistedStars": 2,
+          "displayStars": 2,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 1
+        },
+        "draft": null,
+        "lastOrder": []
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w12": {
+      "journey": {
+        "visited": [],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 6,
+          "total": 10,
+          "stars": 1,
+          "perfect": false,
+          "unassistedStars": 1,
+          "displayStars": 1,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 2
+        },
+        "draft": null,
+        "lastOrder": []
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    },
+    "w13": {
+      "journey": {
+        "visited": [],
+        "completed": false,
+        "rewarded": false
+      },
+      "trial": {
+        "best": {
+          "correct": 9,
+          "total": 10,
+          "stars": 3,
+          "perfect": false,
+          "unassistedStars": 3,
+          "displayStars": 3,
+          "starBoosted": false,
+          "assisted": false,
+          "attempts": 1
+        },
+        "draft": null,
+        "lastOrder": []
+      },
+      "rift": {
+        "completed": false,
+        "completions": 0,
+        "bestCorrect": 0,
+        "draft": null
+      }
+    }
+  },
+  "labs": {},
+  "achievements": {
+    "claimed": []
+  },
+  "drops": {
+    "misses": 0,
+    "pending": []
+  },
+  "createdAt": "2026-10-20T08:00:00.000Z",
+  "updatedAt": "2026-12-01T08:00:00.000Z"
+}

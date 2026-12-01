@@ -238,6 +238,9 @@ def test_stepping_through_all_beats_and_answering_checks_completes_once_for_20_c
         elif b["kind"] == "scene":
             expect(card.locator(".pq-beat__art svg")).to_have_attribute("aria-hidden", "true")
             expect(card.locator("figcaption")).to_have_text(b["caption"])
+            art, box = card.locator(".pq-beat__art").bounding_box(), card.bounding_box()
+            assert art and box and art["width"] >= box["width"] * 0.9, "插画卡撑满节拍卡（Material 的 figure 固定宽度不得渗入）"
+            assert card.locator(".pq-beat__art").evaluate("el => el.style.getPropertyValue('--pq-accent') || getComputedStyle(el).getPropertyValue('--pq-accent')").strip() == "#e07a2f"
         elif b["kind"] == "check":
             options = card.locator("[data-pq-option]")
             expect(options).to_have_count(4)

@@ -1,0 +1,91 @@
+{
+  "levelId": "pipeline-foundry",
+  "questions": [
+    {
+      "id": "shell-pipeline-stdout",
+      "q": "PowerShell 管道符 | 在两个命令之间传递的是什么？",
+      "opts": [
+        "前一个命令的输出，作为后一个命令的输入",
+        "前一个命令的窗口标题，作为后一个命令的密码",
+        "当前用户的权限，永久提升为管理员",
+        "磁盘文件的内容，自动替换所有命令参数"
+      ],
+      "a": 0,
+      "explain": "“管道”小节说明，管道把第一个指令的输出作为第二个指令的输入；其基础正是 stdin 与 stdout 两个标准流。",
+      "intelRef": "streams"
+    },
+    {
+      "id": "shell-redirect-append",
+      "q": "要把命令输出追加到已有文件末尾，而不是覆盖原内容，应使用哪个符号？",
+      "opts": [">>", ">", "2>&1", "|"],
+      "a": 0,
+      "explain": "“重定向”表格规定：> 覆盖输出，>> 追加输出，2>&1 合并标准错误与标准输出，| 用于管道。",
+      "intelRef": "streams"
+    },
+    {
+      "id": "shell-stderr-merge",
+      "q": "重定向写法 2>&1 表示什么？",
+      "opts": [
+        "把 stderr 重定向到 stdout",
+        "把 stdin 重定向到 stderr",
+        "连续执行命令两次",
+        "把文件描述符 2 删除"
+      ],
+      "a": 0,
+      "explain": "数字 2 代表 stderr，数字 1 代表 stdout；2>&1 将标准错误并入标准输出，便于统一记录或处理。",
+      "intelRef": "streams"
+    },
+    {
+      "id": "shell-env-path",
+      "q": "PATH 环境变量在 Shell 执行外部程序时的主要作用是什么？",
+      "opts": [
+        "保存用于查找可执行程序的目录列表",
+        "保存所有文件的永久备份",
+        "决定屏幕分辨率和窗口颜色",
+        "替代命令本身的全部参数"
+      ],
+      "a": 0,
+      "explain": "“环境变量的作用”指出，PATH 存放一组目录，Shell 会从这些目录查找待执行程序；$env:Path 可在 PowerShell 中查看或修改。",
+      "intelRef": "environment"
+    },
+    {
+      "id": "shell-env-scope",
+      "q": "关于 Windows 用户变量与系统变量的作用范围，哪项正确？",
+      "opts": [
+        "系统变量全局生效，用户变量只影响对应用户",
+        "用户变量必定影响所有用户，系统变量只对当前用户生效",
+        "两者都只在当前命令执行的一瞬间存在",
+        "两者没有作用范围差异"
+      ],
+      "a": 0,
+      "explain": "“影响范围”小节区分了两类环境变量：系统变量面向整个系统与所有用户，用户变量只对建立它的对应用户生效。",
+      "intelRef": "environment"
+    },
+    {
+      "id": "shell-execution-remote-signed",
+      "q": "PowerShell 的 RemoteSigned 执行策略要求哪类脚本具有数字签名？",
+      "opts": [
+        "远程下载的脚本",
+        "所有本地编写的脚本",
+        "所有脚本，无论来源",
+        "只有批处理文件"
+      ],
+      "a": 0,
+      "explain": "“脚本执行策略”表格说明，RemoteSigned 允许本地编写的脚本运行，但远程下载的脚本需要数字签名；AllSigned 才要求包括本地脚本在内全部签名。",
+      "intelRef": "execution-policy"
+    },
+    {
+      "id": "shell-screenshot-dispose",
+      "q": "原截屏函数在保存图像后对 $graphics 和 $bmp 调用 Dispose()，主要目的是什么？",
+      "opts": [
+        "释放绘图对象和位图占用的资源",
+        "把截屏自动上传到邮件服务器",
+        "把 PowerShell 会话提升为管理员",
+        "永久关闭标准错误流"
+      ],
+      "a": 0,
+      "explain": "章节“脚本实例”的截图函数先创建 Bitmap 与 Graphics，保存图像后分别 Dispose，以释放不再需要的绘图和图像资源；它与发邮件或权限提升无关。",
+      "intelRef": "scripting"
+    }
+  ]
+}

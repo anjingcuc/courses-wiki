@@ -31,6 +31,7 @@
     "stylesheets/pyquest/journey.css",
     "stylesheets/pyquest/labs.css",
     "stylesheets/pyquest/art.css",
+    "stylesheets/pyquest/lab-new.css",
     "stylesheets/pyquest/map3d.css",
     "stylesheets/pyquest/lab-new2.css",
   ];
@@ -46,6 +47,8 @@
     "javascripts/pyquest/labs.js",
     "javascripts/pyquest/lab-wrapped.js",
     "javascripts/pyquest/art.js",
+    "javascripts/pyquest/lab-prompt-workshop.js",
+    "javascripts/pyquest/lab-react.js",
     "javascripts/pyquest/map3d.js",
     "javascripts/pyquest/lab-code-review.js",
     "javascripts/pyquest/lab-integration-pits.js",

@@ -123,8 +123,11 @@ def test_labs_state_module_shapes_eight_labs_and_rejects_bad_entries(pyquest_pag
         assert entry["rewarded"] == [] and entry["drafts"] == {}
         lab = pyquest_page.evaluate("id => PyQuestLabs.byId(id)", lab_id)
         assert lab["module"] == module and lab["title"] == title, "注册表与档案键一一对应"
+        # 场景按注册表补形；包装场景按本工单的顺序登记（其余场景由 #56 / #57 等按注册表追加，不写死数量）
+        registry_scenes = [s["id"] for s in lab["scenes"]]
         expected_scenes = [s for s, (owner, _) in WRAPPED.items() if owner == lab_id]
-        assert list(entry["scenes"]) == expected_scenes, f"{lab_id} 的场景按注册表补形"
+        assert list(entry["scenes"]) == registry_scenes, f"{lab_id} 的场景按注册表补形"
+        assert [s for s in registry_scenes if s in WRAPPED] == expected_scenes, f"{lab_id} 的包装场景顺序"
         assert all(v == SCENE_SHAPE for v in entry["scenes"].values())
 
     assert validate_in_browser(pyquest_page, load_fixture("archive-w01-cleared.json")) == "ok", "空 labs 合法（补形负责补全）"
@@ -163,9 +166,42 @@ def lab_card(page: Page, lab_id: str):
     return page.get_by_role("region", name="实验室", exact=True).locator(f"[data-pq-lab='{lab_id}']")
 
 
+def registry_scene_count(page: Page, lab_id: str) -> int:
+    return page.evaluate("id => PyQuestLabs.byId(id).scenes.length", lab_id)
+
+
+def assert_hub_card_follows_registry(page: Page, lab_id: str) -> None:
+    """总览卡片跟随注册表：「即将开放」当且仅当 data-pq-lab-scenes="0"；开放且有场景才有 1 个入口按钮。
+    （场景由 #56 / #57 等按注册表追加，这里不写死哪个实验室有几个场景。）"""
+    card = lab_card(page, lab_id)
+    sceneless = card.get_attribute("data-pq-lab-scenes") == "0"
+    if sceneless:
+        expect(card).to_contain_text("即将开放")
+    else:
+        expect(card).not_to_contain_text("即将开放")
+    open_ = card.get_attribute("data-pq-lab-state") == "open"
+    expect(card.get_by_role("button")).to_have_count(1 if open_ and not sceneless else 0)
+
+
+def assert_panel_labs_follows_registry(page: Page, panel, lab_id: str, lab_title: str, unlocked: bool = True) -> None:
+    """关卡面板的「实验室」按钮跟随注册表：实验室已解锁且有场景 → 启用，提示含实验室名与进度；
+    未解锁或没有场景 → 禁用，提示「<实验室名> · 即将开放」。（场景由 #56 / #57 等追加，不写死有无。）"""
+    scenes = registry_scene_count(page, lab_id)
+    btn = panel.locator("[data-pq-action='labs']")
+    hint = panel.locator("#pq-action-hint-labs")
+    expect(hint).to_contain_text(lab_title)
+    if unlocked and scenes:
+        expect(btn).to_be_enabled()
+        expect(btn).to_have_text("进入")
+        expect(hint).to_contain_text(f"0 / {scenes}")
+    else:
+        expect(btn).to_be_disabled()
+        expect(hint).to_contain_text("即将开放")
+
+
 def test_fresh_archive_hub_lists_eight_labs_with_unlock_rule_and_coming_soon(pyquest_page: Page, pyquest_url: str) -> None:
     """新档案：地图工具条有「实验室」；总览列出 8 个模块实验室（GDD 原名 + 模块/地区 eyebrow）。
-    M0 所属地区 W01 恒开放 → 开放但场景未建「即将开放」；M1–M7 锁定并说明哪一关通关后开放。"""
+    M0 所属地区 W01 恒开放 → 开放（「即将开放」当且仅当场景未建）；M1–M7 锁定并说明哪一关通关后开放。"""
     start_game(pyquest_page, pyquest_url)
     assert "showLabs" in pyquest_page.evaluate("PyQuestCore.SCREEN_NAMES") and "showLab" in pyquest_page.evaluate("PyQuestCore.SCREEN_NAMES"), "屏幕名登记在 SCREEN_NAMES（钩子按方法名生效）"
     map_region = pyquest_page.get_by_role("region", name="地图", exact=True)
@@ -183,10 +219,9 @@ def test_fresh_archive_hub_lists_eight_labs_with_unlock_rule_and_coming_soon(pyq
     expect(lab_card(pyquest_page, "lab-m1").locator(".pq-lab-card__eyebrow")).to_have_text("M1 · 工匠镇")
     expect(lab_card(pyquest_page, "lab-m2").locator(".pq-lab-card__eyebrow")).to_have_text("M2 · 王城核心")
 
-    # 解锁规则：所属地区任一关卡已解锁。新档案只有 W01 → 只有 M0 开放；M0 场景未建 → 即将开放
+    # 解锁规则：所属地区任一关卡已解锁。新档案只有 W01 → 只有 M0 开放；「即将开放」跟随注册表
     expect(lab_card(pyquest_page, "lab-m0")).to_have_attribute("data-pq-lab-state", "open")
-    expect(lab_card(pyquest_page, "lab-m0")).to_contain_text("即将开放")
-    expect(lab_card(pyquest_page, "lab-m0").get_by_role("button")).to_have_count(0)
+    assert_hub_card_follows_registry(pyquest_page, "lab-m0")
     expected_hints = {
         "lab-m1": "完成 W01 试炼后开放", "lab-m2": "完成 W02 试炼后开放", "lab-m3": "完成 W05 试炼后开放",
         "lab-m4": "完成 W07 试炼后开放", "lab-m5": "完成 W08 试炼后开放", "lab-m6": "完成 W13 试炼后开放",
@@ -197,12 +232,13 @@ def test_fresh_archive_hub_lists_eight_labs_with_unlock_rule_and_coming_soon(pyq
         expect(card).to_have_attribute("data-pq-lab-state", "locked")
         expect(card.locator(".pq-lab-card__hint")).to_contain_text(hint)
         expect(card.get_by_role("button")).to_have_count(0), "锁定的实验室没有入口按钮"
-    for lab_id, n in (("lab-m1", 1), ("lab-m2", 2), ("lab-m3", 2), ("lab-m4", 1)):
+    # 场景数与进度跟随注册表（包装场景归 m1–m4；其余实验室的场景由 #56 / #57 等追加）
+    for lab_id in LABS:
+        n = registry_scene_count(pyquest_page, lab_id)
         expect(lab_card(pyquest_page, lab_id)).to_have_attribute("data-pq-lab-scenes", str(n))
-        expect(lab_card(pyquest_page, lab_id)).to_contain_text(f"0 / {n}")
-    for lab_id in ("lab-m5", "lab-m6", "lab-m7"):
-        expect(lab_card(pyquest_page, lab_id)).to_have_attribute("data-pq-lab-scenes", "0")
-        expect(lab_card(pyquest_page, lab_id)).to_contain_text("即将开放")
+        if n:
+            expect(lab_card(pyquest_page, lab_id)).to_contain_text(f"0 / {n}")
+        assert_hub_card_follows_registry(pyquest_page, lab_id)
 
     assert "成绩构成" not in hub.inner_text() and "考核方式" not in hub.inner_text()
     hub.get_by_role("button", name="返回地图", exact=True).click()
@@ -214,18 +250,16 @@ def test_fresh_archive_hub_lists_eight_labs_with_unlock_rule_and_coming_soon(pyq
 
 def test_level_panel_labs_button_opens_region_lab_and_lab_screen_lists_scenes(pyquest_page: Page, pyquest_url: str) -> None:
     """W01 通关 → M1 实验室开放：W02 面板的「实验室」按钮启用并显示进度，点击关闭面板打开解释器之旅，
-    archive.levelId 记为 W02；W01 面板（提问工坊场景未建）仍禁用并提示「即将开放」。
+    archive.levelId 记为 W02；W01 面板的「实验室」按钮跟随注册表（有场景即启用并显示进度，否则禁用「即将开放」）。
     总览里 M1 卡片可进入；实验室屏幕列出场景（标题 / 简报 / 状态 / 开始），可返回总览与地图。"""
     import_fixture_and_continue(pyquest_page, pyquest_url, load_fixture("archive-w01-cleared.json"))
     wait_map_settled(pyquest_page)
 
-    # W01 面板：所属 M0 实验室已解锁但场景未建 → 保持禁用，提示保留 GDD 名称
+    # W01 面板：所属 M0 提问工坊已解锁；按钮是否启用取决于注册表里有没有场景（#56 起有），提示保留 GDD 名称
     node(pyquest_page, "w01").click()
     panel = pyquest_page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)
     expect(panel).to_be_visible()
-    labs_btn = panel.locator("[data-pq-action='labs']")
-    expect(labs_btn).to_be_disabled()
-    expect(panel.locator("#pq-action-hint-labs")).to_have_text("提问工坊 · 即将开放")
+    assert_panel_labs_follows_registry(pyquest_page, panel, "lab-m0", "提问工坊")
     pyquest_page.keyboard.press("Escape")
 
     # W02 面板：M1 解释器之旅已开放（1 个场景）
@@ -584,16 +618,19 @@ def test_registry_contract_merges_scenes_and_frame_pass_completes_custom_scene(p
     for scene_id, (lab_id, _) in WRAPPED.items():
         expected.setdefault(lab_id, []).append(scene_id)
     for lab_id, scene_ids in expected.items():
-        got = contract["scenes"][lab_id]
-        assert [s["id"] for s in got] == scene_ids, f"{lab_id} 的场景顺序"
+        got = [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED]  # 本工单的包装场景；其余由 #56 / #57 等追加
+        assert [s["id"] for s in got] == scene_ids, f"{lab_id} 的包装场景顺序"
         assert all(s["ok"] and s["kind"] == "wrapped" and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got)
     for lab_id in ("lab-m0", "lab-m5", "lab-m6", "lab-m7"):
-        assert contract["scenes"][lab_id] == [], f"{lab_id} 场景由 #56 / #57 追加"
+        # 包装场景只归 m1–m4；这几个实验室的场景由 #56 / #57 等按注册表追加（不写死有没有）
+        assert not [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED], f"{lab_id} 不含本工单的包装场景"
 
-    # 同 id 再 register：给预置的 M0 提问工坊追加一个自定义场景（模拟 #56 的 lab-*.js）
+    # 同 id 再 register：给预置的 M0 提问工坊追加一个自定义场景（模拟 #56 的 lab-*.js）——
+    # 已有场景原样保留、新场景按 id 追加到末尾，档案随之补形；期望值从注册前的快照推导，不写死场景数
     merged = pyquest_page.evaluate(
         """() => {
              const before = PyQuestLabs.byId('lab-m0');
+             const idsBefore = before.scenes.map(s => s.id);
              PyQuestLabs.register({ id: 'lab-m0', scenes: [{
                id: 'm0-test-custom', title: '测试场景', brief: '按提示操作', hint: '提示文本',
                showScene(lab, scene, frame) {
@@ -602,18 +639,20 @@ def test_registry_contract_merges_scenes_and_frame_pass_completes_custom_scene(p
                } }] });
              const after = PyQuestLabs.byId('lab-m0');
              const state = PyQuestCore.ensureArchiveShape(PyQuestCore.createArchive());
-             return { same: before === after, ids: after.scenes.map(s => s.id), shaped: Object.keys(state.labs['lab-m0'].scenes),
+             return { same: before === after, idsBefore, ids: after.scenes.map(s => s.id), shaped: Object.keys(state.labs['lab-m0'].scenes),
                       unlocked: PyQuestLabs.isUnlocked(state, after), title: after.title };
            }"""
     )
-    assert merged == {"same": True, "ids": ["m0-test-custom"], "shaped": ["m0-test-custom"], "unlocked": True, "title": "提问工坊"}
+    assert merged["same"] is True and merged["unlocked"] is True and merged["title"] == "提问工坊"
+    assert merged["ids"] == merged["idsBefore"] + ["m0-test-custom"], "同 id 再 register：已有场景保留、新场景追加"
+    assert merged["shaped"] == merged["ids"], "档案按注册表补形"
 
     pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
     expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
     hub = open_hub(pyquest_page)
     m0 = lab_card(pyquest_page, "lab-m0")
     expect(m0).to_have_attribute("data-pq-lab-state", "open")
-    expect(m0).to_have_attribute("data-pq-lab-scenes", "1")
+    expect(m0).to_have_attribute("data-pq-lab-scenes", str(len(merged["ids"])))
     expect(m0).not_to_contain_text("即将开放")
     m0.get_by_role("button", name="进入提问工坊", exact=True).click()
     lab = pyquest_page.get_by_role("region", name="提问工坊", exact=True)

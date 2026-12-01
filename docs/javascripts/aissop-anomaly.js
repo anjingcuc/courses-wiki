@@ -535,6 +535,8 @@
       if (result && !result.duplicate) maybeSpawn(state, "trial");
       return result;
     };
+    /* 口径裁决：只有真正完成的裂隙才掷异常判定。放弃或信号中断的裂隙没有结算成果，若也掷 30%，
+       玩家可以「开局→放弃」零成本反复刷异常金币；这里复用裂隙自身的 completed 标记，不另立判定。 */
     var resolveDrop = window.ZhiyuRift && window.ZhiyuRift.resolveDrop;
     if (resolveDrop) {
       window.ZhiyuRift.resolveDrop = function (context) {

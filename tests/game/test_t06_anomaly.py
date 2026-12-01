@@ -529,6 +529,20 @@ def test_rift_completion_spawns_but_abandoned_or_interrupted_rift_does_not(game_
     game_page.get_by_role("button", name="返回地图", exact=True).click()
     expect(anomaly_entry(game_page)).to_have_count(0)
 
+    # 信号中断（超时且未答满）同样没有结算成果：不掷异常判定，异常段落保持为空，地图没有入口。
+    game_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    game_page.get_by_role("button", name="新的远征", exact=True).click()
+    game_page.get_by_role("button", name="确认开启新的远征", exact=True).click()
+    archive = completed_normal_archive(game_page, game_url)
+    start_rift_with_fixed_rng(game_page, archive, seed_for((0.0, CHANCE["rift"]), (0.0, SPAWN_CHANCE)))
+    answer_current_rift(game_page, answer_key(), count=5)
+    game_page.clock.run_for(120_000)
+    expect(game_page.get_by_role("region", name="裂隙结算", exact=True)).to_contain_text("信号中断")
+    interrupted = read_archive(game_page)
+    assert interrupted["anomaly"] == {"active": None, "completed": [], "counter": 0}
+    game_page.get_by_role("button", name="返回地图", exact=True).click()
+    expect(anomaly_entry(game_page)).to_have_count(0)
+
 
 @pytest.mark.parametrize("corruption", ["completed-id-reactivated", "unknown-kind", "coin-out-of-range", "unknown-level"])
 def test_import_rejects_inconsistent_anomaly_records_without_touching_progress(game_page: Page, game_url: str, corruption: str) -> None:

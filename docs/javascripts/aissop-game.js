@@ -43,7 +43,7 @@
   }
 
   function freshArchive() {
-    return {
+    return window.ZhiyuEconomy.ensureState({
       version: ARCHIVE_VERSION,
       levelId: "terminal-rift",
       settings: { reducedMotion: false },
@@ -53,7 +53,7 @@
       rngState: 1831565813,
       lastQuestionOrder: [],
       settledAttempts: []
-    };
+    });
   }
 
   function readArchive() {
@@ -145,7 +145,7 @@
     this.frame = root.querySelector("[data-game-frame]");
     this.stage = root.querySelector("[data-game-stage]");
     this.modal = root.querySelector("[data-game-modal]");
-    this.state = readArchive();
+    this.state = window.ZhiyuEconomy.ensureState(readArchive());
     this.modalReturnFocus = null;
     this.resizeHandler = this.resize.bind(this);
     this.keyHandler = this.onKeyDown.bind(this);
@@ -157,6 +157,7 @@
     document.addEventListener("keydown", this.keyHandler);
     this.applySettings();
     this.resize();
+    if (this.state) this.save();
     this.showMenu();
   };
 
@@ -177,6 +178,7 @@
 
   Game.prototype.save = function () {
     if (!this.state) return;
+    window.ZhiyuEconomy.ensureState(this.state);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
   };
 
@@ -504,6 +506,9 @@
   };
 
   Game.prototype.showNodeDetails = function () {
+    this.state.levelId = "terminal-rift";
+    this.save();
+    var level = this.currentLevel();
     var old = this.stage.querySelector(".zg-node-detail");
     if (old) old.remove();
     var self = this;
@@ -512,11 +517,11 @@
     details.appendChild(element("span", "zg-eyebrow", "当前可进入"));
     details.appendChild(element("h3", "", "终端裂谷"));
     details.appendChild(element("p", "", "专题讲座 · 从 CLI 到 Agent"));
-    var progress = this.state.best && this.state.best.attempts ? "历史最高 " + this.state.best.correct + " / 10 · 原始 " + this.state.best.stars + " 星" : "原始星级尚未建立，可直接进入试炼。";
-    if (this.state.draft) progress = "检测到未交卷试炼，可继续当前进度。";
+    var progress = level.best && level.best.attempts ? "历史最高 " + level.best.correct + " / 10 · 原始 " + level.best.stars + " 星" : "原始星级尚未建立，可直接进入试炼。";
+    if (level.draft) progress = "检测到未交卷试炼，可继续当前进度。";
     details.appendChild(element("p", "zg-node-progress", progress));
     details.appendChild(button("进入情报站", "zg-primary", function () { self.showIntel(); }));
-    details.appendChild(button(this.state.draft ? "继续试炼" : "开始试炼", "", function () { self.showTrial(); }));
+    details.appendChild(button(level.draft ? "继续试炼" : "开始试炼", "", function () { self.showTrial(); }));
     this.stage.querySelector(".zg-map-field").appendChild(details);
   };
 
@@ -553,6 +558,8 @@
     this.screen.textContent = "";
     var self = this;
     var page = this.intel.pages[this.intelIndex];
+    var intelState = window.ZhiyuEconomy.visitIntel(this.state, "terminal-rift", page.id);
+    this.save();
     var screen = element("section", "zg-screen zg-intel");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "终端裂谷情报站");
@@ -590,12 +597,28 @@
     next.disabled = this.intelIndex === self.intel.pages.length - 1;
     navigation.appendChild(next);
     screen.appendChild(navigation);
+    if (this.intelIndex === this.intel.pages.length - 1) {
+      var complete = button(intelState.rewardClaimed ? "情报已破译" : "完成破译", "zg-primary", function () {
+        var award = window.ZhiyuEconomy.completeIntel(self.state, "terminal-rift");
+        self.save();
+        self.showMap(award.earned ? "情报首通 +" + award.earned + " 金币" : "本节点情报奖励已领取");
+      });
+      complete.disabled = intelState.rewardClaimed || !this.intel.pages.every(function (intelPage) {
+        return intelState.visitedPages.indexOf(intelPage.id) >= 0;
+      });
+      screen.appendChild(complete);
+    }
     this.screen.appendChild(screen);
   };
 
+  Game.prototype.currentLevel = function () {
+    return window.ZhiyuEconomy.getLevel(this.state, this.state.levelId || "terminal-rift");
+  };
+
   Game.prototype.createDraft = function (questions) {
+    var level = this.currentLevel();
     var order = shuffled(questions.map(function (question) { return question.id; }), this.state);
-    if (sameOrder(order, this.state.lastQuestionOrder || [])) order.push(order.shift());
+    if (sameOrder(order, level.lastQuestionOrder || [])) order.push(order.shift());
     var optionOrder = {};
     questions.forEach(function (question) {
       optionOrder[question.id] = shuffled(question.opts.map(function (_, index) { return index; }), this.state);
@@ -611,10 +634,12 @@
       optionOrder: optionOrder,
       answers: {},
       assisted: false,
+      clues: {},
+      hiddenOptions: {},
       currentIndex: 0
     };
-    this.state.lastQuestionOrder = order.slice();
-    this.state.draft = draft;
+    level.lastQuestionOrder = order.slice();
+    level.draft = draft;
     this.save();
     return draft;
   };
@@ -636,8 +661,9 @@
     window.ZhiyuIntel.loadQuestions().then(function (questions) {
       if (token !== self.trialLoadToken || !self.root.isConnected) return;
       self.questions = questions;
-      if (!self.state.draft) self.createDraft(questions);
-      self.trialIndex = Math.min(Math.max(self.state.draft.currentIndex || 0, 0), 9);
+      var level = self.currentLevel();
+      if (!level.draft) self.createDraft(questions);
+      self.trialIndex = Math.min(Math.max(level.draft.currentIndex || 0, 0), 9);
       self.renderTrial();
     }).catch(function () {
       if (token !== self.trialLoadToken || !self.root.isConnected) return;
@@ -656,7 +682,7 @@
   Game.prototype.renderTrial = function () {
     this.screen.textContent = "";
     var self = this;
-    var draft = this.state.draft;
+    var draft = this.currentLevel().draft;
     var questionId = draft.questionOrder[this.trialIndex];
     var question = this.questions.filter(function (item) { return item.id === questionId; })[0];
     if (!question) {
@@ -679,13 +705,41 @@
     heading.appendChild(status);
     screen.appendChild(heading);
 
+    var tools = element("div", "zg-trial-tools");
+    var clueUsed = draft.clues && draft.clues[question.id];
+    var clueButton = button(clueUsed ? "本题线索已显示" : "使用线索卡（剩余 " + this.state.inventory.clue + "）", "", function () {
+      window.ZhiyuEconomy.useClue(self.state, self.state.levelId, question);
+      self.save();
+      self.renderTrial();
+    });
+    clueButton.disabled = !!clueUsed || this.state.inventory.clue <= 0;
+    tools.appendChild(clueButton);
+    var solutionUsed = draft.hiddenOptions && draft.hiddenOptions[question.id];
+    var solutionButton = button(solutionUsed ? "本题已隐藏 1 个错误项" : "使用 I 级解题卡（剩余 " + this.state.inventory.solution.I + "）", "", function () {
+      window.ZhiyuEconomy.useSolutionOne(self.state, self.state.levelId, question);
+      self.save();
+      self.renderTrial();
+    });
+    solutionButton.disabled = !!solutionUsed || this.state.inventory.solution.I <= 0;
+    tools.appendChild(solutionButton);
+    if (draft.assisted) tools.appendChild(element("span", "zg-assisted", "本次将记录协助通关"));
+    screen.appendChild(tools);
+    if (clueUsed) {
+      var hint = element("p", "zg-clue-hint", "原理提示：" + clueUsed);
+      hint.setAttribute("role", "note");
+      hint.setAttribute("aria-label", "原理提示");
+      screen.appendChild(hint);
+    }
+
     var fieldset = element("fieldset", "zg-question");
     fieldset.setAttribute("aria-label", "当前题目");
     var legend = element("legend", "", "信号片段 " + (this.trialIndex + 1));
     fieldset.appendChild(legend);
     fieldset.appendChild(element("h3", "zg-question-title", question.q));
     var options = element("div", "zg-options");
+    var hiddenOptions = (draft.hiddenOptions && draft.hiddenOptions[question.id]) || [];
     draft.optionOrder[question.id].forEach(function (originalIndex, displayIndex) {
+      if (hiddenOptions.indexOf(originalIndex) >= 0) return;
       var label = element("label", "zg-option");
       var input = document.createElement("input");
       input.type = "radio";
@@ -736,7 +790,8 @@
   };
 
   Game.prototype.submitTrial = function () {
-    var draft = this.state.draft;
+    var level = this.currentLevel();
+    var draft = level.draft;
     if (!draft) return;
     var unanswered = 10 - Object.keys(draft.answers).length;
     if (unanswered > 0) {
@@ -744,43 +799,16 @@
       if (status) status.textContent = "还有 " + unanswered + " 题未作答，可返回前面继续修改。";
       return;
     }
-    if (this.state.settledAttempts.indexOf(draft.id) >= 0) return;
-    var byId = {};
-    this.questions.forEach(function (question) { byId[question.id] = question; });
-    var correct = 0;
-    var details = draft.questionOrder.map(function (id, index) {
-      var question = byId[id];
-      var selected = draft.answers[id];
-      var passed = selected === question.a;
-      if (passed) correct += 1;
-      return { number: index + 1, question: question, selected: selected, passed: passed };
-    });
-    var stars = correct >= 9 ? 3 : (correct >= 7 ? 2 : 1);
-    var perfect = correct === 10 && !draft.assisted;
-    var previous = this.state.best || { correct: 0, stars: 0, perfect: false, attempts: 0 };
-    var earned = previous.attempts === 0 ? 20 + correct * 5 : Math.max(0, correct - previous.correct) * 5;
-    if (previous.stars < 2 && stars >= 2) earned += 30;
-    if (previous.stars < 3 && stars >= 3) earned += 60;
-    if (perfect && !previous.perfect) earned += 40;
-
-    this.state.best = {
-      correct: Math.max(previous.correct, correct),
-      stars: Math.max(previous.stars, stars),
-      perfect: previous.perfect || perfect,
-      attempts: previous.attempts + 1
-    };
-    this.state.coins = (this.state.coins || 0) + earned;
-    this.state.settledAttempts.push(draft.id);
-    this.state.draft = null;
+    var result = window.ZhiyuEconomy.settleTrial(this.state, this.state.levelId, draft, this.questions);
+    if (!result) return;
+    if (result.duplicate) {
+      level.draft = null;
+      this.save();
+      this.showMap("该次试炼已经结算，未重复入账。");
+      return;
+    }
     this.save();
-    this.lastResult = {
-      correct: correct,
-      stars: stars,
-      perfect: perfect,
-      earned: earned,
-      best: this.state.best,
-      details: details
-    };
+    this.lastResult = result;
     this.renderResult();
   };
 
@@ -798,6 +826,8 @@
     summary.appendChild(element("strong", "zg-result-score", "正确 " + result.correct + " / 10"));
     summary.appendChild(element("span", "zg-result-stars", "原始星级：" + result.stars + " 星（" + "★".repeat(result.stars) + "☆".repeat(3 - result.stars) + "）"));
     if (result.perfect) summary.appendChild(element("span", "zg-perfect-badge", "完美通关"));
+    if (result.assisted) summary.appendChild(element("span", "zg-assisted-badge", "协助通关"));
+    if (result.doubleApplied) summary.appendChild(element("span", "zg-double-badge", "双倍核心已生效"));
     summary.appendChild(element("span", "zg-reward", "本次金币 +" + result.earned));
     summary.appendChild(element("span", "zg-best", "历史最佳：" + result.best.correct + " / 10 · 原始 " + result.best.stars + " 星"));
     screen.appendChild(summary);
@@ -823,6 +853,51 @@
     actions.appendChild(button("再次挑战", "zg-primary", function () { self.showTrial(); }));
     actions.appendChild(button("返回地图", "", function () { self.showMap(); }));
     screen.appendChild(actions);
+    this.screen.appendChild(screen);
+  };
+
+  Game.prototype.showShop = function () {
+    this.closeModal(false);
+    this.clearScreen();
+    var self = this;
+    var screen = element("section", "zg-screen zg-shop");
+    screen.setAttribute("role", "region");
+    screen.setAttribute("aria-label", "补给站");
+    var topbar = element("header", "zg-topbar");
+    topbar.appendChild(element("div", "zg-brand-small", "智域守望 // 补给站"));
+    topbar.appendChild(button("返回地图", "", function () { self.showMap(); }));
+    screen.appendChild(topbar);
+    screen.appendChild(element("h2", "", "补给站"));
+    screen.appendChild(element("p", "zg-shop-balance", "金币：" + this.state.coins));
+    screen.appendChild(element("p", "zg-shop-note", "固定价格 · 每类道具包含所有等级最多持有 9 个。"));
+    var grid = element("div", "zg-shop-grid");
+    Object.keys(window.ZhiyuEconomy.catalog).forEach(function (itemId) {
+      var item = window.ZhiyuEconomy.catalog[itemId];
+      var count = window.ZhiyuEconomy.inventoryCount(self.state, item.family);
+      var card = element("article", "zg-shop-item");
+      card.appendChild(element("h3", "", item.name));
+      card.appendChild(element("p", "", item.description));
+      card.appendChild(element("strong", "zg-shop-price", item.price + " 金币"));
+      card.appendChild(element("p", "zg-shop-stock", "持有 " + count + " / 9"));
+      var buy = button("购买 " + item.name + " · " + item.price + " 金币", "zg-primary", function () {
+        window.ZhiyuEconomy.purchase(self.state, itemId);
+        self.save();
+        self.showShop();
+      });
+      buy.disabled = count >= 9 || self.state.coins < item.price;
+      card.appendChild(buy);
+      if (itemId === "double-core") {
+        var arm = button(self.state.doubleCorePending ? "双倍核心待发" : "激活双倍核心", "", function () {
+          window.ZhiyuEconomy.armDoubleCore(self.state);
+          self.save();
+          self.showShop();
+        });
+        arm.disabled = self.state.doubleCorePending || self.state.inventory.doubleCore <= 0;
+        card.appendChild(arm);
+      }
+      grid.appendChild(card);
+    });
+    screen.appendChild(grid);
     this.screen.appendChild(screen);
   };
 
@@ -885,7 +960,7 @@
     var panel = element("div", "zg-archive-panel");
     panel.appendChild(element("h2", "", "冒险档案"));
     panel.appendChild(element("p", "", "版本 1 · 终端裂谷 · 仅保存在本机浏览器。"));
-    var best = this.state && this.state.best;
+    var best = this.state && this.currentLevel().best;
     var bestText = best && best.attempts ? "历史最佳 " + best.correct + " / 10 · 原始 " + best.stars + " 星" : "尚未建立试炼记录";
     panel.appendChild(element("p", "zg-archive-best", bestText));
     panel.appendChild(element("p", "", "金币：" + (this.state ? this.state.coins : 0) + " · 星级与金币仅用于个人远征反馈。"));
@@ -927,7 +1002,7 @@
     var self = this;
     if (this.state) {
       actions.appendChild(button("继续远征", "zg-primary", function () {
-        if (self.state.draft) self.showTrial(); else self.showMap();
+        if (self.currentLevel().draft) self.showTrial(); else self.showMap();
       }));
       actions.appendChild(button("新的远征", "", function () { self.confirmNewExpedition(); }));
     } else {
@@ -945,7 +1020,7 @@
     this.screen.appendChild(screen);
   };
 
-  Game.prototype.showMap = function () {
+  Game.prototype.showMap = function (notice) {
     this.closeModal(false);
     if (!this.state) {
       this.state = freshArchive();
@@ -959,14 +1034,21 @@
     var topbar = element("header", "zg-topbar");
     topbar.appendChild(element("div", "zg-brand-small", "智域守望 // 曙光港区"));
     var actions = element("div", "zg-topbar-actions");
+    actions.appendChild(button("补给站", "", function () { self.showShop(); }));
     actions.appendChild(button("冒险档案", "", function () { self.showArchive(); }));
     actions.appendChild(button("返回主菜单", "", function () { self.showMenu(); }));
     topbar.appendChild(actions);
     screen.appendChild(topbar);
     screen.appendChild(element("h2", "zg-map-title", "曙光港区"));
     screen.appendChild(element("p", "zg-map-caption", "选择发光节点，恢复第一段城市信号。"));
-    if (this.state.best && this.state.best.attempts > 0) {
-      screen.appendChild(element("p", "zg-map-best", "历史最高 " + this.state.best.correct + " / 10 · 原始 " + this.state.best.stars + " 星"));
+    if (notice) {
+      var mapNotice = element("p", "zg-map-notice", notice);
+      mapNotice.setAttribute("role", "status");
+      screen.appendChild(mapNotice);
+    }
+    var currentBest = this.currentLevel().best;
+    if (currentBest && currentBest.attempts > 0) {
+      screen.appendChild(element("p", "zg-map-best", "历史最高 " + currentBest.correct + " / 10 · 原始 " + currentBest.stars + " 星"));
     }
     var field = element("div", "zg-map-field");
     field.appendChild(button("终端裂谷", "zg-node", function () { self.showNodeDetails(); }));

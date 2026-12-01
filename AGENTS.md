@@ -7,8 +7,18 @@
 ```bash
 uv sync                    # 安装依赖
 uv run mkdocs build        # 构建到 site/（本地与 CI 同一条）
-uv run python linkcheck.py # 全站断链检查（已知误报 2 条：reveal notes-server ×2）
+uv run python linkcheck.py # 全站断链检查（已知误报 2 条：reveal notes-server ×2；innovation-report/ 为 CI 生成目录，本地缺失亦属既有）
 ```
+
+《智域守望》浏览器验收（`tests/game/`，`game` 标记）**不自行构建**：夹具直接托管现成 `site/`，所以改完 `docs/` 下任何 JS/CSS/题库后必须先 `mkdocs build` 再跑 pytest，否则跑的是旧产物，会出现看似随机的失败：
+
+```bash
+uv sync --group dev                        # 首次：安装 pytest / playwright
+uv run playwright install chromium         # 首次：下载浏览器
+uv run mkdocs build && uv run pytest -m game --browser chromium   # 每次验收
+```
+
+本地检出缺失 LFS 附件时，新建 worktree 用 `GIT_LFS_SKIP_SMUDGE=1`，避免 smudge 被杀毒软件拦截。
 
 本地预览用 junction 静态托管（Git Bash 后台热重载不可靠，site_url 带 `/courses-wiki/` 子路径）：
 

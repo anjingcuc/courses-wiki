@@ -61,6 +61,18 @@ def advance(seed: int, steps: int) -> int:
     return seed
 
 
+def settlement_rng(state_after_drop: int, before: dict, after: dict) -> int:
+    """T06 接入异常信号后，普通试炼或完成裂隙的结算在掉落之后还会消耗判定随机数：
+    已有活动异常时整体跳过；否则先消耗 1 个 30% 判定，生成时再消耗 4 个（道具）或 5 个（金币，多一个数额）。"""
+    if before["anomaly"]["active"] is not None:
+        return state_after_drop
+    state = advance(state_after_drop, 1)
+    active = after["anomaly"]["active"]
+    if active is not None:
+        state = advance(state, 4 if active["reward"]["type"] == "item" else 5)
+    return state
+
+
 def seed_for(*buckets: tuple[float, float]) -> int:
     """找出首个随机数依次落入给定区间的 rngState；区间来自规格表。"""
     for candidate in range(1, 20_000_000):
@@ -147,6 +159,7 @@ def test_first_mainline_completion_drops_even_when_the_roll_would_miss(game_page
     start_terminal_trial(game_page)
     seed = seed_for((FAMILY_BOUNDS["doubleCore"], 1.0))
     import_fixed_rng_and_resume(game_page, seed)
+    before = read_archive(game_page)
     answer_trial(game_page, answer_key(), correct_answers=6)
 
     result = game_page.get_by_role("region", name="试炼结算", exact=True)
@@ -163,8 +176,8 @@ def test_first_mainline_completion_drops_even_when_the_roll_would_miss(game_page
     assert archive["inventory"]["clue"] == 0
     assert archive["dropMisses"] == 0
     assert archive["pendingDrops"] == []
-    # 必掉不掷掉率，只为类型消耗一个随机数；新的随机状态随档案持久化。
-    assert archive["rngState"] == _xorshift(seed)
+    # 必掉不掷掉率，只为类型消耗一个随机数；新的随机状态随档案持久化（其后是异常信号判定）。
+    assert archive["rngState"] == settlement_rng(_xorshift(seed), before, archive)
 
 def trial_result(page: Page) -> Locator:
     result = page.get_by_role("region", name="试炼结算", exact=True)
@@ -193,6 +206,7 @@ def test_refreshing_best_original_accuracy_rolls_sixty_percent(
     buckets = [roll_bucket] + ([family_bounds("clue")] if dropped else [])
     seed = seed_for(*buckets)
     import_fixed_rng_and_resume(game_page, seed)
+    before = read_archive(game_page)
     answer_trial(game_page, answer_key(), correct_answers=9)
 
     panel = drop_panel(trial_result(game_page))
@@ -206,13 +220,13 @@ def test_refreshing_best_original_accuracy_rolls_sixty_percent(
         assert archive["inventory"]["clue"] == 1
         assert inventory_total(archive) == 1
         assert archive["dropMisses"] == 0
-        assert archive["rngState"] == advance(seed, 2)
+        assert archive["rngState"] == settlement_rng(advance(seed, 2), before, archive)
     else:
         expect(panel).to_contain_text("本次未掉落道具")
         expect(panel).to_contain_text("1 / 3")
         assert inventory_total(archive) == 0
         assert archive["dropMisses"] == 1
-        assert archive["rngState"] == advance(seed, 1)
+        assert archive["rngState"] == settlement_rng(advance(seed, 1), before, archive)
 
 
 @pytest.mark.parametrize(
@@ -267,6 +281,7 @@ def test_normal_drop_follows_published_type_and_grade_weights(
     buckets = [(0.0, CHANCE["progress"]), family_bounds(family)] + ([grade_bounds(grade)] if grade else [])
     seed = seed_for(*buckets)
     import_fixed_rng_and_resume(game_page, seed)
+    before = read_archive(game_page)
     answer_trial(game_page, answer_key(), correct_answers=9)
 
     expected_name = ITEM_NAMES[family] if grade is None else f"{grade} 级{ITEM_NAMES[family]}"
@@ -284,7 +299,7 @@ def test_normal_drop_follows_published_type_and_grade_weights(
     else:
         expected_inventory[family][grade] = 1
     assert archive["inventory"] == expected_inventory
-    assert archive["rngState"] == advance(seed, 3 if grade else 2)
+    assert archive["rngState"] == settlement_rng(advance(seed, 3 if grade else 2), before, archive)
 
 
 @pytest.mark.parametrize(
@@ -514,6 +529,7 @@ def test_full_family_is_redrawn_by_remaining_weight_among_other_families(
         buckets.append(grade_bounds(grade))
     seed = seed_for(*buckets)
     import_fixed_rng_and_resume(game_page, seed)
+    before = read_archive(game_page)
     answer_trial(game_page, answer_key(), correct_answers=9)
 
     expected_name = ITEM_NAMES[candidate] if grade is None else f"{grade} 级{ITEM_NAMES[candidate]}"
@@ -529,7 +545,7 @@ def test_full_family_is_redrawn_by_remaining_weight_among_other_families(
     assert inventory_total(archive) == 10
     assert archive["pendingDrops"] == []
     assert archive["dropMisses"] == 0
-    assert archive["rngState"] == advance(seed, 4 if grade else 3)
+    assert archive["rngState"] == settlement_rng(advance(seed, 4 if grade else 3), before, archive)
 
 
 def test_all_families_full_sends_the_drawn_item_to_the_pending_list_without_coins(
@@ -670,6 +686,7 @@ def test_three_consecutive_misses_force_the_next_eligible_trial_to_drop(game_pag
         assert inventory_total(archive) == 0
 
     forced_seed = seed_for((CHANCE["replay"], 1.0), family_bounds("clue"))
+    before_forced = read_archive(game_page)
     panel = drop_panel(replay_trial_with_fixed_rng(game_page, forced_seed))
     expect(panel).to_contain_text("保底必掉已触发")
     expect(panel).to_contain_text("线索卡")
@@ -679,7 +696,7 @@ def test_three_consecutive_misses_force_the_next_eligible_trial_to_drop(game_pag
     assert archive["inventory"]["clue"] == 1
     assert archive["dropMisses"] == 0
     # 保底必掉同样不掷掉率：只为类型消耗一个随机数。
-    assert archive["rngState"] == advance(forced_seed, 1)
+    assert archive["rngState"] == settlement_rng(advance(forced_seed, 1), before_forced, archive)
 
     # 保底兑现后的下一次试炼回到普通判定：同样的随机数再次成为未掉落。
     panel = drop_panel(replay_trial_with_fixed_rng(game_page, miss_seed))
@@ -693,6 +710,7 @@ def test_double_submit_settles_one_drop_and_reload_keeps_it(game_page: Page, gam
     start_terminal_trial(game_page)
     seed = seed_for(family_bounds("clue"))
     import_fixed_rng_and_resume(game_page, seed)
+    before = read_archive(game_page)
     answers = answer_key()
     for position in range(1, 11):
         choose_answer(game_page, answers, correct=position <= 6)
@@ -705,7 +723,7 @@ def test_double_submit_settles_one_drop_and_reload_keeps_it(game_page: Page, gam
     assert len(archive["levels"]["terminal-rift"]["settledAttempts"]) == 1
     assert archive["inventory"]["clue"] == 1
     assert archive["dropMisses"] == 0
-    assert archive["rngState"] == advance(seed, 1)
+    assert archive["rngState"] == settlement_rng(advance(seed, 1), before, archive)
 
     game_page.reload()
     game_page.wait_for_load_state("networkidle")
@@ -725,11 +743,12 @@ def test_pending_list_pity_and_random_state_migrate_through_export_and_import(ga
     start_seeded_terminal_trial(game_page, archive)
     seed = seed_for((0.0, CHANCE["progress"]), family_bounds("timeChip"), grade_bounds("III"))
     import_fixed_rng_and_resume(game_page, seed)
+    before = read_archive(game_page)
     answer_trial(game_page, answer_key(), correct_answers=9)
     settled = read_archive(game_page)
     assert [(entry["family"], entry["grade"]) for entry in settled["pendingDrops"]] == [("timeChip", "III")]
     assert settled["dropMisses"] == 0
-    assert settled["rngState"] == advance(seed, 3)
+    assert settled["rngState"] == settlement_rng(advance(seed, 3), before, settled)
     # 经公开存储接缝把保底计数置于 2，再刷新让游戏读取，随后只走真实导出导入。
     settled["dropMisses"] = 2
     write_archive(game_page, settled)

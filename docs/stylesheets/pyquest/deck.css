@@ -1,0 +1,91 @@
+/* ============================================================
+ * deck.css — 完整课件弹层 + 迷你运行场宿主（#54，deck-skin.js）
+ * 规则只挂在 .pq-root 下；课件内部（iframe 文档）的皮肤由 deck-skin.js 注入，不在这里。
+ * ============================================================ */
+
+/* ---------- 完整课件：宽弹层，不随舞台缩放，铺满可用高度 ---------- */
+.pq-root .pq-modal.pq-modal--deck {
+  width: min(1440px, 100%);
+  height: 100%;
+  padding: 14px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pq-root .pq-modal--deck h2.pq-modal__title {
+  margin-bottom: 10px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+.pq-modal--deck .pq-modal__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pq-modal--deck .pq-modal__actions {
+  margin-top: 10px;
+}
+.pq-deck {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pq-deck__frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  background: var(--pq-parchment);
+}
+
+/* 弹层内的课件切换（W07）：与旅程顶栏 tab 同一外观 */
+.pq-deck__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pq-deck__tab {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--pq-ink);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--pq-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pq-deck__tab[aria-selected="true"] {
+  background: var(--pq-accent, var(--pq-forest));
+  border-color: var(--pq-accent, var(--pq-forest));
+  color: #fff8e8;
+}
+.pq-deck__tab:focus-visible,
+.pq-deck__frame:focus-visible {
+  outline: 3px solid var(--pq-gold);
+  outline-offset: 2px;
+}
+
+/* ---------- 迷你运行场：旅程节拍里的宿主页 iframe（在只读代码块之上） ---------- */
+.pq-beat__playground {
+  margin: 0 0 14px;
+}
+.pq-beat__frame.pq-playground__frame {
+  display: block;
+  width: 100%;
+  height: 420px;
+  aspect-ratio: auto;
+  max-height: none;
+  border: 1px solid var(--pq-gold-line);
+  background: var(--pq-parchment);
+}
+@media (max-width: 700px) {
+  .pq-beat__frame.pq-playground__frame {
+    height: 440px;
+  }
+}

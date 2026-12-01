@@ -253,7 +253,8 @@ def test_imported_archive_with_w01_attempt_unlocks_w02_and_shows_stars(pyquest_p
 
 def test_mastered_levels_and_level_panel_cross_ref(pyquest_page: Page, pyquest_url: str) -> None:
     """W01–W08 有记录：地图星 ≥3 的关为精通（含补星）、其余已通关；W09 面板不渲染对照章节，
-    W01 面板的对照章节在游戏内弹层打开正确播放器；四个动作按钮存在但禁用并带说明。"""
+    W01 面板的对照章节在游戏内弹层打开正确播放器；journey 已由 #49 接管（启用），trial / rift 两个动作按钮
+    存在但禁用并带说明；「实验室」按钮跟随注册表（所属魔导工坊有场景即启用并显示进度，否则禁用「即将开放」）。"""
     import_fixture_and_continue(pyquest_page, pyquest_url, "archive-w01-w08-done.json")
     for level in ("w01", "w02", "w03", "w05", "w08"):
         expect(node(pyquest_page, level)).to_have_class(re.compile(r"\bis-mastered\b"))
@@ -270,15 +271,26 @@ def test_mastered_levels_and_level_panel_cross_ref(pyquest_page: Page, pyquest_u
     panel = pyquest_page.get_by_role("dialog", name="W09 · API 深入与 Prompt 工程", exact=True)
     expect(panel).to_be_visible()
     expect(panel.get_by_role("button", name=re.compile("对照章节"))).to_have_count(0)
-    # journey 已由 #49 接管（启用，提示含节拍数；见 test_10_journey.py）；其余三个仍待后续工单
+    # journey 已由 #49 接管（启用，提示含节拍数；见 test_10_journey.py）；trial / rift 仍待后续工单
     expect(panel.locator("[data-pq-action='journey']")).to_be_enabled()
     expect(panel.locator("#pq-action-hint-journey")).to_contain_text("节拍")
-    for action, hint in (("trial", "即将开放"), ("rift", "完成试炼后开放"), ("labs", "即将开放")):
+    for action, hint in (("trial", "即将开放"), ("rift", "完成试炼后开放")):
         btn = panel.locator(f"[data-pq-action='{action}']")
         expect(btn).to_be_disabled()
         expect(btn).to_have_attribute("aria-describedby", f"pq-action-hint-{action}")
         expect(panel.locator(f"#pq-action-hint-{action}")).to_contain_text(hint)
+    # W09 所属的 M5 魔导工坊已解锁：「实验室」按钮跟随注册表（场景由 #56 / #57 等追加，不写死有无）
+    labs_btn = panel.locator("[data-pq-action='labs']")
+    expect(labs_btn).to_have_attribute("aria-describedby", "pq-action-hint-labs")
     expect(panel.locator("#pq-action-hint-labs")).to_contain_text("魔导工坊")
+    m5_scenes = pyquest_page.evaluate("PyQuestLabs.byId('lab-m5').scenes.length")
+    if m5_scenes:
+        expect(labs_btn).to_be_enabled()
+        expect(labs_btn).to_have_text("进入")
+        expect(panel.locator("#pq-action-hint-labs")).to_contain_text(f"0 / {m5_scenes}")
+    else:
+        expect(labs_btn).to_be_disabled()
+        expect(panel.locator("#pq-action-hint-labs")).to_contain_text("即将开放")
     pyquest_page.keyboard.press("Escape")
     expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
     expect(node(pyquest_page, "w09")).to_be_focused()

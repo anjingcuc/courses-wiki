@@ -663,7 +663,10 @@ def test_solve_card_hides_two_wrong_options_marks_assisted_and_blocks_perfect(py
     best = read_archive(pyquest_page)["levels"]["w01"]["trial"]["best"]
     assert best == {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 10, "total": 10, "stars": 3, "perfect": False,
                     "displayStars": 3, "unassistedStars": 0, "assisted": True, "attempts": 1}
-    assert read_archive(pyquest_page)["inventory"] == {"solve-card": 0}
+    # 首通必掉一件道具（#55 掉落挂在结算页 [data-pq-drop]）：两张解题卡都已用掉，道具栏里只可能是掉落
+    drop_item = result.locator("[data-pq-drop] .pq-drop").get_attribute("data-pq-drop-item")
+    expect(result.locator("[data-pq-drop] .pq-drop")).to_have_attribute("data-pq-drop-result", "hit")
+    assert read_archive(pyquest_page)["inventory"] == ({drop_item: 1} if drop_item else {})
 
 
 def test_keyboard_only_playthrough_from_map_to_result_with_hud_coins(pyquest_page: Page, pyquest_url: str) -> None:

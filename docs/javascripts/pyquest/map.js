@@ -466,6 +466,7 @@
   };
   var LOCK_PATH = "M7 11 L7 8 A5 5 0 0 1 17 8 L17 11 M5 11 L19 11 L19 20 L5 20 Z M12 15 L12 17";
   var STAR_PATH = "M12 2.5 L14.9 8.6 L21.5 9.5 L16.7 14.1 L17.9 20.7 L12 17.5 L6.1 20.7 L7.3 14.1 L2.5 9.5 L9.1 8.6 Z";
+  var RIFT_PATH = "M13 2 L8 10 L12 11 L7 22 L17 9 L12.5 9.5 L16 2 Z"; // 裂隙角标（#55：PyQuestArt rift 的线稿回退）
 
   // 地区据点徽章 / 锁 / 星：24×24 线稿（path 常量是本文件内容，不是用户输入）
   function iconSvg(path, className) {
@@ -544,10 +545,15 @@
     body.appendChild(hint);
     btn.appendChild(badge);
     btn.appendChild(body);
+    // 裂隙角标（#55）：levels[id].rift.completed 时由 refreshNode 以 data-pq-rift="done" 点亮（样式在 rift.css）
+    var rift = Core.element("span", "pq-node__rift");
+    rift.setAttribute("aria-hidden", "true");
+    rift.appendChild(artIcon("rift", "pq-node__rift-icon", RIFT_PATH));
+    btn.appendChild(rift);
     return btn;
   }
 
-  function refreshNode(btn, state, stars) {
+  function refreshNode(btn, state, stars, riftDone) {
     btn.classList.toggle("is-locked", state === "locked");
     btn.classList.toggle("is-available", state === "available");
     btn.classList.toggle("is-cleared", state === "cleared");
@@ -559,7 +565,8 @@
     var text = STATE_TEXT[state];
     hint.textContent = text;
     var level = Campaign.levelById(btn.getAttribute("data-pq-level"));
-    btn.setAttribute("aria-label", Campaign.weekLabel(level) + " " + level.title + "，" + text + (state === "locked" ? "" : "，" + stars + " 星"));
+    if (riftDone) btn.setAttribute("data-pq-rift", "done"); else btn.removeAttribute("data-pq-rift");
+    btn.setAttribute("aria-label", Campaign.weekLabel(level) + " " + level.title + "，" + text + (state === "locked" ? "" : "，" + stars + " 星") + (riftDone ? "，裂隙徽记" : ""));
   }
 
   /* ============================================================
@@ -753,7 +760,8 @@
     var self = this;
     Campaign.LEVELS.forEach(function (level) {
       var st = stateOf(state, level.id);
-      refreshNode(self.nodes[level.id], st, displayStars(state, level.id));
+      var record = state && state.levels && state.levels[level.id];
+      refreshNode(self.nodes[level.id], st, displayStars(state, level.id), !!(record && record.rift && record.rift.completed));
     });
     var front = frontier(state);
     this.avatarLevel = front.id;

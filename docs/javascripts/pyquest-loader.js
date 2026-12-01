@@ -28,6 +28,7 @@
     "stylesheets/pyquest/base.css",
     "stylesheets/pyquest/menu.css",
     "stylesheets/pyquest/map.css",
+    "stylesheets/pyquest/journey.css",
   ];
 
   /* 有序模块：后出现的依赖先出现的（game.js 依赖 core.js） */
@@ -37,6 +38,7 @@
     "javascripts/pyquest/audio.js",
     "javascripts/pyquest/campaign.js",
     "javascripts/pyquest/map.js",
+    "javascripts/pyquest/journey.js",
   ];
 
   function assetUrl(path) { return siteRoot + path + "?v=" + VER; }

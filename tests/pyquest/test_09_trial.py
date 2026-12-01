@@ -86,6 +86,16 @@ def seed_archive(page: Page, archive: dict) -> None:
     page.evaluate("([key, value]) => localStorage.setItem(key, JSON.stringify(value))", [ARCHIVE_KEY, archive])
 
 
+def continue_with_archive(page: Page, pyquest_url: str, archive: dict, reduced_motion: bool = True) -> None:
+    """先打开游戏页（localStorage 需要同源文档）→ 写入档案 → 重载 → 「继续游戏」进入地图。"""
+    open_game(page, pyquest_url, reduced_motion)
+    seed_archive(page, archive)
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.get_by_role("button", name="继续游戏", exact=True).click()
+    expect(page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+
+
 def read_archive(page: Page) -> dict | None:
     raw = page.evaluate("key => window.localStorage.getItem(key)", ARCHIVE_KEY)
     return None if raw is None else json.loads(raw)
@@ -387,3 +397,301 @@ def test_w01_real_pool_all_correct_gives_three_stars_perfect_coins_and_unlocks_w
     expect(node(pyquest_page, "w01").locator(".pq-node__stars [data-pq-star='on']")).to_have_count(3)
     expect(node(pyquest_page, "w02")).to_have_class(re.compile(r"\bis-available\b"))
     expect(coins_hud(pyquest_page)).to_have_text("70")
+
+
+def run_trial(page: Page, plan: list[bool]):
+    """按计划打完一整场并进入结算页，返回结算区域。"""
+    play(page, plan)
+    return settle(page)
+
+
+# ---------------------------------------------------------------- 星级与金币规则（真实题池）
+
+
+def test_three_wrong_gives_two_stars_then_replay_all_correct_pays_exact_improvement_and_bonuses(pyquest_page: Page, pyquest_url: str) -> None:
+    """首战 7/10 → 2 星、金币 55、W01 已通关两星、W02 开放；「再试一次」全对 → 进步 (10−7)×5 + 首达 3★ +60 + 首次完美 +40
+    = +115，HUD 170；第三次全对无进步 → +0；W01 精通三星。"""
+    start_game(pyquest_page, pyquest_url)
+    enter_trial(pyquest_page)
+    result = run_trial(pyquest_page, [True] * 7 + [False] * 3)
+    expect(result.locator("[data-pq-stars]")).to_have_attribute("data-pq-stars", "2")
+    expect(result.locator("[data-pq-stars] .pq-result__star[data-pq-star='on']")).to_have_count(2)
+    expect(result).not_to_contain_text("完美通关")
+    expect(result).to_contain_text("3 只溜走了")
+    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "55")
+    expect(result.locator("[data-pq-coin-count]")).to_have_text("+55")
+    expect(coins_hud(pyquest_page)).to_have_text("55")
+    best = read_archive(pyquest_page)["levels"]["w01"]["trial"]["best"]
+    assert best == {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 7, "total": 10, "stars": 2, "displayStars": 2, "unassistedStars": 2, "attempts": 1}
+
+    back_to_map(pyquest_page)
+    expect(node(pyquest_page, "w01")).to_have_class(re.compile(r"\bis-cleared\b"))
+    expect(node(pyquest_page, "w01").locator(".pq-node__stars [data-pq-star='on']")).to_have_count(2)
+    expect(node(pyquest_page, "w02")).to_have_class(re.compile(r"\bis-available\b"))
+
+    enter_trial(pyquest_page)
+    result = run_trial(pyquest_page, [True] * 10)
+    expect(result.locator("[data-pq-stars]")).to_have_attribute("data-pq-stars", "3")
+    expect(result).to_contain_text("完美通关")
+    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "115")
+    expect(result.locator(".pq-result__breakdown")).to_have_text("刷新最佳 +15 · 首达 3 星 +60 · 首次完美通关 +40")
+    expect(coins_hud(pyquest_page)).to_have_text("170")
+    best = read_archive(pyquest_page)["levels"]["w01"]["trial"]["best"]
+    assert best == {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 10, "total": 10, "stars": 3, "perfect": True, "displayStars": 3, "unassistedStars": 3, "attempts": 2}
+
+    # 再试一次（结算页按钮）：同样全对，没有进步就不发金币
+    result.get_by_role("button", name="再试一次", exact=True).click()
+    expect(pyquest_page.get_by_role("region", name="试炼结算", exact=True)).to_have_count(0)
+    result = run_trial(pyquest_page, [True] * 10)
+    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "0")
+    expect(result.locator("[data-pq-coin-count]")).to_have_text("0")
+    expect(result).to_contain_text("没有刷新最佳成绩")
+    expect(coins_hud(pyquest_page)).to_have_text("170")
+    assert read_archive(pyquest_page)["levels"]["w01"]["trial"]["best"]["attempts"] == 3
+
+    back_to_map(pyquest_page)
+    expect(node(pyquest_page, "w01")).to_have_class(re.compile(r"\bis-mastered\b"))
+    expect(node(pyquest_page, "w01").locator(".pq-node__stars [data-pq-star='on']")).to_have_count(3)
+
+
+def test_five_wrong_gives_one_star_and_still_unlocks_next_level(pyquest_page: Page, pyquest_url: str) -> None:
+    """5/10 → 1 星，金币 20 + 25 = 45；主线解锁不看星级：W02 仍开放。"""
+    start_game(pyquest_page, pyquest_url)
+    enter_trial(pyquest_page)
+    result = run_trial(pyquest_page, [False] * 5 + [True] * 5)
+    expect(result.locator("[data-pq-stars]")).to_have_attribute("data-pq-stars", "1")
+    expect(result).to_contain_text("答对 7 题可得 2 星")
+    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "45")
+    expect(coins_hud(pyquest_page)).to_have_text("45")
+    back_to_map(pyquest_page)
+    expect(node(pyquest_page, "w01")).to_have_class(re.compile(r"\bis-cleared\b"))
+    expect(node(pyquest_page, "w01").locator(".pq-node__stars [data-pq-star='on']")).to_have_count(1)
+    expect(node(pyquest_page, "w02")).to_have_class(re.compile(r"\bis-available\b"))
+
+
+def test_double_coin_card_doubles_whole_settlement_and_is_consumed_with_animated_result(pyquest_page: Page, pyquest_url: str) -> None:
+    """档案里 doubleArmed：首战全对 70×2 = +140（结算页标出双倍），标记随后清掉；不模拟动效减弱——
+    结算页按 幻影清场 → 星级 → 金币逐枚 的动画走到终值。"""
+    continue_with_archive(pyquest_page, pyquest_url, base_archive(doubleArmed=True), reduced_motion=False)
+    enter_trial(pyquest_page)
+    result = run_trial(pyquest_page, [True] * 10)
+    expect(result).to_have_attribute("data-pq-doubled", "")
+    expect(result.locator("[data-pq-coin-count]")).to_have_text("+140", timeout=10_000)
+    expect(result.locator("[data-pq-stars] .pq-result__star[data-pq-star='on']")).to_have_count(3, timeout=10_000)
+    expect(result.locator("[data-pq-beat='phantoms'] .pq-bug.is-formatted")).to_have_count(10)
+    expect(result.locator("[data-pq-beat='tip']")).to_have_class(re.compile(r"\bis-in\b"), timeout=10_000)
+    expect(coins_hud(pyquest_page)).to_have_text("140")
+    archive = read_archive(pyquest_page)
+    assert archive["doubleArmed"] is False and archive["coins"] == 140
+    assert archive["levels"]["w01"]["trial"]["best"]["perfect"] is True
+
+
+# ---------------------------------------------------------------- 草稿：中途离开 → 继续前次 / 重新开始
+
+
+def test_leaving_mid_trial_saves_draft_and_continue_resumes_at_question_four(pyquest_page: Page, pyquest_url: str) -> None:
+    """答 3 题后点「返回」→ 地图；档案里 draft 记录题序 / 选项序 / 已答 / index=3；面板按钮变「继续试炼」→
+    「继续上次试炼？」→ 继续前次：从第 4 题开始，题目与已答的 3 题不重复，Bug 幻影剩余数扣掉已答；打完结算后草稿清空。"""
+    start_game(pyquest_page, pyquest_url)
+    section = enter_trial(pyquest_page)
+    answered: list[str] = []
+    for i in range(3):
+        answered.append(current_question(pyquest_page))
+        answer(pyquest_page, i % 2 == 0)
+        if i < 2:
+            next_question(pyquest_page)
+    section.get_by_role("button", name="返回", exact=True).click()
+    expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+    draft = read_archive(pyquest_page)["levels"]["w01"]["trial"]["draft"]
+    assert draft["levelId"] == "w01" and draft["index"] == 2 and draft["assisted"] is False, "index = 离开时显示的题（第 3 题，已作答未前进）"
+    assert len(draft["questionOrder"]) == 10 and len(set(draft["questionOrder"])) == 10
+    assert sorted(draft["answers"]) == sorted(draft["questionOrder"][:3]), "已答的正好是题序前 3 题"
+    assert all(sorted(draft["optionOrder"][qid]) == [0, 1, 2, 3] for qid in draft["questionOrder"]), "选项序是 0–3 的排列"
+
+    panel = open_panel(pyquest_page, "w01")
+    trial_btn = panel.locator("[data-pq-action='trial']")
+    expect(trial_btn).to_have_text("继续试炼")
+    expect(panel.locator("#pq-action-hint-trial")).to_contain_text("可从第 4 题继续")
+    trial_btn.click()
+    dialog = pyquest_page.get_by_role("dialog", name="继续上次试炼？", exact=True)
+    expect(dialog).to_contain_text("已作答 3 题，草稿已保存，将从第 4 题继续")
+    dialog.get_by_role("button", name="继续前次", exact=True).click()
+    expect(dialog).to_have_count(0)
+    section = pyquest_page.get_by_role("region", name="试炼", exact=True)
+    expect(section.locator("[data-pq-progress]")).to_have_text("第 4 / 10 题")
+    expect(section.locator("[data-pq-bugs]")).to_have_attribute("data-pq-bugs", "7")
+    assert current_question(pyquest_page) not in answered, "从第 4 题继续，不重复已答的题"
+    resumed = read_archive(pyquest_page)["levels"]["w01"]["trial"]["draft"]
+    assert resumed["questionOrder"] == draft["questionOrder"] and resumed["index"] == 3, "续答沿用原题序，index 落到第 4 题"
+
+    result = run_trial(pyquest_page, [True] * 7)
+    expect(result.locator("[data-pq-stars]")).to_have_attribute("data-pq-stars", "3"), "前 3 题对 2 + 后 7 题全对 = 9/10"
+    assert read_archive(pyquest_page)["levels"]["w01"]["trial"]["draft"] is None
+
+
+def test_escape_leaves_with_draft_and_restart_prompt_discards_it(pyquest_page: Page, pyquest_url: str) -> None:
+    """Esc 离开试炼 → 地图且草稿保留；再进面板弹出续答提示，提示上按 Esc = 返回地图、草稿仍在；
+    「重新开始」→ 第 1 / 10 题、草稿清空重抽、Bug 幻影回满。"""
+    start_game(pyquest_page, pyquest_url)
+    enter_trial(pyquest_page)
+    answer(pyquest_page, True)
+    next_question(pyquest_page)
+    answer(pyquest_page, False)
+    pyquest_page.keyboard.press("Escape")
+    expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+    draft = read_archive(pyquest_page)["levels"]["w01"]["trial"]["draft"]
+    assert draft["index"] == 1 and len(draft["answers"]) == 2
+
+    panel = open_panel(pyquest_page, "w01")
+    panel.locator("[data-pq-action='trial']").click()
+    dialog = pyquest_page.get_by_role("dialog", name="继续上次试炼？", exact=True)
+    expect(dialog).to_be_visible()
+    expect(dialog.get_by_role("button", name="继续前次", exact=True)).to_be_focused()
+    pyquest_page.keyboard.press("Escape")
+    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+    assert read_archive(pyquest_page)["levels"]["w01"]["trial"]["draft"]["index"] == 1, "提示上 Esc 不丢草稿"
+
+    panel = open_panel(pyquest_page, "w01")
+    panel.locator("[data-pq-action='trial']").click()
+    pyquest_page.get_by_role("dialog", name="继续上次试炼？", exact=True).get_by_role("button", name="重新开始", exact=True).click()
+    section = pyquest_page.get_by_role("region", name="试炼", exact=True)
+    expect(section.locator("[data-pq-progress]")).to_have_text("第 1 / 10 题")
+    expect(section.locator("[data-pq-bugs]")).to_have_attribute("data-pq-bugs", "10")
+    draft = read_archive(pyquest_page)["levels"]["w01"]["trial"]["draft"]
+    assert draft["index"] == 0 and draft["answers"] == {} and len(draft["questionOrder"]) == 10
+
+
+# ---------------------------------------------------------------- 任一题源失败只记警告；解题卡；纯键盘
+
+
+def test_aborting_the_deck_source_still_starts_the_trial_from_the_remaining_pool(pyquest_page: Page, pyquest_url: str) -> None:
+    """拦截周课件请求 → 只记一条警告，试炼照常开始：抽到的 10 题全部来自模块页 + 补充题库，可正常作答到结算。"""
+    pyquest_page.route(re.compile(r"/python/v2/slides/w01\.html$"), lambda route: route.abort())
+    start_game(pyquest_page, pyquest_url)
+    enter_trial(pyquest_page)
+    pool = pyquest_page.evaluate("async () => { const r = await PyQuestQuestions.loadPool('w01'); return { n: r.questions.length, warnings: r.warnings, ids: r.questions.map(q => q.id) }; }")
+    assert pool["n"] == 15 and len(pool["warnings"]) == 1 and "周课件小测" in pool["warnings"][0], pool
+    draft = read_archive(pyquest_page)["levels"]["w01"]["trial"]["draft"]
+    assert len(draft["questionOrder"]) == 10 and all(q.startswith(("w01-module-", "w01-s")) for q in draft["questionOrder"]), draft["questionOrder"]
+    result = run_trial(pyquest_page, [True] * 10)
+    expect(result.locator("[data-pq-stars]")).to_have_attribute("data-pq-stars", "3")
+    pyquest_page.unroute(re.compile(r"/python/v2/slides/w01\.html$"))
+
+
+def test_solve_card_hides_two_wrong_options_marks_assisted_and_blocks_perfect(pyquest_page: Page, pyquest_url: str) -> None:
+    """档案里有 2 张解题卡：按钮可用 → 排除两个错误项（正确项仍在）、库存 −1、草稿 assisted；两张用完后按钮禁用；
+    全对也只得 3 星 + 协助通关，不是完美通关；best.perfect=false / assisted=true / unassistedStars=0；金币仍按首通 70。"""
+    continue_with_archive(pyquest_page, pyquest_url, json.loads((FIXTURES / "archive-w01-solve-card.json").read_text(encoding="utf-8")))
+    section = enter_trial(pyquest_page)
+    solve = section.locator("[data-pq-item='solve-card']")
+    expect(solve).to_be_enabled()
+    expect(solve).to_have_attribute("aria-label", re.compile("剩余 2 张"))
+    expect(section.locator("#pq-solve-card-hint")).to_contain_text("剩余 2 张 · 使用后本次记为协助通关")
+    expect(section.locator("button[data-pq-option]")).to_have_count(4)
+
+    solve.click()
+    expect(section.locator("button[data-pq-option]:visible")).to_have_count(2)
+    expect(section.locator("button[data-pq-option][hidden]")).to_have_count(2)
+    expect(section.locator("[data-pq-feedback]")).to_contain_text("解题卡排除了两个错误选项")
+    expect(section.locator("[data-pq-feedback]")).to_contain_text("协助通关")
+    expect(solve).to_be_disabled(), "同一题不能连用"
+    draft = read_archive(pyquest_page)["levels"]["w01"]["trial"]["draft"]
+    assert draft["assisted"] is True and len(draft["optionOrder"][draft["questionOrder"][0]]) == 2
+    assert read_archive(pyquest_page)["inventory"] == {"solve-card": 1}
+    answer(pyquest_page, True)  # 排除后正确选项仍可选
+    next_question(pyquest_page)
+
+    expect(solve).to_be_enabled()
+    solve.click()
+    expect(section.locator("button[data-pq-option]:visible")).to_have_count(2)
+    assert read_archive(pyquest_page)["inventory"] == {"solve-card": 0}
+    expect(solve).to_have_attribute("aria-label", re.compile("剩余 0 张"))
+    answer(pyquest_page, True)
+    next_question(pyquest_page)
+    expect(solve).to_be_disabled(), "没有解题卡时按钮禁用"
+    expect(section.locator("#pq-solve-card-hint")).to_contain_text("没有解题卡")
+    expect(section.locator("button[data-pq-option]:visible")).to_have_count(4)
+
+    result = run_trial(pyquest_page, [True] * 8)
+    expect(result.locator("[data-pq-stars]")).to_have_attribute("data-pq-stars", "3")
+    expect(result).to_have_attribute("data-pq-assisted", "")
+    expect(result).not_to_have_attribute("data-pq-perfect", "")
+    expect(result).to_contain_text("协助通关")
+    expect(result).not_to_contain_text("完美通关")
+    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "70")
+    best = read_archive(pyquest_page)["levels"]["w01"]["trial"]["best"]
+    assert best == {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 10, "total": 10, "stars": 3, "perfect": False,
+                    "displayStars": 3, "unassistedStars": 0, "assisted": True, "attempts": 1}
+    assert read_archive(pyquest_page)["inventory"] == {"solve-card": 0}
+
+
+def test_keyboard_only_playthrough_from_map_to_result_with_hud_coins(pyquest_page: Page, pyquest_url: str) -> None:
+    """只用键盘：Tab 到 W01 节点 → Enter 开面板（焦点在「开始试炼」）→ Enter 进试炼 → Tab 到选项 Enter 作答 →
+    焦点自动落到「下一题」→ Enter … → 「查看结算」→ Enter → 结算页焦点在「返回地图」→ Enter 回地图；
+    期间 HUD 金币从 0 变为本次所得。"""
+    start_game(pyquest_page, pyquest_url)
+    page = pyquest_page
+    focused = None
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if page.evaluate("document.activeElement && document.activeElement.classList.contains('pq-node')"):
+            focused = page.evaluate("document.activeElement.getAttribute('data-pq-level')")
+            break
+    assert focused is not None, "Tab 必须能到达关卡节点"
+    if focused != "w01":
+        page.keyboard.press("Home")
+        focused = page.evaluate("document.activeElement.getAttribute('data-pq-level')")
+        assert focused == "w01"
+    page.keyboard.press("Enter")
+    panel = page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)
+    expect(panel.locator("[data-pq-action='trial']")).to_be_enabled()
+    # 焦点圈：Tab 直到「试炼」按钮（面板里还有对照章节、关闭等可用控件）
+    for _ in range(8):
+        if panel.locator("[data-pq-action='trial']").evaluate("el => el === document.activeElement"):
+            break
+        page.keyboard.press("Tab")
+    expect(panel.locator("[data-pq-action='trial']")).to_be_focused()
+    page.keyboard.press("Enter")
+    section = page.get_by_role("region", name="试炼", exact=True)
+    expect(section.locator("[data-pq-question]")).to_be_focused()
+
+    for i in range(10):
+        page.keyboard.press("Tab")
+        expect(section.locator("button[data-pq-option]").first).to_be_focused()
+        # 键盘也要选对：按 Tab 次数走到正确选项（A=1 次 …），此处按题干独立查出正确项的位置
+        question = current_question(page)
+        texts = option_texts(page)
+        position = texts.index(w01_answers()[question])
+        for _ in range(position):
+            page.keyboard.press("Tab")
+        expect(section.locator("button[data-pq-option]").nth(position)).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(section.locator("[data-pq-feedback]")).to_contain_text("回答正确")
+        expect(section.locator("[data-pq-action='next']")).to_be_focused()
+        page.keyboard.press("Enter")
+    result = page.get_by_role("region", name="试炼结算", exact=True)
+    expect(result).to_be_visible()
+    expect(result.get_by_role("button", name="返回地图", exact=True)).to_be_focused()
+    expect(coins_hud(page)).to_have_text("70")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+    expect(coins_hud(page)).to_have_text("70")
+
+
+def test_narrow_viewport_stacks_options_and_result_without_horizontal_overflow(pyquest_page: Page, pyquest_url: str) -> None:
+    """390×844：选项纵向单列、题干 / 解题卡 / 下一题完整可见；结算页各节拍换行、无横向滚动。"""
+    pyquest_page.set_viewport_size({"width": 390, "height": 844})
+    start_game(pyquest_page, pyquest_url)
+    section = enter_trial(pyquest_page)
+    expect(pyquest_page.get_by_text("横屏体验更佳", exact=True)).to_be_visible()
+    assert pyquest_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    first = section.locator("button[data-pq-option]").nth(0).bounding_box()
+    second = section.locator("button[data-pq-option]").nth(1).bounding_box()
+    assert first and second and second["y"] >= first["y"] + first["height"] - 1, "选项纵向堆叠"
+    assert first["x"] >= 0 and first["x"] + first["width"] <= 390
+    result = run_trial(pyquest_page, [True] * 10)
+    for beat in ("phantoms", "stars", "coins", "tip"):
+            box = result.locator(f"[data-pq-beat='{beat}']").bounding_box()
+            assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390, beat
+    assert pyquest_page.evaluate("document.documentElement.scrollWidth <= innerWidth")

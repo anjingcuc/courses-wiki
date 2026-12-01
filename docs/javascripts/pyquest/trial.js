@@ -53,7 +53,7 @@
   var SVG_NS = "http://www.w3.org/2000/svg";
   var DRAW = Questions.DRAW;
   var LETTERS = ["A", "B", "C", "D", "E", "F"];
-  var INK = "#2b1d0e", GOLD = "#e3a33b", MIST = "#6f63a8";
+  var INK = "#2b1d0e", MIST = "#6f63a8";
   // 与 map.js 同一枚星（#52 美术工单会集中图标）
   var STAR_PATH = "M12 2.5 L14.9 8.6 L21.5 9.5 L16.7 14.1 L17.9 20.7 L12 17.5 L6.1 20.7 L7.3 14.1 L2.5 9.5 L9.1 8.6 Z";
   var BUG_PATH = "M4 21 L4 11 A8 8 0 0 1 20 11 L20 21 L17 18.6 L14 21 L12 18.6 L10 21 L7 18.6 Z";
@@ -139,9 +139,11 @@
     return svg;
   }
   function coinIcon(className) {
-    var span = Core.element("span", className);
-    span.innerHTML = COIN_SVG; // 常量字符串（与 pyquest.md 标题栏同一枚金币），不是课程内容
-    return span.firstChild;
+    var holder = document.createElement("div");
+    holder.innerHTML = COIN_SVG; // 常量字符串（与 pyquest.md 标题栏同一枚金币），不是课程内容
+    var svg = holder.firstChild;
+    svg.setAttribute("class", className);
+    return svg;
   }
   function clearTimers(session) {
     session.timers.forEach(clearTimeout);
@@ -235,11 +237,18 @@
     section.appendChild(box);
   }
 
+  // 续答落点：第一道未作答的题（全部答完则停在最后一题，等用户点「查看结算」）
+  function resumePosition(draft) {
+    var i = 0;
+    while (i < draft.questionOrder.length - 1 && isAnswered(draft, draft.questionOrder[i])) i += 1;
+    return i;
+  }
+
   function promptResume(session, draft) {
     var chosen = false;
     var answered = Object.keys(draft.answers).length;
     var content = Core.element("div");
-    content.appendChild(Core.element("p", "", "上次在 " + Campaign.weekLabel(session.level) + " 答到第 " + (draft.index + 1) + " 题（已作答 " + answered + " 题），草稿已保存。"));
+    content.appendChild(Core.element("p", "", "上次在 " + Campaign.weekLabel(session.level) + " 已作答 " + answered + " 题，草稿已保存，将从第 " + (resumePosition(draft) + 1) + " 题继续。"));
     if (draft.assisted) content.appendChild(Core.element("p", "", "上次用过解题卡，继续将记为协助通关。"));
     Core.openModal({
       title: "继续上次试炼？",
@@ -254,6 +263,7 @@
   }
 
   function begin(session, draft) {
+    draft.index = resumePosition(draft); // 新局为 0；续答跳过已作答的题
     session.draft = draft;
     persist(session);
     renderQuestion(session);
@@ -649,9 +659,10 @@
     var btn = dialog.querySelector('[data-pq-action="trial"]');
     if (!btn) return;
     var hint = dialog.querySelector("#pq-action-hint-trial");
-    var entry = ctx.state && ctx.state.levels && ctx.state.levels[ctx.id];
+    var archive = ctx.game && ctx.game.state; // ctx.state 是节点四态字符串，不是冒险档案
+    var entry = archive && archive.levels && archive.levels[ctx.id];
     var draft = entry && entry.trial && entry.trial.draft;
-    if (hint) hint.textContent = draft ? "有未完成的试炼，可从第 " + (Number(draft.index) + 1) + " 题继续" : describeThresholds();
+    if (hint) hint.textContent = draft ? "有未完成的试炼，可从第 " + (resumePosition(draft) + 1) + " 题继续" : describeThresholds();
     btn.disabled = false;
     btn.textContent = draft ? "继续试炼" : "开始试炼";
     btn.addEventListener("click", function () {

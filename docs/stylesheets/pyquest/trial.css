@@ -283,6 +283,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  justify-content: center; /* 节拍整体居中，不把小贴士拉成一张空卡 */
   gap: 10px;
   margin-top: 6px;
 }
@@ -334,11 +335,8 @@
   100% { transform: scale(1) rotate(0); }
 }
 .pq-result__coin {
-  display: inline-flex;
-  width: 28px;
-  height: 28px;
-}
-.pq-result__coin svg {
+  flex: none;
+  display: inline-block;
   width: 28px;
   height: 28px;
 }
@@ -356,7 +354,6 @@
   text-align: right;
 }
 .pq-result__tip {
-  flex: 1;
   align-items: flex-start;
   flex-direction: column;
   gap: 4px;
@@ -421,7 +418,7 @@
     min-height: 56px;
   }
   .pq-result {
-    padding: 16px 14px;
+    padding: 16px 14px 56px; /* 给「横屏体验更佳」浮层让位 */
     overflow: visible;
   }
   .pq-result__beat {

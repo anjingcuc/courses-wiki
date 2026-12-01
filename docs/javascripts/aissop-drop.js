@@ -363,14 +363,18 @@
   }
 
   function install(Game) {
-    var settleTrial = window.ZhiyuEconomy.settleTrial;
-    window.ZhiyuEconomy.settleTrial = function (state, levelId, draft, questions) {
+    /* 普通试炼经经济结算接缝调用：先记下结算前的最佳成绩（首通 / 刷新判定依据），基方法返回后把掉落判定并入结果。
+       裂隙不经此处——它通过 ZhiyuRift.resolveDrop 直接委托给本模块的 resolveDrop。 */
+    window.ZhiyuHooks.wrap(window.ZhiyuEconomy, "settleTrial", function (args, next) {
+      var state = args[0];
+      var levelId = args[1];
+      var draft = args[2];
       var previous = { correct: 0, attempts: 0 };
       if (state && draft) {
         var best = window.ZhiyuEconomy.getLevel(state, levelId).best;
         previous = { correct: best.correct || 0, attempts: best.attempts || 0 };
       }
-      var result = settleTrial.apply(this, arguments);
+      var result = next.apply(this, args);
       if (result && !result.duplicate && result.dropStatus === undefined) {
         var settlement = resolveDrop({
           state: state,
@@ -385,43 +389,17 @@
         Object.keys(settlement).forEach(function (key) { result[key] = settlement[key]; });
       }
       return result;
-    };
+    });
 
-    if (window.ZhiyuRift) {
-      window.ZhiyuRift.resolveDrop = function (context) {
-        return resolveDrop({
-          state: context.state,
-          levelId: context.levelId,
-          attemptId: context.draft && context.draft.id,
-          mode: "rift",
-          completed: !!context.completed,
-          reason: context.reason
-        });
-      };
-    }
-
-    var renderResult = Game.prototype.renderResult;
-    Game.prototype.renderResult = function () {
-      var result = renderResult.apply(this, arguments);
+    Game.after("renderResult", function () {
       var screen = this.screen.querySelector(".zg-result");
       var summary = screen && screen.querySelector(".zg-result-summary");
       if (summary && this.lastResult) {
         summary.parentNode.insertBefore(buildResultPanel(this.lastResult, this.state), summary.nextSibling);
       }
-      return result;
-    };
-    var showShop = Game.prototype.showShop;
-    Game.prototype.showShop = function () {
-      var result = showShop.apply(this, arguments);
-      appendShop(this.screen.querySelector(".zg-shop"), this);
-      return result;
-    };
-    var showArchive = Game.prototype.showArchive;
-    Game.prototype.showArchive = function () {
-      var result = showArchive.apply(this, arguments);
-      appendArchive(this.screen.querySelector(".zg-archive-panel"), this.state);
-      return result;
-    };
+    });
+    Game.after("showShop", function () { appendShop(this.screen.querySelector(".zg-shop"), this); });
+    Game.after("showArchive", function () { appendArchive(this.screen.querySelector(".zg-archive-panel"), this.state); });
   }
 
   window.ZhiyuDrop = {

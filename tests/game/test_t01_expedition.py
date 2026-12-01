@@ -116,8 +116,9 @@ def test_intel_reads_original_cli_pages_with_safe_structured_content(game_page: 
 
     advance_until_heading(game_page, "图形用户界面")
     intel_text = game_page.locator("[data-aissop-game]").inner_text()
-    for forbidden in ("课件", "学习", "刷题"):
-        assert forbidden not in intel_text
+    # 情报正文是原章节资料原文（规格 §4 / US14）：原讲稿的「学习成本」逐字保留，§1 措辞禁令只约束游戏自身文案。
+    assert "学习成本更低" in intel_text
+    assert "上手成本" not in intel_text
 
     advance_until_heading(game_page, "命令行界面")
     image = game_page.get_by_role("img", name="黑客与命令行界面", exact=True)

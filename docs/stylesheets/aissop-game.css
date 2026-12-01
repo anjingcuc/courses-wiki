@@ -165,6 +165,26 @@ body.zg-active .md-content__inner {
   min-height: 64px;
   font-size: 23px;
 }
+.zg-menu-alert {
+  margin: 0 0 6px;
+  padding: 18px 22px;
+  border: 1px solid #ffadc0;
+  border-left-width: 5px;
+  border-radius: 12px;
+  color: #ffe2ea;
+  background: rgba(97, 22, 45, 0.38);
+  font-size: 17px;
+  line-height: 1.7;
+}
+.zg-menu-alert strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #ffd3de;
+  font-size: 19px;
+}
+.zg-menu-alert p {
+  margin: 0;
+}
 .zg-menu-note {
   margin: 26px 0 0;
   color: #758ca9;
@@ -470,6 +490,12 @@ body.zg-active .md-content__inner {
   margin: 0;
   color: #8ca8c7;
   font-size: 15px;
+}
+.zg-intel-source-note {
+  margin: 0 0 10px;
+  color: #8ca8c7;
+  font-size: 14px;
+  line-height: 1.6;
 }
 .zg-intel-card {
   flex: 1;

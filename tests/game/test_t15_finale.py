@@ -14,7 +14,6 @@ pytestmark = pytest.mark.game
 
 ARCHIVE_KEY = "zhiyu-watch:archive:v1"
 ROOT = Path(__file__).resolve().parents[2]
-SCREENSHOTS = ROOT / "tests" / "game" / "screenshots" / "t15"
 
 GAME_ROOT_MARKUP = (
     '<div class="zg-frame" data-game-frame>'
@@ -157,12 +156,8 @@ def complete_current_trial(page: Page, answers: dict[str, str]) -> None:
     expect(page.get_by_role("region", name="试炼结算", exact=True)).to_be_visible()
 
 
-def shot(page: Page, name: str, key: bool = False) -> None:
-    """关键截图（视口、引导、SVG 降级、全屏）以 JPEG 留存于仓库供视觉验收；其余只写入被忽略的 test-results/ 作诊断。"""
-    if key:
-        SCREENSHOTS.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(SCREENSHOTS / f"{name}.jpg"), full_page=True, type="jpeg", quality=85)
-        return
+def shot(page: Page, name: str) -> None:
+    """验收截图只写入被忽略的 test-results/t15/ 作诊断，不把产物留在仓库里。"""
     target = ROOT / "test-results" / "t15"
     target.mkdir(parents=True, exist_ok=True)
     page.screenshot(path=str(target / f"{name}.png"), full_page=True)
@@ -176,7 +171,7 @@ def test_first_run_tutorial_is_three_short_steps_skippable_and_replayable(game_p
     node = game_page.locator("[data-level-id='terminal-rift']")
     expect(node).to_have_class(re.compile(r"is-tutorial-target"))
     assert read_archive(game_page)["onboarding"] == {"done": False, "step": 1}
-    shot(game_page, "t15-tutorial-step1-1366", key=True)
+    shot(game_page, "t15-tutorial-step1-1366")
 
     node.click()
     expect(callout(game_page)).to_have_attribute("data-tutorial-step", "2")
@@ -201,7 +196,7 @@ def test_first_run_tutorial_is_three_short_steps_skippable_and_replayable(game_p
     mock = callout(game_page).get_by_role("group", name="模拟选择", exact=True)
     expect(callout(game_page)).to_contain_text("命令行界面")
     expect(mock.get_by_role("button")).to_have_count(2)
-    shot(game_page, "t15-tutorial-step3-1366", key=True)
+    shot(game_page, "t15-tutorial-step3-1366")
 
     mock.get_by_role("button", name="GUI", exact=True).click()
     expect(callout(game_page)).to_contain_text("回答错误")
@@ -481,7 +476,7 @@ def operate_core_flow(page: Page, width: int, height: int, label: str) -> None:
     if width <= 700:
         node.scroll_into_view_if_needed()
     assert inside_viewport(node.bounding_box(), width, height)
-    shot(page, f"t15-map-{label}", key=True)
+    shot(page, f"t15-map-{label}")
     node.click()
     details = page.locator(".zg-node-detail")
     enter_intel = details.get_by_role("button", name="进入情报站", exact=True)
@@ -552,7 +547,7 @@ def test_fullscreen_enters_and_exits_with_the_game_still_operable(game_page: Pag
     switch_fullscreen(enter=True)
     game_page.get_by_role("button", name="终端裂谷", exact=True).click()
     expect(game_page.get_by_role("button", name="开始试炼", exact=True)).to_be_visible()
-    shot(game_page, "t15-fullscreen-1366", key=True)
+    shot(game_page, "t15-fullscreen-1366")
     game_page.get_by_role("button", name="返回主菜单", exact=True).click()
     game_page.get_by_role("button", name="继续远征", exact=True).click()
     expect(world).to_be_visible()
@@ -578,7 +573,7 @@ def test_webgl_disabled_svg_map_completes_a_full_expedition(game_page: Page, gam
     expect(game_page.get_by_role("img", name="浮空大陆矢量地图", exact=True)).to_be_visible()
     expect(game_page.locator("canvas")).to_have_count(0)
     callout(game_page).get_by_role("button", name="跳过引导", exact=True).click()
-    shot(game_page, "t15-svg-map-1366", key=True)
+    shot(game_page, "t15-svg-map-1366")
     game_page.get_by_role("button", name="终端裂谷", exact=True).click()
     game_page.get_by_role("button", name="进入情报站", exact=True).click()
     intel = game_page.get_by_role("region", name="终端裂谷情报站", exact=True)

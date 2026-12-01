@@ -49,8 +49,8 @@
     if (window.ZhiyuRift) window.ZhiyuRift.ensureState(state);
     if (window.ZhiyuDrop) window.ZhiyuDrop.ensureState(state);
     if (window.ZhiyuAnomaly) window.ZhiyuAnomaly.ensureState(state);
-    window.ZhiyuLabs.ensureState(state);
-    var shaped = window.ZhiyuStarboost.ensureState(state);
+    if (window.ZhiyuLabs) window.ZhiyuLabs.ensureState(state);
+    var shaped = window.ZhiyuStarboost ? window.ZhiyuStarboost.ensureState(state) : state;
     /* 旧世界档案只有“已查阅”一个标记；它不进入 levels，避免被硬凑成试炼关卡。 */
     if (shaped && (!shaped.legacyArchive || typeof shaped.legacyArchive !== "object" || Array.isArray(shaped.legacyArchive))) {
       shaped.legacyArchive = { viewed: false };
@@ -81,14 +81,26 @@
   }
 
   function readArchive() {
+    return inspectArchive().state;
+  }
+
+  /* 本机存档有三种结果：无存档、可读存档、损坏或不兼容存档。第三种必须保留原文供玩家导出（规格 §13：
+     进入可恢复的提示界面，不直接黑屏或静默清零），所以在 state 之外单独带回 raw 与问题类型。 */
+  function inspectArchive() {
     var raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
+    if (!raw) return { raw: null, state: null, problem: null };
+    var value;
     try {
-      var value = JSON.parse(raw);
-      if (!value || value.version !== ARCHIVE_VERSION) return null;
-      return ensureArchiveShape(value);
+      value = JSON.parse(raw);
     } catch (error) {
-      return null;
+      return { raw: raw, state: null, problem: "corrupt" };
+    }
+    if (!value || typeof value !== "object" || Array.isArray(value)) return { raw: raw, state: null, problem: "corrupt" };
+    if (value.version !== ARCHIVE_VERSION) return { raw: raw, state: null, problem: "incompatible" };
+    try {
+      return { raw: raw, state: ensureArchiveShape(value), problem: null };
+    } catch (error) {
+      return { raw: raw, state: null, problem: "corrupt" };
     }
   }
 
@@ -110,7 +122,7 @@
       require(Number.isInteger(best.stars) && best.stars >= 0 && best.stars <= 3);
       require(Number.isInteger(best.attempts) && best.attempts >= 0);
       require(typeof best.perfect === "boolean");
-      window.ZhiyuStarboost.validateBest(best);
+      if (window.ZhiyuStarboost) window.ZhiyuStarboost.validateBest(best);
     }
     function validateAttempts(attempts) {
       require(Array.isArray(attempts) && attempts.every(function (id) { return typeof id === "string" && id; }));
@@ -177,7 +189,7 @@
     if (window.ZhiyuRift) window.ZhiyuRift.validateArchive(value);
     if (window.ZhiyuDrop) window.ZhiyuDrop.validateArchive(value);
     if (window.ZhiyuAnomaly) window.ZhiyuAnomaly.validateArchive(value);
-    window.ZhiyuLabs.validateArchive(value);
+    if (window.ZhiyuLabs) window.ZhiyuLabs.validateArchive(value);
     if (value.legacyArchive !== undefined) {
       require(value.legacyArchive && typeof value.legacyArchive === "object" && !Array.isArray(value.legacyArchive), "旧世界档案标记无效，未修改当前进度。");
       require(typeof value.legacyArchive.viewed === "boolean", "旧世界档案标记无效，未修改当前进度。");
@@ -217,7 +229,11 @@
     this.frame = root.querySelector("[data-game-frame]");
     this.stage = root.querySelector("[data-game-stage]");
     this.modal = root.querySelector("[data-game-modal]");
-    this.state = window.ZhiyuEconomy.ensureState(readArchive());
+    var inspected = inspectArchive();
+    this.state = window.ZhiyuEconomy.ensureState(inspected.state);
+    /* 损坏或不兼容的本机存档：原文与问题类型留在实例上，主菜单据此给出可恢复提示；玩家确认前任何自动保存都不得覆盖它。
+       完全没有存档是全新玩家，不属于此列。 */
+    this.unreadableArchive = inspected.state || !inspected.raw ? null : { raw: inspected.raw, problem: inspected.problem };
     this.modalReturnFocus = null;
     this.escapeHandler = null;
     this.pendingFocus = null;
@@ -236,6 +252,8 @@
     document.addEventListener("fullscreenchange", this.fullscreenHandler);
     this.applySettings();
     this.resize();
+    /* 打开游戏是明确的状态变更点：旧档案的真实进度在此补记成就并随首次保存落盘（主菜单不承接解锁提示）。 */
+    if (this.state && window.ZhiyuAchievements) window.ZhiyuAchievements.evaluate(this.state);
     if (this.state) this.save();
     this.showMenu();
   };
@@ -262,6 +280,8 @@
 
   Game.prototype.save = function () {
     if (!this.state) return;
+    /* 无法读取的原始存档只在玩家明确确认「重新开始」或「导入替换」后才让位；此前所有自动保存一律让路。 */
+    if (this.unreadableArchive) return;
     ensureArchiveShape(this.state);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
   };
@@ -436,6 +456,43 @@
     document.body.appendChild(link);
     link.click();
     link.remove();
+  };
+
+  /* 无法读取的存档按原始字节导出：不解析、不重新序列化，玩家拿到的就是浏览器里原样保存的字符串。 */
+  Game.prototype.exportRawArchive = function () {
+    var raw = this.unreadableArchive && this.unreadableArchive.raw;
+    if (!raw) return;
+    var blob = new Blob([raw], { type: "application/json;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = "zhiyu-watch-terminal-rift-unreadable.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  };
+
+  /* 重新开始会用新档案覆盖无法读取的原始存档：先二次确认并提示可先导出，确认后才清档新建。 */
+  Game.prototype.confirmRestart = function () {
+    var self = this;
+    var exportButton = button("导出原始存档", "", function () { self.exportRawArchive(); });
+    var confirmButton = button("确认重新开始", "zg-danger", function () {
+      localStorage.removeItem(STORAGE_KEY);
+      self.unreadableArchive = null;
+      self.state = freshArchive();
+      self.save();
+      self.applySettings();
+      self.closeModal(false);
+      self.showMap();
+    });
+    var cancelButton = button("保留原始存档", "", function () { self.closeModal(); });
+    this.openModal(
+      "重新开始",
+      "重新开始将用一份新档案替换本机无法读取的原始存档。如需留存，请先导出原始存档。",
+      [exportButton, confirmButton, cancelButton],
+      "重新开始"
+    );
   };
 
   Game.prototype.applySettings = function () {
@@ -1080,7 +1137,9 @@
     if (!this.isUnlocked(levelId)) return "locked";
     if (level.kind === "archive") return this.isArchiveViewed() ? "completed" : "available";
     var best = this.getProgress(levelId).best;
-    if (best && window.ZhiyuStarboost.displayStars(best) >= 3) return "mastered";
+    /* 地图展示星级由补星模块定义；模块缺席时退回原始星级，精通判定不因此失效。 */
+    var shownStars = best && window.ZhiyuStarboost ? window.ZhiyuStarboost.displayStars(best) : (best ? best.stars : 0);
+    if (shownStars >= 3) return "mastered";
     if (best && best.attempts > 0) return "completed";
     return "available";
   };
@@ -1133,7 +1192,7 @@
       var progress = best && best.attempts ? "历史最高 " + best.correct + " / 10 · 原始 " + best.stars + " 星" : "原始星级尚未建立，可直接进入试炼。";
       if (progressState.draft) progress = "检测到未交卷试炼，可继续当前进度。";
       details.appendChild(element("p", "zg-node-progress", progress));
-      if (best && best.attempts) {
+      if (best && best.attempts && window.ZhiyuStarboost) {
         window.ZhiyuStarboost.appendDetails(details, best);
         var boostEligibility = window.ZhiyuStarboost.eligibility(this.state, level.id);
         var boostLabel = boostEligibility.ok ? "使用加星卡补至 3 星（持有 " + this.state.inventory.starboost + "）" : "使用加星卡（当前不可用）";
@@ -1147,6 +1206,7 @@
             confirmed = true;
             var outcome = window.ZhiyuStarboost.useCard(self.state, level.id);
             if (!outcome.ok) return;
+            if (window.ZhiyuAchievements) window.ZhiyuAchievements.evaluate(self.state);
             self.save();
             self.showMap("道具补星完成：地图展示 3 星，原始成绩与无协助记录不变。");
             self.showNodeDetails(level.id);
@@ -1220,6 +1280,7 @@
       return progress.intel.visited.indexOf(page.id) >= 0;
     })) return;
     var award = window.ZhiyuEconomy.completeIntel(this.state, levelId);
+    if (window.ZhiyuAchievements) window.ZhiyuAchievements.evaluate(this.state);
     this.save();
     this.intelNotice = "破译完成，档案已更新。";
     this.intelRewardNotice = award.earned ? "情报首通 +" + award.earned + " 金币" : "本节点情报奖励已领取";
@@ -1237,6 +1298,7 @@
     if (!this.state.legacyArchive || typeof this.state.legacyArchive !== "object") this.state.legacyArchive = { viewed: false };
     if (this.state.legacyArchive.viewed) return;
     this.state.legacyArchive.viewed = true;
+    if (window.ZhiyuAchievements) window.ZhiyuAchievements.evaluate(this.state);
     this.save();
   };
 
@@ -1276,9 +1338,16 @@
     if (isArchive) {
       headingBox.appendChild(element("p", "", page.sectionTitle + " · 档案页 " + (this.intelIndex + 1) + " / " + this.intel.pages.length + " · 当前区域子页 " + page.verticalIndex + " / " + page.verticalCount));
     } else {
-    headingBox.appendChild(element("p", "", page.sectionTitle + " · 情报页 " + (this.intelIndex + 1) + " / " + this.intel.pages.length + " · 当前区域子页 " + page.verticalIndex + " / " + page.verticalCount + " · 已浏览 " + intelProgress.visited.length + " / " + this.intel.pages.length));
+      headingBox.appendChild(element("p", "", page.sectionTitle + " · 情报页 " + (this.intelIndex + 1) + " / " + this.intel.pages.length + " · 当前区域子页 " + page.verticalIndex + " / " + page.verticalCount + " · 已浏览 " + intelProgress.visited.length + " / " + this.intel.pages.length));
     }
     screen.appendChild(headingBox);
+    if (!isArchive) {
+      /* 情报正文逐字来自原章节资料，不做词汇改写（规格 §4 / US14）；原讲稿里的「下方页面」在这里按翻页顺序对照。 */
+      var sourceNote = element("p", "zg-intel-source-note", "情报正文为原章节资料原文，未作改写；文中提及的「下方页面 / 网页」指原讲稿的纵向页面，可按本站翻页顺序对照阅读。");
+      sourceNote.setAttribute("role", "note");
+      sourceNote.setAttribute("aria-label", "情报来源说明");
+      screen.appendChild(sourceNote);
+    }
     if (isArchive) {
       var archiveNote = element("p", "zg-intel-notice", level.archiveNote);
       archiveNote.setAttribute("role", "note");
@@ -1532,6 +1601,7 @@
     result.levelId = level.id;
     result.best = this.getProgress(level.id).best;
     this.lastResult = result;
+    if (window.ZhiyuAchievements) window.ZhiyuAchievements.evaluate(this.state);
     this.save();
     this.renderResult();
     if (result.earned > 0) {
@@ -1563,7 +1633,7 @@
     if (result.doubleApplied) summary.appendChild(element("span", "zg-double-badge", "双倍核心已生效"));
     summary.appendChild(element("span", "zg-reward", "本次金币 +" + result.earned));
     summary.appendChild(element("span", "zg-best", "历史最佳：" + result.best.correct + " / 10 · 原始 " + result.best.stars + " 星"));
-    window.ZhiyuStarboost.appendResult(summary, result);
+    if (window.ZhiyuStarboost) window.ZhiyuStarboost.appendResult(summary, result);
     screen.appendChild(summary);
     screen.appendChild(element("h3", "zg-review-title", "卷后解析"));
     var review = element("div", "zg-review-list");
@@ -1666,8 +1736,12 @@
       }
       self.pendingImport = value;
       var confirm = button("确认导入并替换", "zg-danger", function () {
+        /* 导入是玩家明确确认的替换动作：无法读取的原始存档在此让位（与「重新开始」同一口径）。 */
+        self.unreadableArchive = null;
         self.state = self.pendingImport;
         self.pendingImport = null;
+        /* 导入是明确的状态变更点：档案里尚未记录的真实进度在此派生成就。 */
+        if (window.ZhiyuAchievements) window.ZhiyuAchievements.evaluate(self.state);
         self.save();
         self.applySettings();
         self.closeModal(false);
@@ -1705,7 +1779,7 @@
     var best = this.state && this.getProgress(this.state.levelId).best;
     var bestText = best && best.attempts ? "历史最佳 " + best.correct + " / 10 · 原始 " + best.stars + " 星" : "尚未建立试炼记录";
     panel.appendChild(element("p", "zg-archive-best", bestText));
-    if (best && best.attempts) window.ZhiyuStarboost.appendArchive(panel, best);
+    if (best && best.attempts && window.ZhiyuStarboost) window.ZhiyuStarboost.appendArchive(panel, best);
     var levelList = element("div", "zg-archive-levels");
     levelList.setAttribute("aria-label", "各节点远征状态");
     if (this.state) {
@@ -1778,7 +1852,19 @@
     panel.appendChild(element("p", "zg-subtitle", "智能系统安全运维与实践"));
     var actions = element("div", "zg-menu-actions");
     var self = this;
-    if (this.state) {
+    if (this.unreadableArchive) {
+      /* 规格 §13：无法读取的本机存档进入可恢复的提示界面——说明原因、承诺原文未被覆盖，只给出导出与重新开始两个明确动作；
+         不提供「开始游戏」或设置等会隐式新建档案的入口。 */
+      var problem = this.unreadableArchive.problem === "incompatible" ? "存档版本与当前游戏不兼容" : "存档内容已损坏，无法解析";
+      var alertNode = element("div", "zg-menu-alert");
+      alertNode.setAttribute("role", "alert");
+      alertNode.setAttribute("aria-label", "存档无法读取");
+      alertNode.appendChild(element("strong", "", "本机冒险档案无法读取"));
+      alertNode.appendChild(element("p", "", problem + "。原始数据仍保留在本机浏览器中，未被覆盖；可导出留存，或确认后重新开始。"));
+      panel.appendChild(alertNode);
+      actions.appendChild(button("导出原始存档", "zg-primary", function () { self.exportRawArchive(); }));
+      actions.appendChild(button("重新开始", "", function () { self.confirmRestart(); }));
+    } else if (this.state) {
       actions.appendChild(button("继续远征", "zg-primary", function () {
         /* 恢复优先级固定：裂隙 > 主线/支线试炼草稿 > 实验草稿 > 地图。 */
         if (window.ZhiyuRift && window.ZhiyuRift.resume(self)) return;
@@ -1804,7 +1890,8 @@
         self.showMap();
       }));
     }
-    actions.appendChild(button("设置", "", function () { self.showSettings(); }));
+    /* 设置会写入冒险档案：存档无法读取时不提供，避免在玩家确认前隐式新建档案。冒险档案保留作导入备份的恢复入口。 */
+    if (!this.unreadableArchive) actions.appendChild(button("设置", "", function () { self.showSettings(); }));
     actions.appendChild(button("冒险档案", "", function () { self.showArchive(); }));
     panel.appendChild(actions);
     panel.appendChild(element("p", "zg-menu-note", "进度仅保存在本机，用于个人远征反馈。"));
@@ -1813,7 +1900,7 @@
   };
 
   Game.prototype.showLabs = function () {
-    window.ZhiyuLabs.showHub(this);
+    if (window.ZhiyuLabs) window.ZhiyuLabs.showHub(this);
   };
 
   Game.prototype.showMap = function (notice) {
@@ -1900,7 +1987,7 @@
       var stateLabel = element("span", "zg-node-state", level.kind === "archive" ? "隐藏档案" : stateLabels[state]);
       stateLabel.setAttribute("aria-hidden", "true");
       node.appendChild(stateLabel);
-      if (level.kind !== "archive") window.ZhiyuStarboost.appendNode(node, self.getProgress(levelId).best);
+      if (level.kind !== "archive" && window.ZhiyuStarboost) window.ZhiyuStarboost.appendNode(node, self.getProgress(levelId).best);
       field.appendChild(node);
     });
     screen.appendChild(field);
@@ -1908,12 +1995,74 @@
     this.mountMap(field);
   };
 
+  /* ---------- 统一接缝注册：取代各模块对同一方法的层层猴补丁 ----------
+     模块在自己的 install 里声明式登记钩子，登记顺序即执行顺序，链序一眼可见；
+     全部登记完成后由 sealHooks 一次性包住目标方法。作用于任意对象（window.ZhiyuHooks.*）：
+       before(target, method, hook)  hook.apply(this, args)             —— 基方法之前，忽略返回值
+       after(target, method, hook)   hook.call(this, result, args)      —— 基方法之后；返回非 undefined 则替换结果
+       wrap(target, method, hook)    hook.call(this, args, next)        —— 完全接管，自行调用 next 并返回结果
+     Game.before / after / wrap 是作用于 Game.prototype 的快捷方式，钩子直接收到与基方法相同的位置参数。 */
+  var registeredHooks = [];
+  function registerHook(target, method, kind, hook) {
+    registeredHooks.push({ target: target, method: method, kind: kind, hook: hook });
+  }
+  function sealHooks() {
+    var groups = [];
+    registeredHooks.forEach(function (entry) {
+      var group = groups.filter(function (item) { return item.target === entry.target && item.method === entry.method; })[0];
+      if (!group) {
+        group = { target: entry.target, method: entry.method, base: entry.target[entry.method], entries: [] };
+        groups.push(group);
+      }
+      group.entries.push(entry);
+    });
+    groups.forEach(function (group) {
+      var base = group.base;
+      if (typeof base !== "function") throw new Error("接缝目标不存在：" + group.method);
+      group.target[group.method] = function () {
+        var self = this;
+        var args = arguments;
+        group.entries.forEach(function (entry) {
+          if (entry.kind === "before") entry.hook.apply(self, args);
+        });
+        /* 先登记的 wrap 包在内层（先登记者先包住基方法），后登记者包在外层，与原来逐层覆盖的顺序一致。 */
+        var next = base;
+        group.entries.forEach(function (entry) {
+          if (entry.kind !== "wrap") return;
+          next = (function (hook, inner) {
+            return function () { return hook.call(this, arguments, inner); };
+          })(entry.hook, next);
+        });
+        var result = next.apply(self, args);
+        group.entries.forEach(function (entry) {
+          if (entry.kind !== "after") return;
+          var returned = entry.hook.call(self, result, args);
+          if (returned !== undefined) result = returned;
+        });
+        return result;
+      };
+    });
+  }
+  var hooks = {
+    before: function (target, method, hook) { registerHook(target, method, "before", hook); },
+    after: function (target, method, hook) { registerHook(target, method, "after", hook); },
+    wrap: function (target, method, hook) { registerHook(target, method, "wrap", hook); }
+  };
+  window.ZhiyuHooks = hooks;
+  /* Game.prototype 上的便捷登记：Game 的界面方法不依赖返回值，钩子直接拿到与基方法相同的位置参数（this 为游戏实例）。 */
+  Game.before = function (method, hook) { hooks.before(Game.prototype, method, hook); };
+  Game.after = function (method, hook) {
+    hooks.after(Game.prototype, method, function (result, args) { return hook.apply(this, args); });
+  };
+  Game.wrap = function (method, hook) { hooks.wrap(Game.prototype, method, hook); };
+
   if (window.ZhiyuRift) window.ZhiyuRift.install(Game);
   if (window.ZhiyuDrop) window.ZhiyuDrop.install(Game);
   if (window.ZhiyuAnomaly) window.ZhiyuAnomaly.install(Game);
   if (window.ZhiyuAchievements) window.ZhiyuAchievements.install(Game);
   if (window.ZhiyuTutorial) window.ZhiyuTutorial.install(Game);
   if (window.ZhiyuAudio && typeof window.ZhiyuAudio.install === "function") window.ZhiyuAudio.install(Game);
+  sealHooks();
 
   function boot() {
     if (activeGame) {

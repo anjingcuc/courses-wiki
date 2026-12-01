@@ -177,10 +177,14 @@
     return question.hint || hints[question.intelRef] || "分析题干涉及的概念、作用范围与操作顺序，再逐项核对定义。";
   }
 
-  function useClue(state, levelId, question) {
+  /* 道具效果与库存扣减只有这一份实现；draft 缺省取普通试炼草稿，裂隙传入自己的草稿复用同一逻辑（规格 §9）。 */
+  function targetDraft(state, levelId, draft) {
+    return draft || getLevel(state, levelId).draft;
+  }
+
+  function useClue(state, levelId, question, draft) {
     ensureState(state);
-    var level = getLevel(state, levelId);
-    var draft = level.draft;
+    draft = targetDraft(state, levelId, draft);
     if (!draft || !question) return { ok: false, reason: "no-draft" };
     if (!draft.clues || typeof draft.clues !== "object") draft.clues = {};
     if (draft.clues[question.id]) {
@@ -195,10 +199,9 @@
     return { ok: true, alreadyUsed: false, hint: hint, count: state.inventory.clue };
   }
 
-  function useSolutionOne(state, levelId, question) {
+  function useSolutionOne(state, levelId, question, draft) {
     ensureState(state);
-    var level = getLevel(state, levelId);
-    var draft = level.draft;
+    draft = targetDraft(state, levelId, draft);
     if (!draft || !question) return { ok: false, reason: "no-draft" };
     if (!draft.hiddenOptions || typeof draft.hiddenOptions !== "object") draft.hiddenOptions = {};
     if (draft.hiddenOptions[question.id]) {

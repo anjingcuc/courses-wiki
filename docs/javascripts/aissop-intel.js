@@ -1,4 +1,4 @@
-/* 曙光港区情报适配器：按稳定 levelId 读取权威正文与原题，不保存其可编辑副本。 */
+/* 曙光港区与系统中枢情报适配器：按稳定 levelId 读取权威正文与原题，不保存其可编辑副本。 */
 (function () {
   "use strict";
 
@@ -324,7 +324,7 @@
     return match ? match[1].replace(/<br\s*\/?>/gi, " ").replace(/[*`]/g, "").trim() : "未命名情报";
   }
 
-  function appendSafeHtmlInline(target, sourceNode) {
+  function appendSafeHtmlInline(target, sourceNode, probeAttachment) {
     Array.prototype.forEach.call(sourceNode.childNodes, function (child) {
       if (child.nodeType === Node.TEXT_NODE) {
         target.appendChild(document.createTextNode(child.nodeValue));
@@ -335,7 +335,7 @@
       if (/^(?:script|style|iframe|object|embed|form|input|button)$/.test(tag)) return;
       if (tag === "a") {
         var href = resourceUrl(child.getAttribute("href") || "", true);
-        if (href) appendLink(target, child.textContent, href, false);
+        if (href) appendLink(target, child.textContent, href, probeAttachment);
         else target.appendChild(document.createTextNode(child.textContent));
         return;
       }
@@ -346,26 +346,26 @@
       if (tag === "img") return;
       var allowed = { strong: "strong", b: "strong", em: "em", i: "em", code: "code", small: "small", sup: "sup", sub: "sub" };
       var inline = document.createElement(allowed[tag] || "span");
-      appendSafeHtmlInline(inline, child);
+      appendSafeHtmlInline(inline, child, probeAttachment);
       target.appendChild(inline);
     });
     return target;
   }
 
-  function safeHtmlList(source) {
+  function safeHtmlList(source, probeAttachment) {
     var list = document.createElement(source.tagName.toLowerCase() === "ol" ? "ol" : "ul");
     Array.prototype.forEach.call(source.children, function (sourceItem) {
       if (sourceItem.tagName.toLowerCase() !== "li") return;
       var item = document.createElement("li");
       Array.prototype.forEach.call(sourceItem.childNodes, function (child) {
         if (child.nodeType === Node.ELEMENT_NODE && /^(?:ul|ol)$/i.test(child.tagName)) {
-          item.appendChild(safeHtmlList(child));
+          item.appendChild(safeHtmlList(child, probeAttachment));
         } else if (child.nodeType === Node.ELEMENT_NODE && child.tagName.toLowerCase() === "p") {
-          appendSafeHtmlInline(item, child);
+          appendSafeHtmlInline(item, child, probeAttachment);
         } else {
           var wrapper = document.createElement("span");
           if (child.nodeType === Node.TEXT_NODE) wrapper.textContent = child.nodeValue;
-          else if (child.nodeType === Node.ELEMENT_NODE) appendSafeHtmlInline(wrapper, child);
+          else if (child.nodeType === Node.ELEMENT_NODE) appendSafeHtmlInline(wrapper, child, probeAttachment);
           item.appendChild(wrapper);
         }
       });
@@ -374,14 +374,14 @@
     return list;
   }
 
-  function safeHtmlTable(source) {
+  function safeHtmlTable(source, probeAttachment) {
     var table = document.createElement("table");
     Array.prototype.forEach.call(source.querySelectorAll("tr"), function (sourceRow) {
       var row = document.createElement("tr");
       Array.prototype.forEach.call(sourceRow.children, function (sourceCell) {
         var tag = sourceCell.tagName.toLowerCase() === "th" ? "th" : "td";
         var cell = document.createElement(tag);
-        appendSafeHtmlInline(cell, sourceCell);
+        appendSafeHtmlInline(cell, sourceCell, probeAttachment);
         row.appendChild(cell);
       });
       table.appendChild(row);
@@ -395,7 +395,7 @@
     return copy.textContent.replace(/\s+/g, " ").trim();
   }
 
-  function safeHtmlBlocks(container) {
+  function safeHtmlBlocks(container, probeAttachment) {
     var blocks = [];
     Array.prototype.forEach.call(container.childNodes, function (child) {
       if (child.nodeType === Node.TEXT_NODE) {
@@ -420,14 +420,14 @@
         pre.appendChild(code);
         blocks.push(pre);
       } else if (/^(?:ul|ol)$/.test(tag)) {
-        blocks.push(safeHtmlList(child));
+        blocks.push(safeHtmlList(child, probeAttachment));
       } else if (tag === "table") {
-        blocks.push(safeHtmlTable(child));
+        blocks.push(safeHtmlTable(child, probeAttachment));
       } else if (/^(?:div|section|article)$/.test(tag)) {
-        blocks = blocks.concat(safeHtmlBlocks(child));
+        blocks = blocks.concat(safeHtmlBlocks(child, probeAttachment));
       } else {
         var paragraph = document.createElement("p");
-        appendSafeHtmlInline(paragraph, child);
+        appendSafeHtmlInline(paragraph, child, probeAttachment);
         blocks.push(paragraph);
       }
     });
@@ -468,7 +468,8 @@
       safety.setAttribute("role", "note");
       safety.setAttribute("aria-label", "行动安全边界");
       page.blocks.push(safety);
-      page.blocks = page.blocks.concat(safeHtmlBlocks(container).slice(1));
+      /* 行动须知中的本地附件（如作业程序）同样校验信号，缺失时显示“信号缺失”而非伪造可用。 */
+      page.blocks = page.blocks.concat(safeHtmlBlocks(container, true).slice(1));
       section.pages.push(page);
       model.pages.push(page);
     });
@@ -556,6 +557,16 @@
     if (config.id === "mirror-isle") {
       if (/快照|病毒|恶意/.test(text)) return "vm-isolation";
       if (/增强件/.test(text)) return "guest-additions";
+    }
+    if (config.id === "boot-gate") {
+      if (/Legacy BIOS/.test(text)) return "boot-partition";
+      if (/UEFI 还是 Legacy/.test(text)) return "boot-type";
+      if (/GPT|MBR/.test(text)) return "partition-types";
+    }
+    if (config.id === "process-tower") {
+      if (/新建一个用户/.test(text)) return "user-commands";
+      if (/进程列表/.test(text)) return "tasklist";
+      if (/Process Explorer/.test(text)) return "process-explorer";
     }
     return config.originalReference;
   }

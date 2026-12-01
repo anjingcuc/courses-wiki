@@ -1,0 +1,96 @@
+{
+  "levelId": "process-tower",
+  "questions": [
+    {
+      "id": "components-administrator-default",
+      "q": "关于 Windows 内置的 Administrator 账户，原正文的描述是？",
+      "opts": [
+        "系统默认的管理员账号，具有 Windows 最高管理权限，默认禁用",
+        "来宾账户，只能查看部分文件",
+        "普通用户组账号，不能修改系统设置",
+        "需要用 net user 命令手动创建的账号"
+      ],
+      "a": 0,
+      "explain": "“Windows 内置用户帐号”一节：Administrator 用户为系统默认的管理员帐号，具有 Windows 的最高管理权限，默认禁用；Guest 为来宾账户。",
+      "intelRef": "builtin-accounts"
+    },
+    {
+      "id": "components-users-group-permission",
+      "q": "普通用户组 Users 的默认权限是什么？",
+      "opts": [
+        "不允许成员修改操作系统的设置或用户资料",
+        "对计算机/域有不受限制的完全访问权",
+        "可执行除 Administrators 保留任务外的所有操作系统任务",
+        "比 Administrators 更高的权限，用于保证系统服务运行"
+      ],
+      "a": 0,
+      "explain": "“用户组”一节：Users 即普通用户组，默认权限不允许成员修改操作系统的设置或用户资料；完全访问是 Administrators，Power Users 可执行除管理员保留任务外的任务，SYSTEM 组权限更高且服务于系统服务。",
+      "intelRef": "user-groups"
+    },
+    {
+      "id": "components-localgroup-add-member",
+      "q": "按原正文，把用户加入某个用户组应使用的命令是？",
+      "opts": [
+        "net localgroup <groupname> <username> /add",
+        "net user <groupname> <username> /add",
+        "net localgroup <username> /add",
+        "net user <groupname> /add"
+      ],
+      "a": 0,
+      "explain": "“操作用户组命令”一节：net localgroup <groupname> <username> /add 将用户加入某组；net localgroup <groupname> /add 是添加用户组，net user 只负责用户账号。",
+      "intelRef": "group-commands"
+    },
+    {
+      "id": "components-process-vs-program",
+      "q": "原正文如何区分“可执行程序”与“进程”？",
+      "opts": [
+        "可执行程序是静态的文件，进程是操作系统加载可执行程序后管理的对象",
+        "可执行程序是动态的，进程是静态文件",
+        "两者完全相同，只是叫法不同",
+        "进程只能在 U 盘上运行，可执行程序在硬盘上"
+      ],
+      "a": 0,
+      "explain": "“进程”一节：“可执行程序”不等于“进程”，可执行程序是静态的文件，进程则是操作系统加载可执行程序后管理的对象。",
+      "intelRef": "process"
+    },
+    {
+      "id": "components-thread-tid",
+      "q": "关于线程，下列哪项符合原正文？",
+      "opts": [
+        "线程包含于进程中，是 Windows 指令执行的最小调度单位，唯一标识为 TID",
+        "线程与进程并列，不包含于进程",
+        "线程是静态文件，唯一标识为 PID",
+        "同一进程内的线程不能共享数据"
+      ],
+      "a": 0,
+      "explain": "“线程”一节：线程包含于进程中，是 Windows 操作系统的指令执行最小调度单位，唯一标识为 TID；同一进程内的多个线程可实现数据共享。",
+      "intelRef": "thread"
+    },
+    {
+      "id": "components-system-process-roles",
+      "q": "下列常见系统进程与其作用的对应，哪一项符合原正文？",
+      "opts": [
+        "Lsass——本地安全权限服务，控制 Windows 安全机制",
+        "Explorer——打印机服务，用于使打印机就绪",
+        "Svchost——Windows 用户的登陆程序",
+        "System Idle Process——管理页面内存，最高优先级"
+      ],
+      "a": 0,
+      "explain": "“常见进程简介”一节：Lsass 为本地安全权限服务；Spoolsv 为打印机服务；Winlogon 为登陆进程；Explorer 管理图形 Shell；System 用于页面内存管理，System Idle Process 表示 CPU 空闲率。",
+      "intelRef": "system-processes"
+    },
+    {
+      "id": "components-procmon-purpose",
+      "q": "Process Monitor 的主要用途是？",
+      "opts": [
+        "实时监视文件系统、注册表、进程、线程和 DLL 活动",
+        "以进程树展示父子关系并提供句柄、DLL 等深入信息",
+        "编辑注册表五个根节点下的配置",
+        "查杀引导区病毒"
+      ],
+      "a": 0,
+      "explain": "“Process Monitor”一节：实时监视文件系统、注册表、进程、线程和 DLL 活动；进程树与句柄/DLL 信息是 Process Explorer 的特点。作业②正是用 ProcMon 观察 homework.exe 的文件操作。",
+      "intelRef": "procmon"
+    }
+  ]
+}

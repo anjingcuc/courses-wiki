@@ -420,13 +420,13 @@
     svgEl("path", { d: pathD, fill: "none", stroke: "#efe0b8", "stroke-width": 52, "stroke-linecap": "round" }, landGroup);
     svgEl("path", { d: pathD, fill: "none", stroke: ROCK, "stroke-width": 4, "stroke-dasharray": "18 16", opacity: 0.6 }, landGroup);
 
-    // 地区名（paint-order:stroke 让羊皮纸色描边垫在字下，保证在色带上可读）
+    // 地区名（paint-order:stroke 让羊皮纸色描边垫在字下，保证在色带上可读；pq-display = 展示字体，#52）
     var font = "Noto Sans SC, PingFang SC, Microsoft YaHei, system-ui, sans-serif";
     Campaign.REGION_ORDER.forEach(function (key) {
       var region = Campaign.REGIONS[key];
       var g = group(landGroup, region.center[0], region.center[1], 1, "pq-map__label");
       g.setAttribute("text-anchor", "middle");
-      var title = svgEl("text", { x: 0, y: 0, fill: region.accent, stroke: PARCHMENT, "stroke-width": 10, "paint-order": "stroke", "stroke-linejoin": "round", "font-size": 72, "font-weight": 800, "letter-spacing": 6, "font-family": font }, g);
+      var title = svgEl("text", { class: "pq-display", x: 0, y: 0, fill: region.accent, stroke: PARCHMENT, "stroke-width": 10, "paint-order": "stroke", "stroke-linejoin": "round", "font-size": 72, "font-weight": 800, "letter-spacing": 6, "font-family": font }, g);
       title.textContent = region.name;
       var sub = svgEl("text", { x: 0, y: 48, fill: INK, stroke: PARCHMENT, "stroke-width": 8, "paint-order": "stroke", "font-size": 30, "font-weight": 600, opacity: 0.85, "font-family": font }, g);
       sub.textContent = region.module + " · " + region.levels.map(function (week) { return Campaign.weekLabel(Campaign.levelById(week)); }).join(" ");
@@ -478,11 +478,21 @@
     return svg;
   }
 
+  // 贴纸图标（#52 art.js）：门面缺席或未知名时回退到本文件的线稿
+  function artIcon(name, className, fallbackPath) {
+    var art = window.PyQuestArt;
+    return art && art.iconNames.indexOf(name) >= 0 ? art.icon(name, className) : iconSvg(fallbackPath, className);
+  }
+
   function buildAvatar() {
     var avatar = Core.element("div", "pq-avatar");
     avatar.setAttribute("data-pq-avatar", "");
     avatar.setAttribute("aria-hidden", "true");
-    // 小蟒：盘成圈的小蛇 + 金色头巾，默认皮肤（#52 美术工单可替换）
+    return avatar;
+  }
+
+  // 门面缺席时的默认小蟒线稿（与 art.js 的 default 皮肤同形）
+  function defaultAvatarSvg() {
     var svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("viewBox", "0 0 48 64");
     svg.setAttribute("class", "pq-avatar__body");
@@ -495,8 +505,16 @@
     flat(svg, "path", { d: "M33 14 L43 15 L38 18 Z" }, "#b23a3a");
     shape(svg, "path", { d: "M14 7 L34 7 L30 1 L18 1 Z" }, GOLD, 2);
     flat(svg, "path", { d: "M14 50 C18 52 22 52 26 50 M22 56 C26 58 30 57 33 55", fill: "none", stroke: "#2f6b3a", "stroke-width": 2, "stroke-linecap": "round" }, "none");
-    avatar.appendChild(svg);
-    return avatar;
+    return svg;
+  }
+
+  // 化身外观 = archive.activeSkin（纯装饰）；未知键由门面回退 default，data-pq-skin 记录实际渲染的皮肤
+  function renderAvatar(avatar, skinKey) {
+    var art = window.PyQuestArt;
+    var key = art ? art.skinMeta(skinKey).key : "default";
+    avatar.setAttribute("data-pq-skin", key);
+    Core.clear(avatar);
+    avatar.appendChild(art ? art.skinSvg(key, "pq-avatar__body") : defaultAvatarSvg());
   }
 
   function buildNode(level) {
@@ -508,15 +526,15 @@
     btn.style.setProperty("--pq-accent", region.accent);
     var badge = Core.element("span", "pq-node__badge");
     badge.setAttribute("aria-hidden", "true");
-    badge.appendChild(iconSvg(ICONS[level.region], "pq-node__icon"));
-    badge.appendChild(iconSvg(LOCK_PATH, "pq-node__lock"));
+    badge.appendChild(artIcon(level.region, "pq-node__icon", ICONS[level.region]));
+    badge.appendChild(artIcon("lock", "pq-node__lock", LOCK_PATH));
     var body = Core.element("span", "pq-node__body");
     body.appendChild(Core.element("span", "pq-node__region", region.name));
     body.appendChild(Core.element("span", "pq-node__title", Campaign.weekLabel(level) + " · " + level.title));
     var stars = Core.element("span", "pq-node__stars");
     stars.setAttribute("role", "img");
     for (var i = 0; i < 3; i++) {
-      var star = iconSvg(STAR_PATH, "pq-node__star");
+      var star = artIcon("star", "pq-node__star", STAR_PATH);
       star.setAttribute("data-pq-star", "off");
       stars.appendChild(star);
     }
@@ -597,6 +615,7 @@
     var bar = section.querySelector(".pq-map__bar");
     this.overviewBtn = Core.button("总览", "pq-btn pq-btn--ghost pq-btn--sm", function () { self.toggleOverview(); });
     this.overviewBtn.setAttribute("aria-pressed", "false");
+    if (window.PyQuestArt && window.PyQuestArt.icon("map")) this.overviewBtn.prepend(window.PyQuestArt.icon("map"));
     bar.appendChild(this.overviewBtn);
     this.status = Core.element("p", "pq-map__status");
     this.status.setAttribute("role", "status");
@@ -739,6 +758,9 @@
     var front = frontier(state);
     this.avatarLevel = front.id;
     this.avatar.setAttribute("data-pq-level", front.id);
+    var skinKey = state && typeof state.activeSkin === "string" ? state.activeSkin : "default";
+    var art = window.PyQuestArt;
+    if (this.avatar.getAttribute("data-pq-skin") !== (art ? art.skinMeta(skinKey).key : "default")) renderAvatar(this.avatar, skinKey);
     this.applyView();
   };
 
@@ -875,7 +897,7 @@
     status.setAttribute("role", "status");
     var starRow = Core.element("span", "pq-level__stars");
     starRow.setAttribute("aria-hidden", "true");
-    for (var i = 0; i < 3; i++) { var st = iconSvg(STAR_PATH, "pq-node__star"); st.setAttribute("data-pq-star", i < stars ? "on" : "off"); starRow.appendChild(st); }
+    for (var i = 0; i < 3; i++) { var st = artIcon("star", "pq-node__star", STAR_PATH); st.setAttribute("data-pq-star", i < stars ? "on" : "off"); starRow.appendChild(st); }
     status.insertBefore(starRow, status.firstChild);
     content.appendChild(status);
 

@@ -62,6 +62,7 @@
     });
     this.detachObserver.observe(document.documentElement, { childList: true, subtree: true });
     this.state = Core.loadArchive();
+    if (window.PyQuestArt) window.PyQuestArt.decorateTitlebar(this.root); // 标题栏线稿占位 → 贴纸图标（#52）
     this.renderHud();
     this.applyMotion();
     this.layout(); // 首次布局同步完成，首帧就是缩放后的舞台；之后的 resize 再按帧合并
@@ -163,7 +164,7 @@
   Game.prototype.showMenu = function () {
     var self = this;
     var section = this.show("showMenu", "主菜单", "menu");
-    var title = Core.element("h1", "pq-menu__title", "蟒蛇远征");
+    var title = Core.element("h1", "pq-menu__title pq-display", "蟒蛇远征");
     var subtitle = Core.element("p", "pq-menu__subtitle", "沿八个地区的路径逐周闯关");
     var actions = Core.element("nav", "pq-menu__actions");
     actions.setAttribute("aria-label", "主菜单");
@@ -215,7 +216,9 @@
     var self = this;
     var section = this.show("showMap", "地图", "map");
     var bar = Core.element("div", "pq-map__bar");
-    bar.appendChild(Core.button("返回主菜单", "pq-btn pq-btn--ghost pq-btn--sm", function () { self.showMenu(); }));
+    var back = Core.button("返回主菜单", "pq-btn pq-btn--ghost pq-btn--sm", function () { self.showMenu(); });
+    if (window.PyQuestArt && window.PyQuestArt.icon("back")) back.prepend(window.PyQuestArt.icon("back"));
+    bar.appendChild(back);
     var placeholder = Core.element("div", "pq-loading", "地图正在准备中…");
     placeholder.setAttribute("data-pq-placeholder", "");
     section.appendChild(bar);
@@ -252,7 +255,7 @@
   Game.prototype.showArchive = function () {
     var self = this;
     var section = this.show("showArchive", "冒险档案", "archive");
-    section.appendChild(Core.element("h2", "pq-screen__title", "冒险档案"));
+    section.appendChild(Core.element("h2", "pq-screen__title pq-display", "冒险档案"));
     if (this.state) {
       section.appendChild(this.describeArchive(this.state));
     } else {
@@ -414,7 +417,7 @@
   Game.prototype.showSettings = function () {
     var self = this;
     var section = this.show("showSettings", "设置", "settings");
-    section.appendChild(Core.element("h2", "pq-screen__title", "设置"));
+    section.appendChild(Core.element("h2", "pq-screen__title pq-display", "设置"));
     section.appendChild(this.settingsPanel());
     section.appendChild(Core.button("完成", "pq-btn pq-btn--primary", function () { self.showMenu(); }));
     Core.hooks.runAfter("showSettings", this);
@@ -435,7 +438,7 @@
   Game.prototype.showAbout = function () {
     var self = this;
     var section = this.show("showAbout", "关于", "about");
-    section.appendChild(Core.element("h2", "pq-screen__title", "关于"));
+    section.appendChild(Core.element("h2", "pq-screen__title pq-display", "关于"));
     section.appendChild(Core.element("p", "pq-screen__lead",
       "《蟒蛇远征》是《Python 程序设计》课程的闯关游戏：沿八个地区的路径逐周闯关，每个关卡由课程旅程与试炼组成，另有实验室、集市与荣耀殿堂。"));
     section.appendChild(Core.element("p", "", "冒险档案只保存在本机浏览器中，可导出备份或导入恢复；换一台设备时请先导出。"));

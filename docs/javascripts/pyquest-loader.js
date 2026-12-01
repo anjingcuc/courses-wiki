@@ -32,7 +32,7 @@
     "stylesheets/pyquest/labs.css",
     "stylesheets/pyquest/art.css",
     "stylesheets/pyquest/map3d.css",
-    "stylesheets/pyquest/lab-new.css",
+    "stylesheets/pyquest/lab-new2.css",
   ];
 
   /* 有序模块：后出现的依赖先出现的（game.js 依赖 core.js） */

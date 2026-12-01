@@ -120,7 +120,7 @@
       label.appendChild(input);
       var texts = Core.element("span", "pq-lab-opt__texts");
       texts.appendChild(Core.element("b", "pq-lab-opt__title", r.name));
-      texts.appendChild(Core.element("span", "pq-lab-opt__text", r.blurb));
+      texts.appendChild(Core.element("span", "pq-lab-opt__blurb", r.blurb));
       label.appendChild(texts);
       routes.appendChild(label);
       routeInputs.push(input);

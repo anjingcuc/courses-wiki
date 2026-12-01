@@ -1,5 +1,5 @@
 /* ============================================================
- * lab-new.css — 新建实验场景（#57）的专用样式：代码审查找茬（lab-m4）、
+ * lab-new2.css — 新建实验场景 ②（#57）的专用样式：代码审查找茬（lab-m4）、
  *               联调三坑排查（lab-m6）、能力模型配点（lab-m7）
  * 三个场景都往中心框架的操作区加 pq-lab-new：窄屏（≤700px）下操作区改为随内容增高
  * （labs.css 给包装演示的 iframe 固定 340px 高，对 DOM 密集的操作区不适用）。
@@ -300,7 +300,7 @@
 .pq-root b.pq-lab-opt__title {
   font-weight: 800;
 }
-.pq-lab-opt__text {
+.pq-lab-opt__blurb {
   font-size: 13px;
   line-height: 1.4;
   color: var(--pq-ink-soft);

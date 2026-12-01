@@ -40,6 +40,22 @@ def answer_current_rift(page: Page, answers: dict[str, str], count: int = 10) ->
             page.get_by_role("button", name="下一题", exact=True).click()
 
 
+def settled_drop_is_consistent(archive: dict, result: dict) -> None:
+    """T05 接入真实掉落后，完成裂隙按 60% 判定：无论掉落与否，结果都必须与库存或待领取列表一致。"""
+    assert result["dropStatus"] in ("inventory", "pending", "none")
+    if result["dropStatus"] == "none":
+        assert result["drop"] is None
+        return
+    drop = result["drop"]
+    inventory = archive["inventory"]
+    if result["dropStatus"] == "pending":
+        assert any(entry["family"] == drop["family"] and entry["grade"] == drop["grade"] for entry in archive["pendingDrops"])
+    elif drop["grade"] is None:
+        assert inventory[drop["family"]] >= 1
+    else:
+        assert inventory[drop["family"]][drop["grade"]] >= 1
+
+
 def test_rift_unlocks_after_normal_trial_and_manual_completion_is_independent(
     game_page: Page,
     game_url: str,
@@ -98,7 +114,7 @@ def test_rift_unlocks_after_normal_trial_and_manual_completion_is_independent(
     assert terminal["rift"]["bestCorrect"] == 10
     assert terminal["rift"]["draft"] is None
     assert terminal["rift"]["lastResult"]["dropEligible"] is True
-    assert terminal["rift"]["lastResult"]["drop"] is None
+    settled_drop_is_consistent(completed, terminal["rift"]["lastResult"])
 
     game_page.get_by_role("button", name="返回地图", exact=True).click()
     expect(game_page.locator("[data-level-id='terminal-rift'] .zg-rift-node-badge")).to_be_visible()
@@ -267,19 +283,20 @@ def test_timeout_completes_only_when_all_ten_questions_are_answered(
     assert rift["attempts"] == 1
     assert rift["lastResult"]["answered"] == answered
     assert rift["lastResult"]["reason"] == "timeout"
-    assert rift["lastResult"]["drop"] is None
     if answered == 10:
         expect(result).to_contain_text("裂隙完成")
         expect(result).to_contain_text("裂隙徽记已获得")
         assert rift["completed"] is True
         assert rift["completions"] == 1
         assert rift["lastResult"]["dropEligible"] is True
+        settled_drop_is_consistent(archive, rift["lastResult"])
     else:
         expect(result).to_contain_text("信号中断 · 裂隙未完成")
         expect(result.get_by_text("裂隙徽记已获得", exact=True)).to_have_count(0)
         assert rift["completed"] is False
         assert rift["completions"] == 0
         assert rift["lastResult"]["dropEligible"] is False
+        assert rift["lastResult"]["drop"] is None
 
 
 def test_zero_answer_timeout_at_exact_absolute_deadline_has_no_badge_or_rewards(

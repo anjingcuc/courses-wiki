@@ -434,6 +434,20 @@
     previous.disabled = game.riftIndex === 0;
     navigation.appendChild(previous);
     navigation.appendChild(element("span", "", "全部作答后手动交卷，或等待截止时间自动交卷。"));
+    navigation.appendChild(button("放弃裂隙", "zg-rift-abandon", function () {
+      var confirmAbandon = button("确认放弃裂隙", "zg-primary", function () {
+        game.closeModal(false);
+        settle(game, "abandoned");
+        renderResult(game);
+      });
+      var keepGoing = button("继续作答", "", function () { game.closeModal(); });
+      game.openModal(
+        "放弃裂隙",
+        "放弃后本次裂隙不计完成、不获得徽记；已使用道具不返还，延时芯片不会退回。",
+        [confirmAbandon, keepGoing],
+        "放弃裂隙"
+      );
+    }));
     if (game.riftIndex < 9) {
       navigation.appendChild(button("下一题", "zg-primary", function () {
         game.riftIndex += 1;

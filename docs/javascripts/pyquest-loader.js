@@ -28,6 +28,7 @@
     "stylesheets/pyquest/base.css",
     "stylesheets/pyquest/menu.css",
     "stylesheets/pyquest/map.css",
+    "stylesheets/pyquest/journey.css",
     "stylesheets/pyquest/labs.css",
     "stylesheets/pyquest/art.css",
   ];
@@ -39,6 +40,7 @@
     "javascripts/pyquest/audio.js",
     "javascripts/pyquest/campaign.js",
     "javascripts/pyquest/map.js",
+    "javascripts/pyquest/journey.js",
     "javascripts/pyquest/labs.js",
     "javascripts/pyquest/lab-wrapped.js",
     "javascripts/pyquest/art.js",

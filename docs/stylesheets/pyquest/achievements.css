@@ -213,6 +213,59 @@
   50% { transform: rotate(5deg); }
 }
 
+/* ---------- 解锁通知：挂在弹窗宿主里（不随舞台缩放、不随屏幕清空），一次只有一条 ---------- */
+.pq-notice-host {
+  position: absolute;
+  top: calc(var(--pq-titlebar-h) + 12px);
+  right: 16px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(440px, calc(100% - 32px));
+  pointer-events: none;
+}
+.pq-notice {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--pq-gold);
+  background: var(--pq-parchment);
+  color: var(--pq-ink);
+  box-shadow: 0 12px 30px rgba(43, 29, 14, 0.3);
+  animation: pq-notice-in 0.28s ease-out;
+}
+.pq-notice > svg.pq-notice__icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.pq-notice__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pq-root strong.pq-notice__title {
+  font-size: 16px;
+  font-weight: 800;
+}
+.pq-root span.pq-notice__hint {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pq-ink-soft);
+}
+.pq-notice > .pq-notice__close {
+  flex: none;
+}
+@keyframes pq-notice-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
 /* ---------- 窄屏（≤700px）：纵向滚动列，屏幕随内容增高 ---------- */
 @media (max-width: 700px) {
   .pq-hall {
@@ -230,5 +283,10 @@
   .pq-snake-egg {
     right: 14px;
     bottom: 14px;
+  }
+  .pq-notice-host {
+    left: 12px;
+    right: 12px;
+    max-width: none;
   }
 }

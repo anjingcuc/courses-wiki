@@ -40,6 +40,10 @@
  *
  * 重新推导的时机：殿堂打开、hooks.after('renderHud')（金币变动 = 试炼结算 / 实验室完成 / 集市购买）、
  *   PyQuestTrial.onResult、PyQuestRift.onSettle、待领取道具领取后、点击地图彩蛋。
+ * PyQuestAchievements.sync(game) → string[] 本次新解锁的 id（记 lastUnlock、入队、弹通知）
+ * PyQuestAchievements.pending(state) → 队列副本 · pump(game) → 是否弹出了下一条 · dismiss(game) → 是否关闭了当前通知
+ * 通知 DOM：[data-pq-notice-host][role=status] > .pq-notice[data-pq-notice=<id>] > 「知道啦」[data-pq-notice-close]；
+ *   同一时刻只有一条，Esc 也可关闭（有弹窗时让给弹窗）。
  * ============================================================ */
 (function () {
   "use strict";
@@ -522,7 +526,73 @@
   });
 
   /* ============================================================
-   * 重新推导：对比上次看到的解锁集合，记录最近解锁（称号）
+   * 解锁通知：持久化队列 achievements.queue，一次只弹一条；关闭一条才出队
+   * ============================================================ */
+
+  var toast = null; // 当前显示中的通知 { game, id, el }
+  function noticeHost(game) {
+    var root = game.root;
+    var host = root.querySelector("[data-pq-notice-host]");
+    if (host && host.isConnected) return host;
+    // 先建好空的 live region，再往里放内容，读屏才会播报；挂在弹窗宿主里，不随屏幕清空
+    host = Core.element("div", "pq-notice-host");
+    host.setAttribute("role", "status");
+    host.setAttribute("aria-live", "polite");
+    host.setAttribute("data-pq-notice-host", "");
+    (game.modalHost || root).appendChild(host);
+    toast = null;
+    return host;
+  }
+  function pump(game) {
+    if (!game || !game.state || !game.root) return false;
+    var queue = game.state.achievements.queue;
+    if (!Array.isArray(queue)) return false;
+    if (toast && toast.game === game && toast.el.isConnected) return false;
+    if (!queue.length) return false;
+    var a = byId(queue[0]);
+    if (!a) { queue.shift(); Core.saveArchive(game.state); return pump(game); }
+    var host = noticeHost(game);
+    Core.clear(host);
+    var el = Core.element("div", "pq-notice");
+    el.setAttribute("data-pq-notice", a.id);
+    var glyph = icon(TIERS[groupOf(a)].icon, "pq-notice__icon");
+    if (glyph) el.appendChild(glyph);
+    var text = Core.element("div", "pq-notice__text");
+    text.appendChild(Core.element("strong", "pq-notice__title", "成就解锁 · " + a.name));
+    text.appendChild(Core.element("span", "pq-notice__hint", a.cond + " · 可在荣耀殿堂领取 " + TIERS[a.tier].reward + " 金币"));
+    el.appendChild(text);
+    var close = Core.button("知道啦", "pq-btn pq-btn--sm pq-notice__close", function () { dismiss(game); });
+    close.setAttribute("data-pq-notice-close", "");
+    el.appendChild(close);
+    host.appendChild(el);
+    toast = { game: game, id: a.id, el: el };
+    play("achievement");
+    return true;
+  }
+  function dismiss(game) {
+    if (!toast || (game && toast.game !== game)) return false;
+    var owner = toast.game;
+    var state = owner.state;
+    if (state) {
+      var queue = Array.isArray(state.achievements.queue) ? state.achievements.queue : [];
+      var i = queue.indexOf(toast.id);
+      if (i >= 0) queue.splice(i, 1);
+      Core.saveArchive(state);
+    }
+    toast.el.remove();
+    toast = null;
+    pump(owner);
+    return true;
+  }
+  // Esc 关通知：有弹窗时让给弹窗（弹窗自己处理 Esc）
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape" || !toast) return;
+    if (document.querySelector(".pq-modal-backdrop")) return;
+    if (dismiss(null)) event.preventDefault();
+  });
+
+  /* ============================================================
+   * 重新推导：对比上次看到的解锁集合 → 记录最近解锁（称号）+ 排队通知
    * ============================================================ */
 
   var seenState = null; // 上次推导时的档案对象；导入 / 新游戏换了对象就重新基线，不把旧档案的解锁当「新」
@@ -534,16 +604,91 @@
     var ids = evaluate(state).ids;
     var index = {};
     ids.forEach(function (id) { index[id] = true; });
-    if (seenState !== state) { seenState = state; seenIndex = index; return []; }
-    var fresh = ids.filter(function (id) { return !seenIndex[id]; });
+    var fresh = [];
+    if (seenState === state) {
+      fresh = ids.filter(function (id) { return !seenIndex[id]; });
+      if (fresh.length) {
+        Core.ensureArchiveShape(state);
+        state.achievements.stats.lastUnlock = fresh[fresh.length - 1];
+        state.achievements.queue.push.apply(state.achievements.queue, fresh);
+        Core.saveArchive(state);
+      }
+    }
+    seenState = state;
     seenIndex = index;
-    if (!fresh.length) return [];
-    Core.ensureArchiveShape(state);
-    state.achievements.stats.lastUnlock = fresh[fresh.length - 1];
-    Core.saveArchive(state);
+    pump(game);
     return fresh;
   }
   Core.hooks.after("renderHud", sync); // 金币变动（试炼结算 / 实验室完成 / 集市购买）后重新推导
+
+  /* ============================================================
+   * 历史计数：试炼结算（掉落 / 逆风翻盘）、裂隙结算（掉落 / 速通）、待领取道具
+   * ============================================================ */
+
+  function record(game, write) {
+    var state = game && game.state;
+    if (!state || typeof state !== "object") return false;
+    var patch = write(statsOf(state)); // 先用现有形状判断是否需要写，避免无谓补形 + 落盘
+    if (!patch) return false;
+    Core.ensureArchiveShape(state);
+    patch(state.achievements.stats);
+    Core.saveArchive(state);
+    sync(game);
+    return true;
+  }
+
+  if (window.PyQuestTrial && typeof window.PyQuestTrial.onResult === "function") {
+    window.PyQuestTrial.onResult(function (ctx) {
+      var game = ctx && ctx.game;
+      if (!game) return;
+      var r = ctx.result || {};
+      var id = ctx.id;
+      // drop.js 的监听先于本模块注册：dropHost 已渲染，data-pq-drop-result=hit 即本次真的掉了
+      var hit = !!(ctx.dropHost && ctx.dropHost.querySelector('[data-pq-drop-result="hit"]'));
+      record(game, function (stats) {
+        var comeback = stats.comeback || {};
+        var low = r.stars < 2;
+        // 之前的最佳 <2★（breakdown.twoStar 只在 best.stars<2 时发；首试没有「之前」）而本次 3★，或早已记过低星 → 逆风翻盘
+        var turned = r.stars === 3 && !r.firstAttempt && (comeback[id] === 1 || !!(r.breakdown && r.breakdown.twoStar > 0));
+        if (!hit && !low && !turned) return null;
+        return function (s) {
+          if (hit) s.drops = (Number(s.drops) || 0) + 1;
+          if (turned) s.comeback[id] = 2;
+          else if (low && !s.comeback[id]) s.comeback[id] = 1;
+        };
+      });
+    });
+  }
+
+  if (window.PyQuestRift && typeof window.PyQuestRift.onSettle === "function") {
+    window.PyQuestRift.onSettle(function (ctx) {
+      var game = ctx && ctx.game;
+      if (!game) return;
+      var r = ctx.result || {};
+      var id = ctx.id;
+      var hit = !!(ctx.outcome && ctx.outcome.dropped);
+      // 结算页建好时会话仍在：remainingMs 就是提交那一刻的剩余时间
+      var live = window.PyQuestRift.current(game);
+      var left = live && typeof live.remainingMs === "number" ? live.remainingMs / 1000 : 0;
+      var speed = !!r.completed && left >= 30;
+      record(game, function (stats) {
+        if (!hit && !(speed && !stats.speedRun[id])) return null;
+        return function (s) {
+          if (hit) s.drops = (Number(s.drops) || 0) + 1;
+          if (speed) s.speedRun[id] = true;
+        };
+      });
+    });
+  }
+
+  // 待领取道具领取后（drop.js 的弹窗按钮）没有金币变动、不会触发 renderHud：委托监听补一次
+  document.addEventListener("click", function (event) {
+    var target = event.target;
+    var btn = target && target.closest ? target.closest("[data-pq-claim]") : null;
+    var game = window.PyQuestGame && window.PyQuestGame.active;
+    if (!btn || !game) return;
+    setTimeout(function () { sync(game); }, 0);
+  });
 
   window.PyQuestAchievements = {
     LIST: LIST,
@@ -555,6 +700,9 @@
     title: title,
     claim: claim,
     sync: sync,
+    pump: pump,
+    dismiss: dismiss,
+    pending: function (state) { var q = state && state.achievements && state.achievements.queue; return Array.isArray(q) ? q.slice() : []; },
     ensureState: ensureState,
     validateArchive: validateArchive,
   };

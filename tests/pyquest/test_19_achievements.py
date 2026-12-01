@@ -403,3 +403,50 @@ def test_title_follows_the_most_recent_unlock_and_shows_on_the_archive_screen(py
     expect(archive_screen.locator(".pq-archive__facts")).to_contain_text("称号")
     expect(archive_screen.locator(".pq-archive__facts")).to_contain_text("蟒蛇彩蛋")
     assert read_archive(pyquest_page)["achievements"] == archive["achievements"], "打开档案页不得改写档案"
+
+
+# ---------------------------------------------------------------- 解锁通知：排队、逐条、可关闭、刷新不丢
+
+
+def test_unlock_notices_appear_one_at_a_time_and_survive_a_reload(pyquest_page: Page, pyquest_url: str) -> None:
+    """新档案 W01 首试全对：同时解锁 启程 / 完美首战 / 意外之喜（完美必掉）三条。通知走队列：同一时刻只弹一条
+    （role=status，成就小号音效），「知道啦」关闭后下一条才出现；未关闭的通知随档案持久化，刷新后仍在；
+    全部关闭后 achievements.queue 为空且已落盘；称号是最后解锁的那条。"""
+    start_new_game(pyquest_page, pyquest_url)
+    expect(toasts(pyquest_page)).to_have_count(0)
+    run_w01_trial(pyquest_page, [True] * 10)
+
+    first = toasts(pyquest_page)
+    expect(first).to_have_count(1)
+    expect(first).to_have_attribute("data-pq-notice", "first-step")
+    expect(page_status_region(pyquest_page)).to_contain_text("成就解锁 · 启程")
+    assert read_archive(pyquest_page)["achievements"]["queue"] == ["first-step", "first-perfect", "first-drop"]
+
+    first.get_by_role("button", name="知道啦", exact=True).click()
+    second = toasts(pyquest_page)
+    expect(second).to_have_count(1)
+    expect(second).to_have_attribute("data-pq-notice", "first-perfect")
+    assert read_archive(pyquest_page)["achievements"]["queue"] == ["first-perfect", "first-drop"], "关闭一条才出队一条"
+
+    pyquest_page.reload()
+    pyquest_page.wait_for_load_state("networkidle")
+    # 挂载即恢复未关闭的通知（主菜单上就弹）
+    expect(toasts(pyquest_page)).to_have_attribute("data-pq-notice", "first-perfect")
+    expect(toasts(pyquest_page)).to_have_count(1)
+    pyquest_page.keyboard.press("Escape")  # Esc 也可关闭
+    third = toasts(pyquest_page)
+    expect(third).to_have_attribute("data-pq-notice", "first-drop")
+    third.get_by_role("button", name="知道啦", exact=True).click()
+    expect(toasts(pyquest_page)).to_have_count(0)
+    archive = read_archive(pyquest_page)
+    assert archive["achievements"]["queue"] == [] and archive["achievements"]["stats"]["lastUnlock"] == "first-drop"
+    assert archive["achievements"]["stats"]["drops"] == 1, "完美必掉：掉落次数计入 stats.drops"
+    assert validate_in_browser(pyquest_page, archive) == "ok"
+    # 刷新后不再重弹
+    pyquest_page.reload()
+    pyquest_page.wait_for_load_state("networkidle")
+    expect(toasts(pyquest_page)).to_have_count(0)
+
+
+def page_status_region(page: Page):
+    return page.locator(f"{GAME} [data-pq-notice-host][role='status']")

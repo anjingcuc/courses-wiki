@@ -300,6 +300,34 @@
     return saveArchive(state);
   }
 
+  /* ---------- 金币唯一出入口（所有模块只通过这两个函数改 coins） ---------- */
+
+  function refreshHud() {
+    if (window.PyQuestGame && window.PyQuestGame.active && typeof window.PyQuestGame.active.renderHud === "function") {
+      window.PyQuestGame.active.renderHud();
+    }
+  }
+
+  function grantCoins(state, amount) {
+    // 发放金币：非负整数，立即落盘并刷新 HUD。「何时发、发多少」的规则归各模块，这里只负责「发」。返回实发数量。
+    var n = Math.floor(Number(amount) || 0);
+    if (n <= 0) return 0;
+    state.coins = Math.max(0, (Number(state.coins) || 0) + n);
+    saveArchive(state);
+    refreshHud();
+    return n;
+  }
+
+  function spendCoins(state, amount) {
+    // 消费金币：余额不足返回 false 且不改档；成功则扣减、落盘、刷新 HUD 并返回 true。
+    var n = Math.floor(Number(amount) || 0);
+    if (n < 0 || (Number(state.coins) || 0) < n) return false;
+    state.coins -= n;
+    saveArchive(state);
+    refreshHud();
+    return true;
+  }
+
   /* ---------- DOM 小工具（只用 textContent） ---------- */
 
   function element(tag, className, text) {
@@ -428,6 +456,8 @@
     exportArchive: exportArchive,
     parseArchive: parseArchive,
     importArchive: importArchive,
+    grantCoins: grantCoins,
+    spendCoins: spendCoins,
 
     element: element,
     button: button,

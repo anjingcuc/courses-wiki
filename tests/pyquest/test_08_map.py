@@ -271,10 +271,12 @@ def test_mastered_levels_and_level_panel_cross_ref(pyquest_page: Page, pyquest_u
     panel = pyquest_page.get_by_role("dialog", name="W09 · API 深入与 Prompt 工程", exact=True)
     expect(panel).to_be_visible()
     expect(panel.get_by_role("button", name=re.compile("对照章节"))).to_have_count(0)
-    # journey 已由 #49 接管（启用，提示含节拍数；见 test_10_journey.py）；trial / rift 仍待后续工单
+    # journey 已由 #49 接管（提示含节拍数，见 test_10_journey.py）、试炼已由 #48 接管（见 test_09_trial.py）、
+    # 实验室跟随注册表（见下）；只有裂隙仍是待后续工单启用的占位
     expect(panel.locator("[data-pq-action='journey']")).to_be_enabled()
     expect(panel.locator("#pq-action-hint-journey")).to_contain_text("节拍")
-    for action, hint in (("trial", "即将开放"), ("rift", "完成试炼后开放")):
+    expect(panel.locator("[data-pq-action='trial']")).to_be_enabled()
+    for action, hint in (("rift", "完成试炼后开放"),):
         btn = panel.locator(f"[data-pq-action='{action}']")
         expect(btn).to_be_disabled()
         expect(btn).to_have_attribute("aria-describedby", f"pq-action-hint-{action}")
@@ -397,7 +399,8 @@ def test_keyboard_focus_enter_opens_panel_and_escape_restores_focus(pyquest_page
 
 
 def test_level_panel_hooks_let_later_tickets_enable_actions(pyquest_page: Page, pyquest_url: str) -> None:
-    """接缝：hooks.after('showLevelPanel') 收到 { game, id, level, dialog, close }，可在面板里启用占位按钮。"""
+    """接缝：hooks.after('showLevelPanel') 收到 { game, id, level, dialog, close }，可在面板里启用占位按钮。
+    （试炼已由 #48 接管，这里用仍是占位的「裂隙」验证机制。）"""
     import_fixture_and_continue(pyquest_page, pyquest_url, "archive-w01-cleared.json")
     pyquest_page.evaluate(
         """() => {
@@ -405,23 +408,23 @@ def test_level_panel_hooks_let_later_tickets_enable_actions(pyquest_page: Page, 
             PyQuestCore.hooks.before('showLevelPanel', ctx => window.__pqHookLog.push(['before', ctx.id, ctx.dialog]));
             PyQuestCore.hooks.after('showLevelPanel', ctx => {
               window.__pqHookLog.push(['after', ctx.id, ctx.level.title, ctx.dialog.getAttribute('data-pq-level-panel'), ctx.region.key]);
-              const btn = ctx.dialog.querySelector('[data-pq-action="trial"]');
-              btn.disabled = false; btn.textContent = '开始试炼';
-              btn.addEventListener('click', () => { window.__pqHookLog.push(['trial', ctx.id]); ctx.close(); });
+              const btn = ctx.dialog.querySelector('[data-pq-action="rift"]');
+              btn.disabled = false; btn.textContent = '进入裂隙';
+              btn.addEventListener('click', () => { window.__pqHookLog.push(['rift', ctx.id]); ctx.close(); });
             });
         }"""
     )
     node(pyquest_page, "w02").click()
     panel = pyquest_page.get_by_role("dialog", name="W02 · 环境与工具链", exact=True)
-    trial = panel.locator("[data-pq-action='trial']")
-    expect(trial).to_be_enabled()
-    expect(trial).to_have_text("开始试炼")
-    trial.click()
+    rift = panel.locator("[data-pq-action='rift']")
+    expect(rift).to_be_enabled()
+    expect(rift).to_have_text("进入裂隙")
+    rift.click()
     expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
     assert pyquest_page.evaluate("window.__pqHookLog") == [
         ["before", "w02", None],
         ["after", "w02", "环境与工具链", "w02", "forge"],
-        ["trial", "w02"],
+        ["rift", "w02"],
     ]
     expect(node(pyquest_page, "w02")).to_be_focused()
 

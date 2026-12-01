@@ -22,9 +22,10 @@ MATERIAL_CHROME = ".md-header, .md-tabs, .md-footer, .md-sidebar--primary, .md-s
 
 
 def open_game(page: Page, pyquest_url: str) -> None:
-    page.goto(pyquest_url)
-    page.wait_for_load_state("networkidle")
-    expect(page.locator(f"{GAME} .pq-titlebar")).to_be_visible()
+    # 冷启动：首次进页要串行拉全部模块脚本，机器负载下 load / 静默都可能很慢。等「游戏已挂载」这个真实条件，
+    # 不用 networkidle 的 500 ms 静默启发式；导航给 60 s 预算（冷启动首个 goto 是本文件最易超时的一步）
+    page.goto(pyquest_url, timeout=60_000)
+    page.wait_for_selector(f"{GAME} .pq-titlebar", state="visible", timeout=30_000)
 
 
 def archive_in_browser(page: Page) -> dict | None:

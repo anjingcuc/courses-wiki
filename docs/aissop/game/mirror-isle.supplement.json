@@ -1,0 +1,86 @@
+{
+  "levelId": "mirror-isle",
+  "questions": [
+    {
+      "id": "virtualbox-host-guest",
+      "q": "在 Windows 上运行 VirtualBox，并在虚拟机中安装 Kali Linux 时，主机与客机操作系统分别是什么？",
+      "opts": [
+        "Windows 是主机操作系统，Kali Linux 是客机操作系统",
+        "Kali Linux 是主机操作系统，Windows 是客机操作系统",
+        "两者都只能是主机操作系统",
+        "VirtualBox 是客机操作系统"
+      ],
+      "a": 0,
+      "explain": "“主机操作系统”是安装、运行虚拟机软件的环境；“客机操作系统”是在虚拟机内部运行的系统。因此题例中 Windows 与 Kali 分别承担这两种角色。",
+      "intelRef": "vm-concepts"
+    },
+    {
+      "id": "virtualbox-resource-half",
+      "q": "原正文对虚拟机内存与 CPU 分配给出了什么一般建议？",
+      "opts": [
+        "根据需求与主机配置分配，一般不超过主机资源的一半",
+        "无论主机配置如何都全部分配给客机",
+        "必须分配与主机完全相同的资源",
+        "内存与 CPU 不需要根据主机配置考虑"
+      ],
+      "a": 0,
+      "explain": "“内存与 CPU”小节建议按实际需求和主机配置分配，并且一般不超过主机资源的 1/2，以保留主机正常运行所需资源。",
+      "intelRef": "virtual-disk"
+    },
+    {
+      "id": "virtualbox-disk-file",
+      "q": "关于虚拟硬盘，哪项符合原正文？",
+      "opts": [
+        "它在主机中是特定格式的文件，可采用 VDI、VHD 或 VMDK 等格式",
+        "它只能是独立物理硬盘，不能是文件",
+        "它只有固定大小一种存放方式",
+        "它与主机操作系统完全无关"
+      ],
+      "a": 0,
+      "explain": "“虚拟硬盘”说明虚拟磁盘在主机中表现为文件，支持 VDI／VHD／VMDK 等格式，也可选择动态分配或固定大小。",
+      "intelRef": "virtual-disk"
+    },
+    {
+      "id": "virtualbox-network-bridged",
+      "q": "根据虚拟网络对照表，若需要允许其他主机主动访问客机，应选择哪种模式？",
+      "opts": ["桥接", "NAT", "内部网络", "Host-Only"],
+      "a": 0,
+      "explain": "表格“其他主机->客机”一行只有桥接标为“是”；NAT、内部网络与 Host-Only 都不允许其他主机主动访问客机。",
+      "intelRef": "virtual-network"
+    },
+    {
+      "id": "virtualbox-network-host-only",
+      "q": "Host-Only 模式下，主机与客机之间的通信能力如何？",
+      "opts": [
+        "主机与客机可以互相访问，但其他主机不能主动访问客机",
+        "主客机能访问客机，主机完全不能访问客机",
+        "只允许其他主机访问客机",
+        "所有网络方向都被禁止"
+      ],
+      "a": 0,
+      "explain": "虚拟网络表显示 Host-Only 支持客机到主机和主机到客机，但“其他主机->客机”为“不”，适合构造与外部网络隔离的主客机环境。",
+      "intelRef": "virtual-network"
+    },
+    {
+      "id": "virtualbox-shared-folder-path",
+      "q": "Windows 客机使用 VirtualBox 共享文件夹时，原正文给出的网络路径形式是什么？",
+      "opts": ["\\\\vboxsvr\\share_name", "C:\\Windows\\System32", "/mnt/share", "https://localhost"],
+      "a": 0,
+      "explain": "“共享文件夹”小节要求 Windows 客机映射网络驱动器到 \\\\vboxsvr\\share_name；/mnt/share 则是正文中的 Linux 挂载点示例。",
+      "intelRef": "file-transfer"
+    },
+    {
+      "id": "virtualbox-migration-methods",
+      "q": "需要在不同电脑之间迁移虚拟机时，原正文给出了哪些方法？",
+      "opts": [
+        "复制整个客机文件夹，或使用导出导入功能",
+        "只能重新安装客机操作系统",
+        "只能删除所有快照后逐个复制文件",
+        "必须修改真实主机的启动项"
+      ],
+      "a": 0,
+      "explain": "“迁移”小节给出两种路径：直接复制整个客机文件夹，或通过导出导入在不同电脑乃至不同虚拟机软件之间迁移。",
+      "intelRef": "migration"
+    }
+  ]
+}

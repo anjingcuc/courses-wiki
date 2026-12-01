@@ -109,6 +109,10 @@ def pyquest_page(page, request, network_log):
     """1366×768 的游戏页面：任何 pageerror / console.error 即失败，失败时落截图与日志。"""
     page.set_viewport_size({"width": 1366, "height": 768})
     page.set_default_timeout(10_000)
+    # Material 外壳从 Google Fonts 拉 ~120 个字体分片；外网慢时 load / networkidle 要等 30 s 以上，
+    # 与游戏无关也没有任何断言依赖它们——拦掉，页面 load 只取决于本地站点资源
+    page.route("**/fonts.googleapis.com/**", lambda route: route.abort())
+    page.route("**/fonts.gstatic.com/**", lambda route: route.abort())
     diagnostics: list[str] = []
     page.on("console", lambda message: diagnostics.append(f"console.{message.type}: {message.text}"))
     page.on("pageerror", lambda error: diagnostics.append(f"pageerror: {error}"))

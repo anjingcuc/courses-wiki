@@ -193,10 +193,11 @@ LAND_POINTS = [
 ]
 
 
-def sample_stage_colors(page: Page) -> list[list[int] | None]:
-    """截一张舞台图，按坐标契约把陆地取样点换算成舞台像素并取 RGB（视口外的点为 None）。"""
+def sample_stage_colors(page: Page, points: list[tuple[int, int]] | None = None) -> list[list[int] | None]:
+    """截一张舞台图，按坐标契约把世界取样点换算成舞台像素并取 RGB（视口外的点为 None）。"""
     import base64
 
+    points = LAND_POINTS if points is None else points
     view = read_view(page)
     box = page.locator(f"{GAME} .pq-stage").bounding_box()
     assert box is not None
@@ -216,15 +217,18 @@ def sample_stage_colors(page: Page) -> list[list[int] | None]:
             };
             img.src = 'data:image/png;base64,' + png;
         })""",
-        [base64.b64encode(shot).decode(), LAND_POINTS, {"x": view[0], "y": view[1], "scale": view[2]}],
+        [base64.b64encode(shot).decode(), points, {"x": view[0], "y": view[1], "scale": view[2]}],
     )
 
 
 def test_canvas_pixels_match_the_svg_render_at_the_same_view(pyquest_page: Page, pyquest_url: str) -> None:
     """画布上画的大陆必须落在 SVG 契约的位置：同一视口下，陆地取样点在 WebGL 渲染与 SVG 渲染
-    里的颜色一致（细节视图与总览视图都比）。动态层通过公开接口关掉以排除干扰。"""
+    里的颜色一致（细节视图与总览视图都比）。动态层通过公开接口关掉以排除干扰；
+    手绘底图（#52）在测试里拦掉，走程序化 SVG 大陆栅格这条占位 / 兜底路径。"""
     page = pyquest_page
+    page.route("**/pyquest/assets/map/continent.webp*", lambda route: route.abort())  # 带 ?v= 查询串
     enter_map_webgl(page, pyquest_url)
+    page.wait_for_function("PyQuestMap3D.state().baseTexture === 'svg'")
     for layer in ("clouds", "particles", "water", "flags"):
         assert map3d(page, f"setLayer('{layer}', false)") is True
 
@@ -250,6 +254,28 @@ def test_canvas_pixels_match_the_svg_render_at_the_same_view(pyquest_page: Page,
     page.get_by_role("button", name="总览", exact=True).click()
     wait_view_settled(page)
     compare("总览")
+
+
+def test_painted_map_from_art_ticket_becomes_base_with_its_own_anchors(pyquest_page: Page, pyquest_url: str) -> None:
+    """#52 的 PyQuestArt 探测到手绘底图后调用 setBaseTexture：底图换成手绘图（'art'），旗帜 / 炊烟换成
+    手绘图的锚点；水面 shader 只在岛屿轮廓之外起浪——手绘图里蓝色的港口陆地（岛内）纹丝不动。"""
+    page = pyquest_page
+    enter_map_webgl(page, pyquest_url)
+    page.wait_for_function("PyQuestMap3D.state().baseTexture === 'art'")
+    assert page.evaluate("PyQuestMap3D.setFlags(null)") == 6, "手绘底图自带一套 6 面旗帜的锚点"
+    assert page.evaluate("PyQuestMap3D.setSmokePoints(null)") == 3
+    for layer in ("clouds", "particles", "flags"):
+        assert map3d(page, f"setLayer('{layer}', false)") is True  # 只留水面层，排除其它动态干扰
+    page.get_by_role("button", name="总览", exact=True).click()
+    wait_view_settled(page)
+    assert_canvas_follows_view(page)
+
+    harbor_land: list[tuple[int, int]] = [(820, 2150)]  # 港口渔村：手绘图里是蓝色陆地，远离节点卡片与地区名
+    first = sample_stage_colors(page, harbor_land)[0]
+    assert first is not None
+    page.wait_for_timeout(900)  # 水面亮斑一直在游动
+    second = sample_stage_colors(page, harbor_land)[0]
+    assert first == second, "岛内陆地即使偏蓝也不得被水面 shader 当成海面"
 
 
 def test_pan_and_overview_move_the_canvas_with_the_view(pyquest_page: Page, pyquest_url: str) -> None:
@@ -336,11 +362,12 @@ LAYERS = ("water", "clouds", "particles", "flags", "parallax")
 
 def test_layers_toggle_and_base_texture_swap(pyquest_page: Page, pyquest_url: str) -> None:
     """五个动态层默认全开；setLayer 即时开关并跨进图记忆；setBaseTexture 换掉底图而相机契约不变，
-    加载失败 reject 且保留原图；setFlags 自定义旗帜锚点。"""
+    加载失败 reject 且保留原图；未知底图不带旗帜 / 炊烟锚点，setFlags / setSmokePoints 可显式给出；
+    resetBaseTexture 回到默认底图（#52 手绘图或 SVG）与它的锚点。"""
     page = pyquest_page
     enter_map_webgl(page, pyquest_url)
     assert all(map3d(page, f"state().layers.{name}") for name in LAYERS), "默认全开"
-    assert map3d(page, "state().baseTexture") == "svg"
+    assert map3d(page, "state().baseTexture") in ("svg", "art"), "缺省底图：手绘大陆（#52）或其 SVG 占位"
 
     assert map3d(page, "setLayer('clouds', false)") is True
     assert map3d(page, "setLayer('water', false)") is True
@@ -348,7 +375,7 @@ def test_layers_toggle_and_base_texture_swap(pyquest_page: Page, pyquest_url: st
     assert map3d(page, "state().layers.flags") is True
     assert map3d(page, "setLayer('volcano', true)") is False, "未知图层名拒绝"
 
-    # 底图换成 4×6 的纯色 PNG（模拟 #52 的手绘大陆）：契约不变、节点不动
+    # 底图换成 4×6 的纯色 PNG（模拟另一张手绘大陆）：契约不变、节点不动；未知底图不带旗帜 / 炊烟
     data_url = page.evaluate(
         """() => { const c = document.createElement('canvas'); c.width = 4; c.height = 6;
                    const x = c.getContext('2d'); x.fillStyle = '#3aa7b8'; x.fillRect(0, 0, 4, 6); return c.toDataURL(); }"""
@@ -356,6 +383,7 @@ def test_layers_toggle_and_base_texture_swap(pyquest_page: Page, pyquest_url: st
     w01_before = node(page, "w01").bounding_box()
     assert page.evaluate("url => PyQuestMap3D.setBaseTexture(url)", data_url) is True
     assert map3d(page, "state().baseTexture") == "custom"
+    assert page.evaluate("PyQuestMap3D.setFlags(null)") == 0 and page.evaluate("PyQuestMap3D.setSmokePoints(null)") == 0
     assert_canvas_follows_view(page)
     assert node(page, "w01").bounding_box() == w01_before
 
@@ -365,16 +393,21 @@ def test_layers_toggle_and_base_texture_swap(pyquest_page: Page, pyquest_url: st
 
     assert page.evaluate("() => PyQuestMap3D.setFlags([{ x: 100, y: 100 }, { x: 200, y: 200, color: '#f00' }, null])") == 2
     assert page.evaluate("() => PyQuestMap3D.setFlags([])") == 0
-    assert page.evaluate("() => PyQuestMap3D.setFlags(null)") == 6, "非法列表回到缺省旗帜"
+    assert page.evaluate("() => PyQuestMap3D.setSmokePoints([[10, 20], [30], null, [50, 60]])") == 2
 
-    # 开关跨进图记忆：回主菜单再进来，云与水仍是关的
+    # 覆盖底图跨进图记忆：回主菜单再进来仍是它（#52 每次进图报的默认底图不覆盖程序化设置）
     page.get_by_role("button", name="返回主菜单", exact=True).click()
     page.get_by_role("button", name="继续游戏", exact=True).click()
     page.wait_for_function("PyQuestMap3D.active === true")
     assert map3d(page, "state().layers.clouds") is False and map3d(page, "state().layers.water") is False
     assert map3d(page, "state().layers.particles") is True
-    assert map3d(page, "state().baseTexture") == "custom", "底图选择同样跨进图记忆"
+    assert map3d(page, "state().baseTexture") == "custom"
     assert_canvas_follows_view(page)
+
+    # 清掉覆盖：回到默认底图与它的锚点
+    assert page.evaluate("() => PyQuestMap3D.resetBaseTexture()") is True
+    assert map3d(page, "state().baseTexture") in ("svg", "art")
+    assert page.evaluate("PyQuestMap3D.setFlags(null)") == 6 and page.evaluate("PyQuestMap3D.setSmokePoints(null)") == 3
 
 
 def test_pointer_parallax_moves_only_floating_layers(pyquest_page: Page, pyquest_url: str) -> None:

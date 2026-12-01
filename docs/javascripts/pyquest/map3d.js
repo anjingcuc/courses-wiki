@@ -24,12 +24,22 @@
  *   state()                      诊断快照 { active, view, camera: { x, y, zoom }, canvas: { width, height,
  *                                cssWidth, cssHeight, pixelRatio }, paused, frames, layers, baseTexture,
  *                                parallax: { x, y }（舞台像素） }；未挂载时 { active: false }
- *   setBaseTexture(url) → Promise<true>   换底图（#52 的手绘大陆）。未挂载时记下，下次进地图用；
- *                                加载失败 reject，当前底图保持不变
+ *                                baseTexture ∈ 'svg'（程序化大陆栅格，占位 / 兜底）| 'art'（#52 手绘底图）
+ *                                | 'custom'（setBaseTexture 的其它图）
+ *   setBaseTexture(url) → Promise<bool>   换底图。url 是 PyQuestArt.baseMapUrl 时视为「默认底图到位」
+ *                                （每次进地图都会再用它，#52 的 hooks.after('showMap') 自动报）；
+ *                                其它 URL 是程序化覆盖：跨进图记忆、优先于手绘底图，直到 resetBaseTexture。
+ *                                加载失败 reject 并回滚，当前底图不变；返回是否已套用到当前场景
+ *   resetBaseTexture() → Promise<bool>    清掉程序化覆盖，回到手绘底图（没有则回到 SVG 栅格）
  *   setLayer(name, on) → bool    开关动态层：'water' | 'clouds' | 'particles' | 'flags' | 'parallax'；
  *                                设置跨进图记忆；未知名字返回 false
- *   setFlags([{ x, y, color? }]) 自定义旗帜锚点（世界坐标 = 旗杆脚），缺省镜像 map.js 的旗帜
+ *   setFlags([{ x, y, color? }]) 自定义旗帜锚点（世界坐标 = 旗杆脚，旗面中心在脚上方 57px）；
+ *                                null 回到当前底图的缺省锚点。未知底图（custom）缺省没有旗帜
+ *   setSmokePoints([[x, y], …])  自定义炊烟源（烟囱口 / 火焰顶）；null 回到缺省锚点
  *   destroy()                    立即拆掉场景并落回 SVG
+ *
+ * 钉在底图上的装饰（旗帜 / 炊烟）按底图分锚点套（见 ANCHORS）：SVG 程序化大陆一套、#52 手绘大陆一套
+ * （从 continent.webp 量得）；换底图时自动重建；未知的自定义底图不带这两种装饰，直到显式给出锚点。
  *
  * 资源纪律
  *   只懒加载站点唯一的一份 javascripts/vendor/three.min.js（r149，全局 THREE），
@@ -53,20 +63,38 @@
   var LAYER_NAMES = ["water", "clouds", "particles", "flags", "parallax"];
   var SEA_COLOR = 0x8fcbd6; // 清屏色 = SVG 海色：首帧贴图上传前也不露白
 
-  // 旗帜锚点：镜像 map.js 里 castle / watchtower / spireTower / triumphArch 的 flag() 位置
-  // （map.js 的据点是手写坐标，不对外暴露；#52 换底图后可 setFlags 覆盖）
-  var DEFAULT_FLAGS = [
-    { x: 1792, y: 3084, color: "#6b3fa0" }, { x: 1968, y: 3084, color: "#e3a33b" },
-    { x: 1750, y: 1716, color: "#5a6b7a" }, { x: 2280, y: 1042, color: "#19b3b3" },
-    { x: 2216, y: 250, color: "#e3a33b" }, { x: 2384, y: 250, color: "#b23a3a" },
-  ];
+  // 钉在底图上的装饰锚点（世界坐标），按底图分套：
+  //   svg —— map.js 程序化大陆：镜像 castle / watchtower / spireTower / triumphArch 的 flag() 位置与烟囱口 / 火焰顶
+  //   art —— #52 手绘大陆 continent.webp：按原图量得，旗杆脚按「旗面中心在脚上方 57px」反推
+  // 旗帜 { x, y, color } 的 y 是旗杆脚；炊烟 [x, y] 是烟囱口 / 火焰顶。未知底图（custom）没有锚点：旗帜与炊烟
+  // 隐藏，直到 setFlags / setSmokePoints 显式给出。
+  var ANCHORS = {
+    svg: {
+      flags: [
+        { x: 1792, y: 3084, color: "#6b3fa0" }, { x: 1968, y: 3084, color: "#e3a33b" },
+        { x: 1750, y: 1716, color: "#5a6b7a" }, { x: 2280, y: 1042, color: "#19b3b3" },
+        { x: 2216, y: 250, color: "#e3a33b" }, { x: 2384, y: 250, color: "#b23a3a" },
+      ],
+      smoke: [[880, 3972], [1350, 3416], [1487, 3666]],
+    },
+    art: {
+      flags: [
+        { x: 1785, y: 3033, color: "#6b3fa0" }, { x: 1962, y: 3039, color: "#6b3fa0" },
+        { x: 1737, y: 1692, color: "#5a6b8a" }, { x: 2275, y: 1022, color: "#2aa8b8" },
+        { x: 1882, y: 288, color: "#3d86cc" }, { x: 2005, y: 286, color: "#3d86cc" },
+      ],
+      smoke: [[892, 3865], [1357, 3300], [1512, 3555]],
+    },
+  };
 
   var threePromise = null;   // 模块级：同一页面只请求一次 three.min.js
   var webglProbe = null;     // null = 未探测；{ ok, isWebGL2, maxTextureSize }
   var current = null;        // 当前挂载的场景
   var mountToken = 0;        // 异步挂载的过期令牌
-  var pendingBaseUrl = null; // 未挂载时 setBaseTexture 记下的 URL
-  var flagSpecs = DEFAULT_FLAGS;
+  var artUrl = null;         // #52 PyQuestArt 探测到的手绘底图（每次进地图都会再报一次；不算覆盖）
+  var baseOverride = null;   // setBaseTexture 的程序化底图：跨进图记忆，优先于手绘底图，直到 resetBaseTexture
+  var customFlags = null;    // setFlags 显式指定的旗帜（任何底图都沿用）
+  var customSmoke = null;    // setSmokePoints 显式指定的炊烟源
   var layerToggles = {};     // setLayer 的跨进图记忆（缺省全开）
 
   function layerOn(name) { return layerToggles[name] !== false; }
@@ -126,25 +154,51 @@
 
   function disposeTexture(texture) { if (texture) texture.dispose(); }
 
-  function disposeMaterial(material) {
-    if (!material) return;
-    if (material.map) disposeTexture(material.map);
-    if (material.uniforms && material.uniforms.map) disposeTexture(material.uniforms.map.value);
-    material.dispose();
-  }
-
-  // 递归释放：几何体 / 材质 / 贴图各 dispose 一次（共享对象用 Set 去重）
-  function disposeTree(root) {
-    var geometries = new Set(), materials = new Set();
+  // 递归释放：几何体 / 材质 / 贴图各 dispose 一次（共享对象用 Set 去重）；
+  // keep 里的贴图仍被树外对象共用（软点 / 云团贴图），子树重建时跳过
+  function disposeTree(root, keep) {
+    var geometries = new Set(), materials = new Set(), textures = new Set();
+    function textureOf(material) {
+      if (material.map) textures.add(material.map);
+      if (material.uniforms) {
+        if (material.uniforms.map) textures.add(material.uniforms.map.value);
+        if (material.uniforms.mask) textures.add(material.uniforms.mask.value);
+      }
+    }
     root.traverse(function (node) {
       // Sprite 共用 three 内部的一份几何体，不能替它 dispose
       if (node.geometry && !node.isSprite) geometries.add(node.geometry);
       var mat = node.material;
       if (!mat) return;
-      (Array.isArray(mat) ? mat : [mat]).forEach(function (m) { materials.add(m); });
+      (Array.isArray(mat) ? mat : [mat]).forEach(function (m) { materials.add(m); textureOf(m); });
     });
     geometries.forEach(function (g) { g.dispose(); });
-    materials.forEach(disposeMaterial);
+    materials.forEach(function (m) { m.dispose(); });
+    textures.forEach(function (t) { if (!keep || !keep.has(t)) t.dispose(); });
+  }
+
+  // 海面遮罩：buildContinentSvg 的岛屿轮廓之内涂黑（陆地，不起浪），之外留白。
+  // 与节点共用同一坐标；1/4 分辨率足够（线性过滤自然羽化边缘）
+  function buildIslandMask() {
+    return new Promise(function (resolve) {
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(WORLD.width / 4);
+      canvas.height = Math.round(WORLD.height / 4);
+      var ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      try {
+        var outline = Map.buildContinentSvg(document).querySelector("clipPath path");
+        if (outline) {
+          ctx.save();
+          ctx.scale(0.25, 0.25);
+          ctx.fillStyle = "#000000";
+          ctx.fill(new Path2D(outline.getAttribute("d")));
+          ctx.restore();
+        }
+      } catch (error) { /* 没拿到轮廓就只按颜色判定海面 */ }
+      resolve(canvas);
+    });
   }
 
   // 程序化大陆 → 离屏 SVG → <img> → 2D canvas → CanvasTexture（map.js 头注释约定的路径）。
@@ -230,7 +284,9 @@
    * 场景
    * ============================================================ */
 
-  function Scene(game, section, THREE, probe, baseCanvas) {
+  // baseSource ∈ 'svg'（程序化大陆栅格）| 'art'（#52 手绘底图）| 'custom'（setBaseTexture 的其它图）；
+  // baseImage 是对应的 <canvas> / <img>，maskCanvas 是海面遮罩
+  function Scene(game, section, THREE, probe, baseSource, baseImage, maskCanvas) {
     this.game = game;
     this.section = section;
     this.THREE = THREE;
@@ -245,10 +301,11 @@
     this.view = null;
     this.width = 0;
     this.height = 0;
-    this.baseSource = "svg";
+    this.baseSource = baseSource;
     this.parallax = { x: 0, y: 0, tx: 0, ty: 0 };
     this.layers = {};
-    this.baseCanvas = baseCanvas;
+    this.baseImage = baseImage;
+    this.maskCanvas = maskCanvas;
     this.onLoop = this.loop.bind(this);
     this.onVisibility = this.updateRunning.bind(this);
     this.onPointerMove = this.pointerMove.bind(this);
@@ -288,7 +345,7 @@
     scene.add(this.floatGroup);
 
     this.geometry = new THREE.PlaneGeometry(WORLD.width, WORLD.height);
-    this.baseTexture = filterTexture(THREE, new THREE.CanvasTexture(this.baseCanvas), this.probe);
+    this.baseTexture = filterTexture(THREE, new THREE.Texture(this.baseImage), this.probe);
     this.baseMaterial = new THREE.MeshBasicMaterial({ map: this.baseTexture });
     this.baseMesh = new THREE.Mesh(this.geometry, this.baseMaterial);
     this.baseMesh.position.set(WORLD.width / 2, WORLD.height / 2, 0);
@@ -353,13 +410,14 @@
   /* ---------- 动态层：水面 shader / 云影精灵 / 萤火与炊烟 / 旗帜 ---------- */
 
   var WATER_VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
-  // 海面判定：底图里偏青蓝的像素（b 明显高于 r）即视为水面——SVG 海色与 #52 手绘海面都适用；
+  // 海面判定 = 岛屿轮廓之外（遮罩为白）∧ 偏青蓝的像素（b 高于 r）。只靠颜色会把手绘底图里蓝色的
+  // 港口陆地也当成海，所以先按轮廓排除陆地；沙滩 / 浪花不偏蓝，自然不起浪。
   // 两组成对相乘的正弦做出缓慢游动的亮斑，time uniform 推进
   var WATER_FRAG = [
-    "uniform sampler2D map; uniform float time; varying vec2 vUv;",
+    "uniform sampler2D map; uniform sampler2D mask; uniform float time; varying vec2 vUv;",
     "void main() {",
     "  vec4 base = texture2D(map, vUv);",
-    "  float sea = smoothstep(16.0, 40.0, (base.b - base.r) * 255.0) * smoothstep(-16.0, 0.0, (base.b - base.g) * 255.0);",
+    "  float sea = texture2D(mask, vUv).r * smoothstep(8.0, 24.0, (base.b - base.r) * 255.0);",
     "  float a = sin(vUv.x * 300.0 + vUv.y * 140.0 + time * 0.9) * sin(vUv.y * 180.0 - vUv.x * 90.0 - time * 0.7);",
     "  float b = sin((vUv.x * 0.6 - vUv.y) * 160.0 + time * 1.3);",
     "  float wave = smoothstep(0.55, 1.0, a * 0.5 + 0.5) * 0.6 + smoothstep(0.75, 1.0, b * 0.5 + 0.5) * 0.4;",
@@ -394,9 +452,12 @@
     var THREE = this.THREE, rnd = mulberry32(20261202);
     var i, x, y;
 
-    // 水面：与底图同一几何体贴一层，只在海色像素上叠流动亮斑
+    // 水面：与底图同一几何体贴一层，只在岛屿轮廓外的海色像素上叠流动亮斑
+    this.maskTexture = new THREE.CanvasTexture(this.maskCanvas);
+    this.maskTexture.minFilter = THREE.LinearFilter;
+    this.maskTexture.generateMipmaps = false;
     this.waterMaterial = new THREE.ShaderMaterial({
-      uniforms: { map: { value: this.baseTexture }, time: { value: 0 } },
+      uniforms: { map: { value: this.baseTexture }, mask: { value: this.maskTexture }, time: { value: 0 } },
       vertexShader: WATER_VERT, fragmentShader: WATER_FRAG,
       transparent: true, depthWrite: false, depthTest: false,
     });
@@ -436,27 +497,40 @@
     this.firefliesMesh = new THREE.Points(pointsGeometry, this.fireflyMaterial);
     this.particleGroup = new THREE.Group();
     this.particleGroup.add(this.firefliesMesh);
-    // 炊烟：营火 / 铁匠铺 / 王城各三缕，上升、放大、变淡后从头再来
+    this.floatGroup.add(this.particleGroup);
+
+    this.buildSmoke();
+    this.buildFlags();
+  };
+
+  // 当前底图对应的锚点套；custom（未知底图）没有锚点
+  Scene.prototype.anchorSet = function () { return ANCHORS[this.baseSource] || null; };
+
+  // 炊烟：每个烟源三缕，上升、放大、变淡后从头再来（烟源 = 当前底图的烟囱口 / 火焰顶，或 setSmokePoints）
+  Scene.prototype.buildSmoke = function () {
+    var THREE = this.THREE;
+    var points = customSmoke || (this.anchorSet() ? this.anchorSet().smoke : []);
+    this.smokeGroup = new THREE.Group();
     this.smoke = [];
-    [[880, 4030], [1320, 3520], [1880, 3260]].forEach(function (at) {
+    points.forEach(function (at) {
       for (var k = 0; k < 3; k++) {
         var puff = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dotTexture, color: 0xe6e0d4, transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
         puff.position.set(at[0], WORLD.height - at[1], 30);
         puff.userData = { x: at[0], y: WORLD.height - at[1], phase: k / 3 };
         this.smoke.push(puff);
-        this.particleGroup.add(puff);
+        this.smokeGroup.add(puff);
       }
     }, this);
-    this.floatGroup.add(this.particleGroup);
-
-    this.buildFlags();
+    this.floatGroup.add(this.smokeGroup);
   };
 
+  // 旗帜：当前底图的旗杆脚（或 setFlags）
   Scene.prototype.buildFlags = function () {
     var THREE = this.THREE;
+    var specs = customFlags || (this.anchorSet() ? this.anchorSet().flags : []);
     this.flagGroup = new THREE.Group();
     this.flagMaterials = [];
-    flagSpecs.forEach(function (spec, index) {
+    specs.forEach(function (spec, index) {
       var geometry = new THREE.PlaneGeometry(FLAG_W, FLAG_H, 12, 4);
       geometry.translate(FLAG_W / 2, 0, 0); // 旗杆侧贴在 x=0
       var material = new THREE.ShaderMaterial({
@@ -470,6 +544,16 @@
       this.flagGroup.add(mesh);
     }, this);
     this.baseGroup.add(this.flagGroup); // 旗帜钉在据点上：跟底图锁死，不吃视差
+  };
+
+  // 换底图 / 换锚点后重建钉在底图上的两层（软点贴图仍被萤火共用，跳过释放）
+  Scene.prototype.rebuildAnchors = function () {
+    var keep = new Set([this.dotTexture]);
+    if (this.flagGroup) { disposeTree(this.flagGroup, keep); this.baseGroup.remove(this.flagGroup); this.flagGroup = null; }
+    if (this.smokeGroup) { disposeTree(this.smokeGroup, keep); this.floatGroup.remove(this.smokeGroup); this.smokeGroup = null; this.smoke = []; }
+    this.buildSmoke();
+    this.buildFlags();
+    this.applyLayers();
   };
 
   // 粗略的岛内判定（椭圆）：萤火只落在陆地上
@@ -570,16 +654,32 @@
     var self = this, THREE = this.THREE;
     return loadImage(url).then(function (img) {
       if (self.destroyed) return false;
-      var texture = filterTexture(THREE, new THREE.Texture(img), self.probe);
-      self.baseMaterial.map = texture;
-      self.baseMaterial.needsUpdate = true;
-      if (self.waterMaterial) self.waterMaterial.uniforms.map.value = texture;
-      disposeTexture(self.baseTexture);
-      self.baseTexture = texture;
-      self.baseSource = "custom";
-      self.renderer.render(self.scene, self.camera);
+      self.swapBase(new THREE.Texture(img), baseKindFor(url));
       return true;
     });
+  };
+
+  // 底图换成程序化 SVG 大陆的栅格（resetBaseTexture 且没有手绘底图时）
+  Scene.prototype.applySvgBase = function () {
+    var self = this, THREE = this.THREE;
+    var limit = self.probe.maxTextureSize || WORLD.height;
+    return rasterizeContinent(Math.min(1, limit / WORLD.height, limit / WORLD.width)).then(function (canvas) {
+      if (self.destroyed) return false;
+      self.swapBase(new THREE.Texture(canvas), "svg");
+      return true;
+    });
+  };
+
+  Scene.prototype.swapBase = function (texture, kind) {
+    filterTexture(this.THREE, texture, this.probe);
+    this.baseMaterial.map = texture;
+    this.baseMaterial.needsUpdate = true;
+    this.waterMaterial.uniforms.map.value = texture;
+    disposeTexture(this.baseTexture);
+    this.baseTexture = texture;
+    this.baseSource = kind;
+    this.rebuildAnchors(); // 旗帜 / 炊烟跟着底图换锚点
+    this.renderer.render(this.scene, this.camera);
   };
 
   Scene.prototype.applyLayers = function () {
@@ -588,18 +688,14 @@
     if (this.waterMesh) this.waterMesh.visible = this.layers.water;
     if (this.cloudGroup) this.cloudGroup.visible = this.layers.clouds;
     if (this.particleGroup) this.particleGroup.visible = this.layers.particles;
+    if (this.smokeGroup) this.smokeGroup.visible = this.layers.particles;
     if (this.flagGroup) this.flagGroup.visible = this.layers.flags;
     if (!this.layers.parallax) { this.parallax.tx = 0; this.parallax.ty = 0; this.parallax.x = 0; this.parallax.y = 0; this.floatGroup.position.set(0, 0, 0); }
   };
 
-  Scene.prototype.rebuildFlags = function () {
-    if (!this.flagGroup) return;
-    disposeTree(this.flagGroup);
-    this.baseGroup.remove(this.flagGroup);
-    this.flagGroup = null;
-    this.buildFlags();
-    this.applyLayers();
-  };
+  function baseKindFor(url) {
+    return window.PyQuestArt && url === window.PyQuestArt.baseMapUrl ? "art" : "custom";
+  }
 
   /* ---------- 销毁 ---------- */
 
@@ -647,20 +743,34 @@
     watchMotion(game);
 
     var token = ++mountToken;
-    loadThree().then(function (THREE) {
+    // 底图优先级：程序化覆盖 > #52 手绘底图 > 程序化 SVG 大陆栅格（占位 / 资产缺失时的兜底）
+    function currentBaseUrl() { return baseOverride || artUrl || (window.PyQuestArt && window.PyQuestArt.baseMapUrl) || null; }
+    Promise.all([loadThree(), buildIslandMask()]).then(function (results) {
+      var THREE = results[0], mask = results[1];
       if (token !== mountToken || !section.isConnected) return null;
-      // 贴图边长不得超过 GPU 上限：按需整体缩小（保持 2560:4320 比例）
-      var limit = webglProbe.maxTextureSize || WORLD.height;
-      var scale = Math.min(1, limit / WORLD.height, limit / WORLD.width);
-      return rasterizeContinent(scale).then(function (canvas) {
-        if (token !== mountToken || !section.isConnected || !Map.view(game)) return;
-        var scene = new Scene(game, section, THREE, webglProbe, canvas);
-        scene.mount();
-        scene.applyLayers();
-        if (pendingBaseUrl) {
-          scene.applyBaseTexture(pendingBaseUrl).catch(function (error) { console.warn("[pyquest] 3D 地图底图换图失败", error.message); });
+      // three 与遮罩就绪后再看一眼底图：#52 的探测（Image 加载）常在这一步途中完成
+      var override = baseOverride, baseUrl = override || currentBaseUrl();
+      return (baseUrl ? loadImage(baseUrl).catch(function () { return null; }) : Promise.resolve(null)).then(function (img) {
+        if (token !== mountToken || !section.isConnected) return null;
+        if (!img && override === baseOverride) baseOverride = null; // 覆盖图已不可达：别每次进图都去拉
+        var source = img;
+        if (!source) {
+          // 贴图边长不得超过 GPU 上限：按需整体缩小（保持 2560:4320 比例）
+          var limit = webglProbe.maxTextureSize || WORLD.height;
+          source = rasterizeContinent(Math.min(1, limit / WORLD.height, limit / WORLD.width));
         }
+        return Promise.resolve(source).then(function (image) {
+          if (token !== mountToken || !section.isConnected || !Map.view(game)) return null;
+          var scene = new Scene(game, section, THREE, webglProbe, img ? (override ? "custom" : "art") : "svg", image, mask);
+          scene.mount();
+          scene.applyLayers();
+          return scene;
+        });
       });
+    }).then(function (scene) {
+      // 探测在挂载途中才完成：setBaseTexture 当时没有场景可套，这里补一次
+      var late = scene && scene.baseSource === "svg" ? currentBaseUrl() : null;
+      if (late) scene.applyBaseTexture(late).catch(function (error) { console.warn("[pyquest] 3D 地图底图换图失败", error.message); });
     }).catch(function (error) {
       console.warn("[pyquest] 3D 地图不可用，已落回 SVG 大陆：", error.message);
     });
@@ -702,12 +812,21 @@
       };
     },
     setBaseTexture: function (url) {
-      // 失败时回滚到之前记下的底图，避免下次进地图反复去拉一张坏图
-      var previous = pendingBaseUrl;
-      pendingBaseUrl = url;
-      var rollback = function (error) { if (pendingBaseUrl === url) pendingBaseUrl = previous; throw error; };
-      if (!current) return loadImage(url).then(function () { return false; }, rollback);
+      // 手绘底图（PyQuestArt.baseMapUrl）是「默认底图到位」，不算程序化覆盖；其它 URL 是覆盖：
+      // 跨进图记忆、优先于手绘底图，直到 resetBaseTexture。加载失败回滚并 reject。
+      var isDefault = !!(window.PyQuestArt && url === window.PyQuestArt.baseMapUrl);
+      var previous = baseOverride;
+      if (isDefault) artUrl = url; else baseOverride = url;
+      var rollback = function (error) { if (!isDefault && baseOverride === url) baseOverride = previous; throw error; };
+      if (!current) return loadImage(url).then(function () { return isDefault; }, rollback); // 未挂载：先验证可达
+      if (isDefault && baseOverride) return Promise.resolve(false); // 程序化底图优先，默认图只记下
       return current.applyBaseTexture(url).catch(rollback);
+    },
+    resetBaseTexture: function () {
+      baseOverride = null;
+      if (!current) return true;
+      var next = artUrl || (window.PyQuestArt && window.PyQuestArt.baseMapUrl);
+      return next ? current.applyBaseTexture(next) : current.applySvgBase();
     },
     setLayer: function (name, on) {
       if (LAYER_NAMES.indexOf(name) < 0) return false;
@@ -715,10 +834,19 @@
       if (current) current.applyLayers();
       return true;
     },
+    // 显式旗帜锚点（任何底图都沿用）；传非法值回到当前底图的缺省锚点
     setFlags: function (list) {
-      flagSpecs = Array.isArray(list) ? list.filter(function (f) { return f && isFinite(f.x) && isFinite(f.y); }) : DEFAULT_FLAGS;
-      if (current) current.rebuildFlags();
-      return flagSpecs.length;
+      customFlags = Array.isArray(list) ? list.filter(function (f) { return f && isFinite(f.x) && isFinite(f.y); }) : null;
+      if (current) current.rebuildAnchors();
+      var fallback = current && current.anchorSet() ? current.anchorSet().flags.length : 0;
+      return customFlags ? customFlags.length : fallback;
+    },
+    // 显式炊烟源 [x, y]（任何底图都沿用）；传非法值回到当前底图的缺省锚点
+    setSmokePoints: function (points) {
+      customSmoke = Array.isArray(points) ? points.filter(function (p) { return p && isFinite(p[0]) && isFinite(p[1]); }) : null;
+      if (current) current.rebuildAnchors();
+      var fallback = current && current.anchorSet() ? current.anchorSet().smoke.length : 0;
+      return customSmoke ? customSmoke.length : fallback;
     },
     destroy: function () { if (current) current.destroy(); },
   };

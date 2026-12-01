@@ -17,7 +17,10 @@
       perfect: false,
       attempts: 0,
       unassistedCorrect: 0,
-      unassistedStars: 0
+      unassistedStars: 0,
+      displayStars: 0,
+      starBoosted: false,
+      assisted: false
     };
   }
 
@@ -44,12 +47,14 @@
     if (!level.best || typeof level.best !== "object") level.best = defaults.best;
     var legacyUnassistedCorrect = level.best.unassistedCorrect === undefined;
     var legacyUnassistedStars = level.best.unassistedStars === undefined;
+    var legacyAssisted = level.best.assisted === undefined;
     Object.keys(defaults.best).forEach(function (key) {
       if (level.best[key] === undefined) level.best[key] = defaults.best[key];
     });
     /* T07 及更早档案没有协助道具，既有最佳成绩属于无协助记录。 */
     if (legacyUnassistedCorrect) level.best.unassistedCorrect = level.best.correct || 0;
     if (legacyUnassistedStars) level.best.unassistedStars = level.best.stars || 0;
+    if (legacyAssisted) level.best.assisted = level.best.correct > level.best.unassistedCorrect;
     if (level.draft === undefined) level.draft = null;
     if (!Array.isArray(level.lastQuestionOrder)) level.lastQuestionOrder = [];
     if (!Array.isArray(level.settledAttempts)) level.settledAttempts = [];
@@ -83,6 +88,7 @@
         legacy.best = Object.assign(freshBest(), state.best);
         if (state.best.unassistedCorrect === undefined) legacy.best.unassistedCorrect = state.best.correct || 0;
         if (state.best.unassistedStars === undefined) legacy.best.unassistedStars = state.best.stars || 0;
+        if (state.best.assisted === undefined) legacy.best.assisted = legacy.best.correct > legacy.best.unassistedCorrect;
       }
       if (state.draft !== undefined) legacy.draft = state.draft;
       if (Array.isArray(state.lastQuestionOrder)) legacy.lastQuestionOrder = state.lastQuestionOrder;
@@ -243,7 +249,10 @@
       perfect: previous.perfect || perfect,
       attempts: previous.attempts + 1,
       unassistedCorrect: Math.max(previous.unassistedCorrect || 0, assisted ? 0 : correct),
-      unassistedStars: Math.max(previous.unassistedStars || 0, assisted ? 0 : stars)
+      unassistedStars: Math.max(previous.unassistedStars || 0, assisted ? 0 : stars),
+      displayStars: Math.max(previous.displayStars || 0, previous.stars, stars, previous.starBoosted ? 3 : 0),
+      starBoosted: !!previous.starBoosted,
+      assisted: !!previous.assisted || assisted
     };
     var doubleApplied = !!state.doubleCorePending && baseEarned > 0;
     var earned = doubleApplied ? baseEarned * 2 : baseEarned;

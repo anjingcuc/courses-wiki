@@ -132,8 +132,17 @@
     return container;
   }
 
+  function decodeEntities(text) {
+    var named = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'" };
+    return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi, function (entity, decimal, hexadecimal, name) {
+      if (name) return named[name.toLowerCase()];
+      var value = parseInt(decimal || hexadecimal, decimal ? 10 : 16);
+      return value >= 0 && value <= 0x10ffff ? String.fromCodePoint(value) : entity;
+    });
+  }
+
   function appendInline(node, text) {
-    node.appendChild(inlineNodes(text));
+    node.appendChild(inlineNodes(decodeEntities(text)));
     return node;
   }
 
@@ -315,6 +324,158 @@
     return match ? match[1].replace(/<br\s*\/?>/gi, " ").replace(/[*`]/g, "").trim() : "未命名情报";
   }
 
+  function appendSafeHtmlInline(target, sourceNode) {
+    Array.prototype.forEach.call(sourceNode.childNodes, function (child) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        target.appendChild(document.createTextNode(child.nodeValue));
+        return;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) return;
+      var tag = child.tagName.toLowerCase();
+      if (/^(?:script|style|iframe|object|embed|form|input|button)$/.test(tag)) return;
+      if (tag === "a") {
+        var href = resourceUrl(child.getAttribute("href") || "", true);
+        if (href) appendLink(target, child.textContent, href, false);
+        else target.appendChild(document.createTextNode(child.textContent));
+        return;
+      }
+      if (tag === "br") {
+        target.appendChild(document.createElement("br"));
+        return;
+      }
+      if (tag === "img") return;
+      var allowed = { strong: "strong", b: "strong", em: "em", i: "em", code: "code", small: "small", sup: "sup", sub: "sub" };
+      var inline = document.createElement(allowed[tag] || "span");
+      appendSafeHtmlInline(inline, child);
+      target.appendChild(inline);
+    });
+    return target;
+  }
+
+  function safeHtmlList(source) {
+    var list = document.createElement(source.tagName.toLowerCase() === "ol" ? "ol" : "ul");
+    Array.prototype.forEach.call(source.children, function (sourceItem) {
+      if (sourceItem.tagName.toLowerCase() !== "li") return;
+      var item = document.createElement("li");
+      Array.prototype.forEach.call(sourceItem.childNodes, function (child) {
+        if (child.nodeType === Node.ELEMENT_NODE && /^(?:ul|ol)$/i.test(child.tagName)) {
+          item.appendChild(safeHtmlList(child));
+        } else if (child.nodeType === Node.ELEMENT_NODE && child.tagName.toLowerCase() === "p") {
+          appendSafeHtmlInline(item, child);
+        } else {
+          var wrapper = document.createElement("span");
+          if (child.nodeType === Node.TEXT_NODE) wrapper.textContent = child.nodeValue;
+          else if (child.nodeType === Node.ELEMENT_NODE) appendSafeHtmlInline(wrapper, child);
+          item.appendChild(wrapper);
+        }
+      });
+      list.appendChild(item);
+    });
+    return list;
+  }
+
+  function safeHtmlTable(source) {
+    var table = document.createElement("table");
+    Array.prototype.forEach.call(source.querySelectorAll("tr"), function (sourceRow) {
+      var row = document.createElement("tr");
+      Array.prototype.forEach.call(sourceRow.children, function (sourceCell) {
+        var tag = sourceCell.tagName.toLowerCase() === "th" ? "th" : "td";
+        var cell = document.createElement(tag);
+        appendSafeHtmlInline(cell, sourceCell);
+        row.appendChild(cell);
+      });
+      table.appendChild(row);
+    });
+    return table;
+  }
+
+  function htmlHeadingText(sourceHeading) {
+    var copy = sourceHeading.cloneNode(true);
+    Array.prototype.forEach.call(copy.querySelectorAll(".headerlink"), function (link) { link.remove(); });
+    return copy.textContent.replace(/\s+/g, " ").trim();
+  }
+
+  function safeHtmlBlocks(container) {
+    var blocks = [];
+    Array.prototype.forEach.call(container.childNodes, function (child) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        if (child.nodeValue.trim()) blocks.push(elementWithText("p", child.nodeValue.trim()));
+        return;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) return;
+      var tag = child.tagName.toLowerCase();
+      if (/^(?:script|style|iframe|object|embed|form)$/.test(tag)) return;
+      if (/^h[1-6]$/.test(tag)) {
+        var heading = document.createElement("h3");
+        heading.className = "zg-intel-source-heading zg-level-3";
+        heading.textContent = htmlHeadingText(child);
+        blocks.push(heading);
+      } else if (tag === "pre") {
+        var pre = document.createElement("pre");
+        var code = document.createElement("code");
+        var sourceCode = child.querySelector("code");
+        var language = sourceCode && /language-([a-z0-9_-]+)/i.exec(sourceCode.className);
+        if (language) code.className = "language-" + language[1];
+        code.textContent = (sourceCode || child).textContent.replace(/^\n|\n$/g, "");
+        pre.appendChild(code);
+        blocks.push(pre);
+      } else if (/^(?:ul|ol)$/.test(tag)) {
+        blocks.push(safeHtmlList(child));
+      } else if (tag === "table") {
+        blocks.push(safeHtmlTable(child));
+      } else if (/^(?:div|section|article)$/.test(tag)) {
+        blocks = blocks.concat(safeHtmlBlocks(child));
+      } else {
+        var paragraph = document.createElement("p");
+        appendSafeHtmlInline(paragraph, child);
+        blocks.push(paragraph);
+      }
+    });
+    return blocks;
+  }
+
+  function elementWithText(tag, text) {
+    var node = document.createElement(tag);
+    node.textContent = text;
+    return node;
+  }
+
+  function appendActionPages(model, chapterDocument) {
+    var config = levelConfig(model.levelId);
+    var headings = config.actionHeadings || [];
+    if (!headings.length) return model;
+    var section = { id: config.intelPrefix + "-actions", title: "行动须知", pages: [] };
+    headings.forEach(function (wanted) {
+      var sourceHeading = Array.prototype.find.call(chapterDocument.querySelectorAll("h2"), function (heading) {
+        return htmlHeadingText(heading) === wanted;
+      });
+      var container = sourceHeading && sourceHeading.closest(".pyv2");
+      if (!container) throw new Error("行动须知源章节缺失");
+      var title = "行动须知 · " + wanted;
+      var page = {
+        id: config.intelPrefix + "-action-" + hashText(title + "\n" + container.textContent),
+        title: title,
+        sectionTitle: "行动须知",
+        verticalIndex: section.pages.length + 1,
+        verticalCount: headings.length,
+        blocks: []
+      };
+      var heading = elementWithText("h3", title);
+      heading.className = "zg-intel-source-heading";
+      page.blocks.push(heading);
+      var safety = elementWithText("aside", config.actionSafety);
+      safety.className = "zg-intel-safety";
+      safety.setAttribute("role", "note");
+      safety.setAttribute("aria-label", "行动安全边界");
+      page.blocks.push(safety);
+      page.blocks = page.blocks.concat(safeHtmlBlocks(container).slice(1));
+      section.pages.push(page);
+      model.pages.push(page);
+    });
+    model.sections.push(section);
+    return model;
+  }
+
   function adapt(source, levelId) {
     var config = levelConfig(levelId);
     activeChapterRoot = chapterRoot(config.id);
@@ -347,10 +508,20 @@
 
   function load(levelId) {
     var config = levelConfig(levelId);
-    return fetch(chapterRoot(config.id) + "slide.txt", { cache: "no-cache" }).then(function (response) {
-      if (!response.ok) throw new Error("情报源响应异常");
-      return response.text();
-    }).then(function (source) { return adapt(source, config.id); });
+    activeChapterRoot = chapterRoot(config.id);
+    var requests = [fetch(activeChapterRoot + "slide.txt", { cache: "no-cache" })];
+    if ((config.actionHeadings || []).length) requests.push(fetch(activeChapterRoot, { cache: "no-cache" }));
+    return Promise.all(requests).then(function (responses) {
+      if (responses.some(function (response) { return !response.ok; })) throw new Error("情报源响应异常");
+      return Promise.all(responses.map(function (response) { return response.text(); }));
+    }).then(function (sources) {
+      var model = adapt(sources[0], config.id);
+      if (sources[1]) {
+        var chapterDocument = new DOMParser().parseFromString(sources[1], "text/html");
+        appendActionPages(model, chapterDocument);
+      }
+      return model;
+    });
   }
 
   function findReference(model, reference) {
@@ -373,6 +544,18 @@
     if (config.id === "data-repair") {
       if (/删除|恢复/.test(text)) return "recovery";
       if (/格式化/.test(text)) return "disks";
+    }
+    if (config.id === "pipeline-foundry") {
+      if (/帮助/.test(text)) return "cmdlets";
+      if (/管理员/.test(text)) return "powershell-basics";
+    }
+    if (config.id === "automation-workshop") {
+      if (/帮助/.test(text)) return "command-help";
+      if (/内部命令|外部命令/.test(text)) return "command-commands";
+    }
+    if (config.id === "mirror-isle") {
+      if (/快照|病毒|恶意/.test(text)) return "vm-isolation";
+      if (/增强件/.test(text)) return "guest-additions";
     }
     return config.originalReference;
   }

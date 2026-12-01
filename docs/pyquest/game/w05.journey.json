@@ -1,0 +1,106 @@
+{
+  "week": "w05",
+  "title": "IO、异常与类",
+  "decks": ["w05.html"],
+  "deckTabs": [],
+  "beats": [
+    {
+      "id": "w05-b01",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "王城核心的最后一站，语言核心收官。文件 IO 解决「重启就失忆」，异常处理解决「一断网就崩溃」，类把散落的状态打包成盒子。带着全套武器，下周就进真实的数据世界。"
+    },
+    {
+      "id": "w05-b02",
+      "kind": "point",
+      "title": "开场演示：两个痛点",
+      "body": "痛点一：失忆——跑上周的对话程序，聊了三轮，关掉重跑，历史全没了。→ 文件 IO：把数据存成 JSON，重启读回来。痛点二：脆弱——拔掉网线再跑，红色 Traceback 满屏，程序当场崩溃。→ 异常处理：接住错误，优雅降级。"
+    },
+    {
+      "id": "w05-b03",
+      "kind": "code",
+      "title": "文件 IO：把数据存下来",
+      "code": "import json\n\n# 存：对话历史 → JSON 文件\nwith open(\"history.json\", \"w\", encoding=\"utf-8\") as f:\n    json.dump(messages, f, ensure_ascii=False, indent=2)\n\n# 读：JSON 文件 → Python 对象\nwith open(\"history.json\", encoding=\"utf-8\") as f:\n    messages = json.load(f)",
+      "note": "模式：\"r\" 读 / \"w\" 覆盖写 / \"a\" 追加。`with` 语句保证文件一定被关闭（出异常也会关）——处理文件的标准写法。"
+    },
+    {
+      "id": "w05-b04",
+      "kind": "code",
+      "title": "异常处理：接住错误",
+      "code": "try:\n    resp = client.chat.completions.create(...)\nexcept ConnectionError as e:\n    print(\"网络不通，稍后重试：\", e)\nexcept FileNotFoundError:\n    messages = []              # 首次运行没有历史文件，给个空列表\nfinally:\n    print(\"本次调用结束\")   # 无论如何都执行",
+      "note": "读报错的方法：Traceback 从最后一行往前读——最后一行是错误类型和原因。捕获要具体：`except Exception` 一把梭会吞掉所有错误，让 bug 更难找。AI 场景三大常见异常：网络超时、API Key 无效、返回格式异常。"
+    },
+    {
+      "id": "w05-b05",
+      "kind": "check",
+      "q": "第一次运行时 history.json 还不存在，希望程序从空历史继续而不是崩溃。最合适的处理是？",
+      "opts": [
+        "不处理，让它崩溃，用户自然会发现少了文件",
+        "用 except Exception 把所有异常都捕获并 pass，什么都不做",
+        "捕获 FileNotFoundError，给 messages 一个空列表",
+        "在代码里先把文件删掉再读"
+      ],
+      "a": 2,
+      "explain": "捕获要具体——FileNotFoundError 是预期内的「首次运行」，给默认值即可。裸 except 会把真正的 bug（比如 JSON 写坏了）也一起吞掉，问题更难找。"
+    },
+    {
+      "id": "w05-b06",
+      "kind": "playground",
+      "title": "动手：健壮的对话存储",
+      "code": "import json\n\nmessages = [{\"role\": \"user\", \"content\": \"你好\"},\n            {\"role\": \"assistant\", \"content\": \"你好！\"}]\n\n# 1) 存档\nwith open(\"history.json\", \"w\", encoding=\"utf-8\") as f:\n    json.dump(messages, f, ensure_ascii=False, indent=2)\nprint(\"已保存\", len(messages), \"条消息\")\n\n# 2) 读回（带异常兜底：文件不存在时给空列表）\ntry:\n    with open(\"history.json\", encoding=\"utf-8\") as f:\n        restored = json.load(f)\n    print(\"读回:\", [m[\"content\"] for m in restored])\nexcept FileNotFoundError:\n    restored = []\n    print(\"首次运行，从空历史开始\")\n\n# 3) 练习：统计读回后 user 角色的消息条数",
+      "expect": "已保存 2 条消息\n读回: ['你好', '你好！']"
+    },
+    {
+      "id": "w05-b07",
+      "kind": "point",
+      "title": "模块：代码的组织单位",
+      "body": "模块 = 一个 .py 文件；包 = 文件夹 + `__init__.py`；`import json` 拿来就用。两种引入方式：`import json` / `from pathlib import Path`。不用背标准库清单：知道「有这个东西」+ 会查文档就够了。"
+    },
+    {
+      "id": "w05-b08",
+      "kind": "code",
+      "title": "类：把数据和操作装进同一个盒子",
+      "code": "class AIChatManager:\n    def __init__(self, api_key, model=\"deepseek-chat\"):\n        self.api_key = api_key          # 属性：数据\n        self.model = model\n        self.history = []               # 对话历史也装在盒子里\n\n    def send(self, text):              # 方法：操作\n        self.history.append({\"role\": \"user\", \"content\": text})\n        # ...调用 API（此处省略）...\n\n    def clear(self):\n        self.history = []\n\nchat = AIChatManager(\"sk-...\")     # 类是图纸，chat 是实例（产品）\nchat.send(\"你好\")",
+      "note": "痛点回顾：client、history、api_key、model、system_prompt 五个变量在函数间传来传去——`self` 指向实例本身，`__init__` 是出厂设置。什么时候用类：一组数据和操作它的函数高度耦合时——你用的 OpenAI client 本身就是类的实例。"
+    },
+    {
+      "id": "w05-b09",
+      "kind": "check",
+      "q": "chat1 = AIChatManager(\"sk-a\")、chat2 = AIChatManager(\"sk-b\") 之后执行 chat1.send(\"你好\")。此时 chat2.history 是？",
+      "opts": [
+        "也多了一条「你好」，同一个类的实例共享 history",
+        "报错，一个类只能建一个实例",
+        "仍然是空列表——每个实例有自己的 history 属性",
+        "变成 None"
+      ],
+      "a": 2,
+      "explain": "类是图纸，实例是按图纸造出的产品：`__init__` 里的 `self.history = []` 给每个实例各自建了一个列表。所以两个会话互不干扰——这正是用类封装状态的价值。"
+    },
+    {
+      "id": "w05-b10",
+      "kind": "code",
+      "title": "动手：实现一个迷你会话管理器",
+      "code": "class ChatSession:\n    def __init__(self, name):\n        self.name = name\n        self.history = []\n\n    def send(self, text):\n        self.history.append({\"role\": \"user\", \"content\": text})\n        reply = f\"[{self.name}] 收到：{text[:10]}...\"\n        self.history.append({\"role\": \"assistant\", \"content\": reply})\n        return reply\n\n    def user_count(self):\n        # TODO: 返回 user 角色的消息条数\n        # 提示：len([...]) + 推导式\n        pass\n\ns1 = ChatSession(\"翻译助手\")\ns2 = ChatSession(\"代码助手\")\ns1.send(\"hello\")\ns1.send(\"world\")\ns2.send(\"def foo()\")\n\nprint(\"s1 历史:\", len(s1.history), \"条 / user\", s1.user_count(), \"条\")\nprint(\"s2 历史:\", len(s2.history), \"条 / user\", s2.user_count(), \"条\")\nprint(\"两个会话互不干扰:\", s1.history is not s2.history)",
+      "note": "课后补全 user_count：提示 `len([...])` + 推导式，只数 role 为 user 的消息。运行后看最后三行输出——两个会话的历史条数各自独立，`s1.history is not s2.history` 为 True。"
+    },
+    {
+      "id": "w05-b11",
+      "kind": "point",
+      "title": "M2 收官：你手里的武器",
+      "body": "数据与逻辑：类型与转换（W3）、四种数据结构选型（W3）、分支循环（W4）、函数与契约（W4）。健壮与组织：文件 IO 持久化、异常处理、类封装状态、模块与包（本周）。下半学期全部建立在语言核心之上：W6 起去真实的数据世界——HTTP / API / 爬虫 / Pandas。"
+    },
+    {
+      "id": "w05-b12",
+      "kind": "point",
+      "title": "拓展自学：迭代器与 yield 生成器（课堂不讲，课后自翻）",
+      "body": "for 循环到底在「循环」什么？其实它在反复喊「下一个！」：`iter()` 拿到迭代器，`next()` 反复取，取空抛 `StopIteration` 就优雅停下——列表、字符串、文件对象都实现了这个协议。列表 = 一桶水，一次性全算好装进内存；生成器 = 水泵接水管，只在 `next()` 时算一个、吐一个——`yield` 就是暂停键。为什么值得会：大文件逐行读、W9 的流式输出（`for chunk in stream`），都是生成器。"
+    },
+    {
+      "id": "w05-b13",
+      "kind": "scene",
+      "art": "capital",
+      "caption": "王城核心 · 城门。语言核心的武器已配齐——先过试炼这一关，再往东去港口，那里的数据来自真实的网络。"
+    }
+  ],
+  "crossRef": ["io-file", "file-and-path", "class"]
+}

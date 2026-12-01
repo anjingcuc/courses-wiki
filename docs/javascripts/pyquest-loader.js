@@ -35,6 +35,7 @@
     "stylesheets/pyquest/lab-new.css",
     "stylesheets/pyquest/map3d.css",
     "stylesheets/pyquest/deck.css",
+    "stylesheets/pyquest/lab-new2.css",
   ];
 
   /* 有序模块：后出现的依赖先出现的（game.js 依赖 core.js） */
@@ -55,6 +56,9 @@
     "javascripts/pyquest/lab-react.js",
     "javascripts/pyquest/map3d.js",
     "javascripts/pyquest/deck-skin.js",
+    "javascripts/pyquest/lab-code-review.js",
+    "javascripts/pyquest/lab-integration-pits.js",
+    "javascripts/pyquest/lab-ability-model.js",
   ];
 
   function assetUrl(path) { return siteRoot + path + "?v=" + VER; }

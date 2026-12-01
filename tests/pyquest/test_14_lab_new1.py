@@ -135,17 +135,6 @@ def policy_free(text: str) -> None:
     assert "成绩构成" not in text and "评分比例" not in text and "考核方式" not in text, "页面不写评分政策"
 
 
-@pytest.fixture(autouse=True)
-def _hermetic_site_shell(pyquest_page: Page) -> None:
-    """Material 外壳向 fonts.googleapis / fonts.gstatic / api.github.com 取字体与版本信息；外域不可达时
-    这些请求会把 window load 拖到超时，与游戏无关（conftest 也不把外域失败算作错误）。这里直接拦掉，
-    让本模块只依赖本站资源。"""
-    pyquest_page.route(
-        re.compile(r"https://(fonts\.gstatic\.com|fonts\.googleapis\.com|api\.github\.com)/.*"),
-        lambda route: route.abort(),
-    )
-
-
 # ---------------------------------------------------------------- 注册契约：三个场景挂进预置实验室
 
 

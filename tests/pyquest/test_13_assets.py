@@ -205,22 +205,24 @@ def page_wait_avatar(page: Page) -> None:
 
 def test_base_map_is_probed_and_handed_to_the_3d_renderer(pyquest_page: Page, pyquest_url: str) -> None:
     """PyQuestArt.baseMapUrl 在底图存在时解析为资源 URL；游戏开始与每次进入地图都把它交给
-    PyQuestMap3D.setBaseTexture（#50 未落地时用假渲染器验证这条接缝）。"""
-    pyquest_page.add_init_script(
-        "window.__pqFakeRenderer = { setBaseTexture(url) { (window.__pqTextures = window.__pqTextures || []).push(url); } };"
-        "window.PyQuestMap3D = window.__pqFakeRenderer;"
+    PyQuestMap3D.setBaseTexture。#50 已落地：在真实渲染器上观察——给公开接口包一层记录器，
+    并确认递交后画布底图确实换成手绘图（state().baseTexture === 'art'）。"""
+    open_game(pyquest_page, pyquest_url)
+    pyquest_page.evaluate(
+        """() => { window.__pqTextures = []; const real = PyQuestMap3D.setBaseTexture;
+            PyQuestMap3D.setBaseTexture = function (url) { window.__pqTextures.push(url); return real.call(this, url); }; }"""
     )
-    start_game(pyquest_page, pyquest_url)
-    pyquest_page.wait_for_function("window.__pqTextures && window.__pqTextures.length >= 1")
+    pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
+    pyquest_page.wait_for_function("window.__pqTextures && window.__pqTextures.length >= 1 && PyQuestMap3D.state().baseTexture === 'art'")
     url = pyquest_page.evaluate("window.__pqTextures[0]")
     assert "/pyquest/assets/map/continent.webp" in url
     assert pyquest_page.evaluate("PyQuestArt.baseMapUrl") == url
 
-    # 再次进入地图：从 hooks.after('showMap') 再交一次
+    # 再次进入地图：渲染器重建，hooks.after('showMap') 再交一次，底图仍是手绘图
     pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
-    assert pyquest_page.evaluate("window.PyQuestMap3D === window.__pqFakeRenderer"), "若 #50 已落地并替换为真实渲染器，计数断言不再适用"
     pyquest_page.get_by_role("button", name="继续游戏", exact=True).click()
     expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+    pyquest_page.wait_for_function("PyQuestMap3D.active === true && PyQuestMap3D.state().baseTexture === 'art'")
     count = pyquest_page.evaluate("window.__pqTextures.length")
     assert count >= 2, "进入地图时应把底图 URL 再交给渲染器"
 

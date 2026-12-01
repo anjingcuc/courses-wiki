@@ -1,0 +1,20 @@
+/* ============================================================
+ * map3d.css — Three.js 地图渲染器（map3d.js）：画布铺满地图视口、垫在节点叠层之下；
+ *              WebGL 模式下隐藏 SVG 大陆（节点层是 .pq-map__world 的兄弟，不受影响）。
+ *              拆掉画布（回退 / 动效减弱 / 即时导航）时 is-webgl 类一并移除，SVG 大陆原样回来。
+ * 所有规则挂在 .pq-map 下。
+ * ============================================================ */
+
+.pq-map__canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none; /* 指针事件留给视口（拖拽）与节点（点击）；画布只负责看 */
+}
+
+.pq-map.is-webgl .pq-map__world {
+  visibility: hidden;
+}

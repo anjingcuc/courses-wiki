@@ -28,9 +28,11 @@
     "stylesheets/pyquest/base.css",
     "stylesheets/pyquest/menu.css",
     "stylesheets/pyquest/map.css",
+    "stylesheets/pyquest/journey.css",
     "stylesheets/pyquest/labs.css",
     "stylesheets/pyquest/art.css",
     "stylesheets/pyquest/lab-new.css",
+    "stylesheets/pyquest/map3d.css",
   ];
 
   /* 有序模块：后出现的依赖先出现的（game.js 依赖 core.js） */
@@ -40,11 +42,13 @@
     "javascripts/pyquest/audio.js",
     "javascripts/pyquest/campaign.js",
     "javascripts/pyquest/map.js",
+    "javascripts/pyquest/journey.js",
     "javascripts/pyquest/labs.js",
     "javascripts/pyquest/lab-wrapped.js",
     "javascripts/pyquest/art.js",
     "javascripts/pyquest/lab-prompt-workshop.js",
     "javascripts/pyquest/lab-react.js",
+    "javascripts/pyquest/map3d.js",
   ];
 
   function assetUrl(path) { return siteRoot + path + "?v=" + VER; }

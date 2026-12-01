@@ -69,10 +69,17 @@ AUTOPLAY_BLOCK = """
 RAF_PROBE = """
 (() => {
   window.__rafCount = 0;
-  const raf = window.requestAnimationFrame;
-  window.requestAnimationFrame = function (callback) {
-    return raf.call(window, (time) => { window.__rafCount += 1; callback(time); });
+  /* 记录已排队但尚未触发的动画帧回调：每条运行中的 rAF 循环在任意时刻恰好占 1 个名额，
+     循环被取消（页面隐藏 / 实例销毁）即释放；叠加第二条循环会稳定地显示 2 个。 */
+  window.__rafPending = new Set();
+  const raf = window.requestAnimationFrame.bind(window);
+  const caf = window.cancelAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) => {
+    const id = raf((time) => { window.__rafPending.delete(id); window.__rafCount += 1; callback(time); });
+    window.__rafPending.add(id);
+    return id;
   };
+  window.cancelAnimationFrame = (id) => { window.__rafPending.delete(id); caf(id); };
 })();
 """
 
@@ -116,19 +123,17 @@ def open_map_settings(page: Page) -> None:
     expect(page.get_by_role("dialog", name="设置", exact=True)).to_be_visible()
 
 
-def raf_delta(page: Page, milliseconds: int = 800) -> int:
-    """统计窗口内浏览器实际派发的动画帧数；无头模式在高负载下帧率会下降，判据用“持续增长 vs 几乎为零”而非固定帧率。"""
-    before = page.evaluate("window.__rafCount")
-    page.wait_for_timeout(milliseconds)
-    return page.evaluate("window.__rafCount") - before
+def raf_pending(page: Page) -> int:
+    return page.evaluate("window.__rafPending.size")
 
 
-def running(page: Page) -> bool:
-    return raf_delta(page) >= 8
-
-
-def stopped(page: Page) -> bool:
-    return raf_delta(page) <= 2
+def max_raf_pending(page: Page, samples: int = 6, gap: int = 60) -> int:
+    """连续采样已排队的动画帧回调数，取最大值：一条循环恒为 1，叠加循环稳定显示 2 以上，与机器负载无关。"""
+    values = []
+    for _ in range(samples):
+        page.wait_for_timeout(gap)
+        values.append(raf_pending(page))
+    return max(values)
 
 
 def answer_key() -> dict[str, str]:
@@ -359,7 +364,9 @@ def test_reduced_motion_stops_floating_loop_and_toggles_live_from_map_settings(g
     game_page.add_init_script(RAF_PROBE)
     open_fresh_map(game_page, game_url)
     wait_for_canvas(game_page)
-    assert running(game_page), "默认模式下地图应有持续动画帧"
+    game_page.wait_for_function("window.__rafPending.size >= 1")
+    baseline = max_raf_pending(game_page)
+    assert baseline >= 1, "默认模式下地图应有一条持续运行的动画循环"
 
     open_map_settings(game_page)
     reduced = game_page.get_by_role("checkbox", name="减少动态效果", exact=True)
@@ -367,7 +374,8 @@ def test_reduced_motion_stops_floating_loop_and_toggles_live_from_map_settings(g
     expect(game_page.locator("[data-aissop-game]")).to_have_class(re.compile(r"zg-reduced-motion"))
     game_page.get_by_role("button", name="完成", exact=True).click()
     wait_for_canvas(game_page)
-    assert stopped(game_page), "减少动态效果后不应再有持续动画帧"
+    game_page.wait_for_function(f"window.__rafPending.size < {baseline}")
+    assert max_raf_pending(game_page) < baseline, "减少动态效果后不应再有排队中的动画帧"
     assert read_archive(game_page)["settings"]["reducedMotion"] is True
 
     open_map_settings(game_page)
@@ -375,7 +383,7 @@ def test_reduced_motion_stops_floating_loop_and_toggles_live_from_map_settings(g
     expect(game_page.locator("[data-aissop-game]")).not_to_have_class(re.compile(r"zg-reduced-motion"))
     game_page.get_by_role("button", name="完成", exact=True).click()
     wait_for_canvas(game_page)
-    assert running(game_page)
+    game_page.wait_for_function(f"window.__rafPending.size >= {baseline}")
     game_page.reload()
     game_page.wait_for_load_state("networkidle")
     assert read_archive(game_page)["settings"]["reducedMotion"] is False
@@ -527,37 +535,39 @@ def test_fullscreen_enters_and_exits_with_the_game_still_operable(game_page: Pag
     callout(game_page).get_by_role("button", name="跳过引导", exact=True).click()
     world = game_page.get_by_role("region", name="世界地图", exact=True)
     dialog = game_page.get_by_role("dialog", name="设置", exact=True)
+    toggle = dialog.get_by_role("button", name="切换全屏", exact=True)
 
-    def toggle_from_settings() -> None:
+    def switch_fullscreen(enter: bool) -> None:
+        """用真实点击切换全屏，并等待浏览器报告目标状态后再核对按钮文案。"""
+        # headed 模式下全屏切换要求浏览器窗口处于前台：先把页面置前，再触发 Fullscreen API。
+        game_page.bring_to_front()
         open_map_settings(game_page)
-        dialog.get_by_role("button", name="切换全屏", exact=True).click()
-        game_page.wait_for_function("!!document.fullscreenElement")
-        expect(dialog.get_by_role("button", name="切换全屏", exact=True)).to_have_text("退出全屏")
+        expect(toggle).to_have_text("全屏" if enter else "退出全屏")
+        toggle.click()
+        game_page.wait_for_function(("!!" if enter else "!") + "document.fullscreenElement")
+        expect(toggle).to_have_text("退出全屏" if enter else "全屏")
         dialog.get_by_role("button", name="完成", exact=True).click()
         expect(dialog).to_have_count(0)
 
-    toggle_from_settings()
+    switch_fullscreen(enter=True)
     game_page.get_by_role("button", name="终端裂谷", exact=True).click()
     expect(game_page.get_by_role("button", name="开始试炼", exact=True)).to_be_visible()
     shot(game_page, "t15-fullscreen-1366", key=True)
     game_page.get_by_role("button", name="返回主菜单", exact=True).click()
     game_page.get_by_role("button", name="继续远征", exact=True).click()
     expect(world).to_be_visible()
-    # 退出全屏：按钮文案回到「全屏」，舞台尺寸回到等比缩放（1366×768 下为 1600×900 的 0.853 倍）。
-    open_map_settings(game_page)
-    expect(dialog.get_by_role("button", name="切换全屏", exact=True)).to_have_text("退出全屏")
-    dialog.get_by_role("button", name="切换全屏", exact=True).click()
-    game_page.wait_for_function("!document.fullscreenElement")
-    expect(dialog.get_by_role("button", name="切换全屏", exact=True)).to_have_text("全屏")
-    dialog.get_by_role("button", name="完成", exact=True).click()
+    # 退出全屏：舞台尺寸回到等比缩放（1366×768 下为 1600×900 的 0.853 倍）。
+    switch_fullscreen(enter=False)
     frame_box = game_page.locator("[data-game-frame]").bounding_box()
     assert frame_box is not None and abs(frame_box["height"] - 768) < 2 and abs(frame_box["width"] - 1365.3) < 2
 
+    # Chromium 在退出全屏后的约 1 秒内会忽略新的全屏请求（防止页面立刻把玩家锁回全屏），窄屏复测前稍等。
+    game_page.wait_for_timeout(1500)
     game_page.set_viewport_size({"width": 390, "height": 844})
-    toggle_from_settings()
+    switch_fullscreen(enter=True)
     world.get_by_role("button", name="终端裂谷", exact=True).click()
     expect(game_page.get_by_role("button", name="进入情报站", exact=True)).to_be_visible()
-    toggle_from_settings()
+    switch_fullscreen(enter=False)
     assert game_page.evaluate("!document.fullscreenElement") is True
     expect(world.get_by_role("button", name="进入情报站", exact=True)).to_be_visible()
 
@@ -620,17 +630,20 @@ def instant_document_event(page: Page, game_present: bool) -> None:
 
 
 def test_hidden_page_and_repeated_instant_navigation_never_stack_animation_frames(game_page: Page, game_url: str) -> None:
-    """页面隐藏时停止动画帧、恢复可见后继续；反复即时导航离开再回来只保留一套地图与一条动画循环。"""
+    """页面隐藏时停止动画帧、恢复可见后继续；反复即时导航离开再回来只保留一套地图与一条动画循环。
+    判据是“已排队的动画帧回调数”：一条运行中的循环恒占 1 个名额，隐藏或销毁即释放，叠加循环会稳定显示 2 以上。"""
     game_page.add_init_script(RAF_PROBE)
     game_page.add_init_script(VISIBILITY_PROBE)
     open_fresh_map(game_page, game_url)
     wait_for_canvas(game_page)
-    baseline = raf_delta(game_page)
-    assert baseline >= 8
+    game_page.wait_for_function("window.__rafPending.size >= 1")
+    baseline = max_raf_pending(game_page)
+    assert baseline >= 1
     game_page.evaluate("window.__setHidden(true)")
-    assert stopped(game_page), "页面隐藏后不应继续渲染动画帧"
+    game_page.wait_for_function(f"window.__rafPending.size < {baseline}")
+    assert max_raf_pending(game_page) < baseline, "页面隐藏后不应继续排队动画帧"
     game_page.evaluate("window.__setHidden(false)")
-    assert running(game_page), "恢复可见后应继续渲染"
+    game_page.wait_for_function(f"window.__rafPending.size >= {baseline}")
 
     for _ in range(3):
         instant_document_event(game_page, game_present=False)
@@ -639,14 +652,16 @@ def test_hidden_page_and_repeated_instant_navigation_never_stack_animation_frame
         expect(game_page.locator("[data-aissop-game]")).to_have_count(1)
         game_page.get_by_role("button", name="继续远征", exact=True).click()
         wait_for_canvas(game_page)
-        assert raf_delta(game_page) <= baseline * 1.5 + 4, "重复进入不得叠加动画循环"
+        game_page.wait_for_function("window.__rafPending.size >= 1")
+        assert max_raf_pending(game_page) <= baseline, "重复进入不得叠加动画循环"
     expect(game_page.locator(".zg-render-host")).to_have_count(1)
     expect(game_page.locator("canvas.zg-map-canvas")).to_have_count(1)
     expect(game_page.locator(".zg-node")).to_have_count(11)
     game_page.evaluate("window.__setHidden(true)")
-    assert stopped(game_page)
+    game_page.wait_for_function(f"window.__rafPending.size < {baseline}")
+    assert max_raf_pending(game_page) < baseline
     game_page.evaluate("window.__setHidden(false)")
-    assert running(game_page)
+    game_page.wait_for_function(f"window.__rafPending.size >= {baseline}")
 
 
 def test_every_button_is_real_and_no_placeholder_remains(game_page: Page, game_url: str) -> None:

@@ -390,6 +390,17 @@
       } else if (level.visual === "mirror") {
         shape("path", { d: "M" + x + " " + (y - 43) + " L" + (x + 34) + " " + y + " L" + x + " " + (y + 43) + " L" + (x - 34) + " " + y + "Z", fill: color, stroke: "#e6fff8", "stroke-width": 3 });
         shape("path", { d: "M" + (x - 18) + " " + (y + 5) + " L" + x + " " + (y - 25) + " L" + (x + 18) + " " + (y + 5), fill: "none", stroke: "#176773", "stroke-width": 5 });
+      } else if (level.visual === "boot") {
+        shape("ellipse", { cx: x, cy: y + 22, rx: 30, ry: 10, fill: color, stroke: "#f7fbd6", "stroke-width": 2 });
+        shape("path", { d: "M" + (x - 22) + " " + (y + 22) + " V" + (y - 18) + " A22 22 0 0 1 " + (x + 22) + " " + (y - 18) + " V" + (y + 22), fill: "none", stroke: color, "stroke-width": 9 });
+        shape("path", { d: "M" + x + " " + (y - 6) + " L" + (x + 9) + " " + y + " L" + x + " " + (y + 6) + " L" + (x - 9) + " " + y + "Z", fill: "#ffffff", stroke: "#5b6a1f", "stroke-width": 2 });
+      } else if (level.visual === "tower") {
+        shape("rect", { x: x - 26, y: y + 4, width: 52, height: 26, rx: 4, fill: color, stroke: "#ffe3ec", "stroke-width": 2 });
+        shape("rect", { x: x - 17, y: y - 22, width: 34, height: 30, rx: 4, fill: "#6d7cff", stroke: "#dfe3ff", "stroke-width": 2 });
+        shape("rect", { x: x - 10, y: y - 40, width: 20, height: 20, rx: 3, fill: color, stroke: "#ffe3ec", "stroke-width": 2 });
+        shape("path", { d: "M" + x + " " + (y - 54) + " L" + (x + 7) + " " + (y - 40) + " H" + (x - 7) + "Z", fill: "#ffffff" });
+        shape("rect", { x: x - 36, y: y - 10, width: 9, height: 9, fill: "#ff6f9f" });
+        shape("rect", { x: x + 27, y: y - 2, width: 9, height: 9, fill: "#ff6f9f" });
       } else {
         shape("circle", { cx: x, cy: y, r: 17, fill: color, stroke: "#dfffff", "stroke-width": 3 });
         shape("path", { d: "M" + x + " " + (y - 46) + " L" + (x - 22) + " " + (y + 24) + " L" + (x + 22) + " " + (y + 24) + "Z", fill: color, opacity: "0.7" });
@@ -490,6 +501,31 @@
         var mirrorRing = structure(new THREE.TorusGeometry(1.3, 0.09, 8, 40), 0xb5ffe8);
         mirrorRing.position.y = 1.45;
         mirrorRing.rotation.x = Math.PI / 3;
+      } else if (level.visual === "boot") {
+        /* 引导之门：首扇区圆盘托起一道直立的门环与引导核心。 */
+        var platter = structure(new THREE.CylinderGeometry(0.95, 1.05, 0.14, 24), 0xe6f59a);
+        platter.position.y = 0.32;
+        var sector = structure(new THREE.CylinderGeometry(0.5, 0.6, 0.1, 24, 1, false, 0, Math.PI / 3), 0xffffff);
+        sector.position.y = 0.44;
+        var bootRing = structure(new THREE.TorusGeometry(0.82, 0.11, 8, 36), 0xf3f7b5);
+        bootRing.position.y = 1.28;
+        var bootCore = structure(new THREE.OctahedronGeometry(0.3), 0xffffff);
+        bootCore.position.y = 1.28;
+      } else if (level.visual === "tower") {
+        /* 进程高塔：逐层收窄的进程塔身与环绕的线程单元。 */
+        var towerBase = structure(new THREE.BoxGeometry(1.1, 0.9, 1.1), 0xffc9d9);
+        towerBase.position.y = 0.45;
+        var towerMid = structure(new THREE.BoxGeometry(0.8, 1, 0.8), 0x6d7cff);
+        towerMid.position.y = 1.4;
+        var towerTop = structure(new THREE.BoxGeometry(0.5, 0.8, 0.5), 0xffc9d9);
+        towerTop.position.y = 2.3;
+        var spire = structure(new THREE.ConeGeometry(0.18, 0.6, 6), 0xffffff);
+        spire.position.y = 3;
+        [0, 1, 2, 3].forEach(function (threadIndex) {
+          var thread = structure(new THREE.BoxGeometry(0.22, 0.22, 0.22), 0xff6f9f);
+          var angle = threadIndex * Math.PI / 2;
+          thread.position.set(Math.cos(angle) * 0.95, 1.4 + (threadIndex % 2) * 0.3, Math.sin(angle) * 0.95);
+        });
       } else {
         var tower = structure(new THREE.ConeGeometry(radius * 0.25, radius * 1.05, 5), 0x8af9ff);
         tower.position.y = radius * 0.52;
@@ -1319,7 +1355,7 @@
     topbar.appendChild(actions);
     screen.appendChild(topbar);
     screen.appendChild(element("h2", "zg-map-title", "曙光港区 · 系统中枢"));
-    screen.appendChild(element("p", "zg-map-caption", "沿六处主线节点恢复城市信号；管线铸厂旁的自动化工坊为独立支线。"));
+    screen.appendChild(element("p", "zg-map-caption", "沿八处主线节点恢复城市信号；管线铸厂旁的自动化工坊为独立支线。"));
     if (notice) {
       var mapNotice = element("p", "zg-map-notice", notice);
       mapNotice.setAttribute("role", "status");

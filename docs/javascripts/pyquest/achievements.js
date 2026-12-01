@@ -17,6 +17,9 @@
  * PyQuestAchievements.evaluate(state) → { ids: string[]（已满足的 id，表序）, progress: { [id]: 进度 } }
  * PyQuestAchievements.unlocked(state) → string[]（= evaluate(state).ids）
  * PyQuestAchievements.title(state) → 称号：最近一次解锁的成就名称；没有则 ""
+ * PyQuestAchievements.claim(state, id) → { ok, reason, message, coins }
+ *   已解锁且未领取 → achievements.claimed.push(id) + PyQuestCore.grantCoins(档位金币)，只发一次；
+ *   reason ∈ "" | "unknown" | "locked" | "claimed"，失败一律不改档
  *
  * 状态模块 'achievements'（GDD §13 的 achievements.claimed + 本模块的 stats / queue）
  *   achievements.claimed  string[]   已领取的成就 id（导入时必须是当前已满足 id 的子集，否则拒绝）
@@ -225,6 +228,19 @@
   }
   function unlocked(state) { return evaluate(state).ids; }
 
+  // 领取一次：只对「已解锁且未领取」发放档位金币；金币唯一出入口 grantCoins（内部落盘 + 刷新 HUD）
+  function claim(state, id) {
+    var a = byId(id);
+    if (!state || typeof state !== "object") return { ok: false, reason: "unknown", message: "没有冒险档案", coins: 0 };
+    if (!a) return { ok: false, reason: "unknown", message: "没有这项成就", coins: 0 };
+    if (claimedOf(state).indexOf(id) >= 0) return { ok: false, reason: "claimed", message: "「" + a.name + "」的奖励已经领取过了", coins: 0 };
+    if (!a.test(state)) return { ok: false, reason: "locked", message: "「" + a.name + "」尚未解锁", coins: 0 };
+    Core.ensureArchiveShape(state);
+    state.achievements.claimed.push(id);
+    var coins = Core.grantCoins(state, TIERS[a.tier].reward);
+    return { ok: true, reason: "", message: "已领取「" + a.name + "」· 金币 +" + coins, coins: coins };
+  }
+
   function title(state) {
     var stats = statsOf(state);
     var last = typeof stats.lastUnlock === "string" ? byId(stats.lastUnlock) : null;
@@ -307,6 +323,10 @@
     var art = window.PyQuestArt;
     return art && art.icon ? art.icon(name, className) : null;
   }
+  function play(name) {
+    var audio = window.PyQuestAudio;
+    if (audio && typeof audio.play === "function") audio.play(name);
+  }
   function progressText(p) {
     if (p.pending) return "即将开放";
     if (p.unit === "star") return "★ " + p.done + " / " + p.total;
@@ -314,7 +334,7 @@
     return p.done + " / " + p.total;
   }
 
-  function buildItem(state, a, result, claimed) {
+  function buildItem(state, a, result, claimed, onClaim) {
     var done = result.ids.indexOf(a.id) >= 0;
     var isClaimed = claimed.indexOf(a.id) >= 0;
     var li = Core.element("li", "pq-hall__item");
@@ -324,7 +344,7 @@
     var tier = TIERS[groupOf(a)];
     var glyph = icon(tier.icon, "pq-hall__icon");
     if (glyph) li.appendChild(glyph);
-    var body = Core.element("div", "pq-hall__body");
+    var body = Core.element("div", "pq-hall__text");
     var name = Core.element("h4", "pq-hall__name");
     var cond = Core.element("p", "pq-hall__cond");
     var line = Core.element("p", "pq-hall__line");
@@ -355,9 +375,15 @@
       var reward = TIERS[a.tier].reward;
       var btn = Core.button("领取 " + reward + " 金币", "pq-btn pq-btn--sm pq-btn--primary pq-hall__claim");
       btn.setAttribute("data-pq-claim-ach", a.id);
+      btn.addEventListener("click", function () { onClaim(a, li, btn); });
       li.appendChild(btn);
     }
     return li;
+  }
+
+  function summaryText(result, claimed) {
+    var claimable = result.ids.filter(function (id) { return claimed.indexOf(id) < 0; }).length;
+    return "已解锁 " + result.ids.length + " / " + LIST.length + " 项成就" + (claimable ? " · " + claimable + " 项可领取金币" : "");
   }
 
   function buildHall(game, returnTo) {
@@ -382,12 +408,39 @@
     titleValue.setAttribute("data-pq-title", "");
     titleLine.appendChild(titleValue);
     head.appendChild(titleLine);
-    var claimable = result.ids.filter(function (id) { return claimed.indexOf(id) < 0; }).length;
-    var summary = Core.element("p", "pq-hall__summary",
-      "已解锁 " + result.ids.length + " / " + LIST.length + " 项成就" + (claimable ? " · " + claimable + " 项可领取金币" : ""));
+    var summary = Core.element("p", "pq-hall__summary", summaryText(result, claimed));
     summary.setAttribute("data-pq-hall-summary", "");
     head.appendChild(summary);
     section.appendChild(head);
+
+    var status = Core.element("div", "pq-status");
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.setAttribute("data-pq-status", "");
+    var alert = Core.element("div", "pq-alert");
+    alert.setAttribute("role", "alert");
+    alert.setAttribute("data-pq-alert", "");
+    var actions = Core.element("div", "pq-actions");
+    var backMenu = Core.button("返回主菜单", "pq-btn pq-btn--ghost", function () { game.showMenu(); });
+    actions.appendChild(backMenu);
+    if (returnTo === "map") {
+      actions.insertBefore(Core.button("返回地图", "pq-btn pq-btn--primary", function () { game.showMap(); }), actions.firstChild);
+    }
+
+    // 领取：就地换掉这一条（不整屏重绘，保留滚动位置），焦点移到下一条可领取的按钮
+    function onClaim(a, li, btn) {
+      var verdict = claim(game.state, a.id);
+      if (!verdict.ok) { alert.textContent = verdict.message; return; }
+      var fresh = evaluate(game.state);
+      var replacement = buildItem(game.state, a, fresh, claimedOf(game.state), onClaim);
+      li.replaceWith(replacement);
+      summary.textContent = summaryText(fresh, claimedOf(game.state));
+      status.textContent = verdict.message;
+      play("coin");
+      var buttons = Array.prototype.slice.call(section.querySelectorAll("[data-pq-claim-ach]"));
+      var next = buttons.filter(function (b) { return (b.compareDocumentPosition(replacement) & Node.DOCUMENT_POSITION_PRECEDING) !== 0; })[0] || buttons[0];
+      (next || (returnTo === "map" ? actions.firstChild : backMenu)).focus();
+    }
 
     var body = Core.element("div", "pq-hall__body");
     GROUPS.forEach(function (key) {
@@ -405,27 +458,13 @@
       group.appendChild(heading);
       var list = Core.element("ul", "pq-hall__list");
       list.setAttribute("role", "list");
-      items.forEach(function (a) { list.appendChild(buildItem(state, a, result, claimed)); });
+      items.forEach(function (a) { list.appendChild(buildItem(state, a, result, claimed, onClaim)); });
       group.appendChild(list);
       body.appendChild(group);
     });
     section.appendChild(body);
-
-    var status = Core.element("div", "pq-status");
-    status.setAttribute("role", "status");
-    status.setAttribute("aria-live", "polite");
-    status.setAttribute("data-pq-status", "");
-    var alert = Core.element("div", "pq-alert");
-    alert.setAttribute("role", "alert");
-    alert.setAttribute("data-pq-alert", "");
     section.appendChild(status);
     section.appendChild(alert);
-    var actions = Core.element("div", "pq-actions");
-    actions.appendChild(Core.button("返回主菜单", "pq-btn pq-btn--ghost", function () { game.showMenu(); }));
-    if (returnTo === "map") {
-      var back = Core.button("返回地图", "pq-btn pq-btn--primary", function () { game.showMap(); });
-      actions.insertBefore(back, actions.firstChild);
-    }
     section.appendChild(actions);
     Core.hooks.runAfter("showHall", game);
     return section;
@@ -452,6 +491,7 @@
     evaluate: evaluate,
     unlocked: unlocked,
     title: title,
+    claim: claim,
     ensureState: ensureState,
     validateArchive: validateArchive,
   };

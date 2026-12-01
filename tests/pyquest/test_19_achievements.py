@@ -92,8 +92,8 @@ def base_archive(levels: dict | None = None, labs: dict | None = None, **overrid
     return archive
 
 
-def cleared(correct: int = 10, **kw) -> dict:
-    return level_entry(best(correct=correct, **kw))
+def cleared(correct: int = 10, *, journey: bool = False, **kw) -> dict:
+    return level_entry(best(correct=correct, **kw), journey=journey)
 
 
 # ---------------------------------------------------------------- 小工具
@@ -279,3 +279,84 @@ def test_hall_lists_all_28_achievements_grouped_by_tier_with_public_progress(pyq
     expect(hall(pyquest_page)).to_be_visible()
     expect(hall(pyquest_page).get_by_role("button", name="返回地图", exact=True)).to_have_count(0), "从主菜单进来只回主菜单"
     assert "showHall" in pyquest_page.evaluate("PyQuestCore.SCREEN_NAMES"), "屏幕名登记在 SCREEN_NAMES"
+
+
+# ---------------------------------------------------------------- 领取：一次、按档位、落盘
+
+
+def test_w06_perfect_unlocks_ethics_three_and_claim_pays_the_tier_reward_once(pyquest_page: Page, pyquest_url: str) -> None:
+    """W06 完美通关（无协助满分）→ 伦理三问 解锁（阶段档 50 金币）；「领取 50 金币」只发一次：
+    金币 100 → 150、achievements.claimed 落盘、条目变「已领取」且按钮消失、状态区播报；
+    刷新后仍是已领取；再调 PyQuestAchievements.claim 返回 0 不改档。旧档案没有解锁顺序时称号退回表里最后一条已解锁的。"""
+    levels = {"w01": cleared(8), "w06": cleared(10, perfect=True)}
+    load_archive(pyquest_page, pyquest_url, base_archive(levels, coins=100))
+    assert pyquest_page.evaluate("PyQuestAchievements.unlocked(PyQuestGame.active.state)") == ["first-step", "first-perfect", "ethics-three"]
+    region = open_hall_from_map(pyquest_page)
+    expect(region.locator("[data-pq-title]")).to_have_text("伦理三问")
+    expect(region.locator("[data-pq-hall-summary]")).to_have_text("已解锁 3 / 28 项成就 · 3 项可领取金币")
+
+    row = item(pyquest_page, "ethics-three")
+    expect(row).to_have_attribute("data-pq-state", "unlocked")
+    row.get_by_role("button", name="领取 50 金币", exact=True).click()
+    expect(row).to_have_attribute("data-pq-state", "claimed")
+    expect(row).to_contain_text("已领取")
+    expect(row.get_by_role("button")).to_have_count(0)
+    expect(region.locator("[data-pq-status]")).to_contain_text("已领取「伦理三问」")
+    expect(pyquest_page.locator(f"{GAME} [data-pq-coin-value]")).to_have_text("150")
+    expect(region.locator("[data-pq-hall-summary]")).to_have_text("已解锁 3 / 28 项成就 · 2 项可领取金币")
+    archive = read_archive(pyquest_page)
+    assert archive["coins"] == 150 and archive["achievements"]["claimed"] == ["ethics-three"]
+    assert validate_in_browser(pyquest_page, archive) == "ok"
+    assert claim_button(pyquest_page, "first-step").inner_text().startswith("领取 30"), "入门档 30 金币，其它已解锁的仍可领"
+
+    again = pyquest_page.evaluate("PyQuestAchievements.claim(PyQuestGame.active.state, 'ethics-three')")
+    assert again == {"ok": False, "reason": "claimed", "coins": 0, "message": again["message"]} and again["message"]
+    locked = pyquest_page.evaluate("PyQuestAchievements.claim(PyQuestGame.active.state, 'all-stars')")
+    assert locked["ok"] is False and locked["reason"] == "locked" and locked["coins"] == 0
+    assert read_archive(pyquest_page)["coins"] == 150 and read_archive(pyquest_page)["achievements"]["claimed"] == ["ethics-three"]
+
+    pyquest_page.reload()
+    pyquest_page.wait_for_load_state("networkidle")
+    pyquest_page.get_by_role("button", name="继续游戏", exact=True).click()
+    expect(open_hall_from_map(pyquest_page).locator("[data-pq-ach='ethics-three']")).to_have_attribute("data-pq-state", "claimed")
+    expect(pyquest_page.locator(f"{GAME} [data-pq-coin-value]")).to_have_text("150")
+
+
+# ---------------------------------------------------------------- 表里的聚合条件：裂隙 / 旅程 / 皮肤 / 实验室
+
+
+def test_rift_walker_all_journeys_and_collector_follow_the_gdd_table(pyquest_page: Page, pyquest_url: str) -> None:
+    """5 关裂隙完成 → 裂隙行者；16 个课程旅程完成 → 课堂常客；集齐 7 款集市皮肤 → 收藏家（隐藏：解锁后才显示名称与条件）；
+    工匠诊所的虚拟环境诊所场景完成 → 环境医生；RAG 检索台场景尚未落地 → 手搓 RAG 显示「即将开放」。
+    期望集按 GDD §12 在这里用 Python 从夹具独立推出。"""
+    levels = {week: cleared(8, journey=True) for week in WEEKS}
+    for week in WEEKS[:5]:
+        levels[week]["rift"] = {"completed": True, "completions": 1, "bestCorrect": 0, "draft": None}
+    labs = {"lab-m4": lab_entry("lab-m4", ["m4-venv-conflict"]), "lab-m2": lab_entry("lab-m2", ["m2-objects", "m2-base64"])}
+    load_archive(pyquest_page, pyquest_url, base_archive(levels, labs, skins=["default", *SHOP_SKINS[:6]]))
+
+    # 16 关都有试炼记录：first-step / full-clear / 答辩三问（W16 有记录）+ 课堂常客 + 裂隙行者 + 动手派 + 环境医生
+    expected = {"first-step", "full-clear", "defense-three", "all-journeys", "rift-walker", "first-lab", "venv-doctor"}
+    ids = pyquest_page.evaluate("PyQuestAchievements.unlocked(PyQuestGame.active.state)")
+    assert set(ids) == expected, ids
+    assert ids == [a[0] for a in GDD_ACHIEVEMENTS if a[0] in expected], "evaluate 按表序返回"
+    assert pyquest_page.evaluate("PyQuestAchievements.evaluate(PyQuestGame.active.state).progress['collector']") == {"done": 6, "total": 7}
+    region = open_hall_from_map(pyquest_page)
+    expect(item(pyquest_page, "rift-walker")).to_have_attribute("data-pq-state", "unlocked")
+    expect(item(pyquest_page, "rift-walker").locator("[data-pq-progress]")).to_have_text("5 / 5")
+    expect(item(pyquest_page, "all-journeys")).to_have_attribute("data-pq-state", "unlocked")
+    expect(item(pyquest_page, "all-stars").locator("[data-pq-progress]")).to_have_text("0 / 16"), "2 星不算 3 星"
+    hidden = item(pyquest_page, "collector")
+    expect(hidden).to_have_attribute("data-pq-state", "locked")
+    assert "收藏家" not in hidden.text_content() and "皮肤" not in hidden.text_content()
+    expect(item(pyquest_page, "rag-handmade").locator("[data-pq-progress]")).to_have_text("即将开放")
+    expect(item(pyquest_page, "rag-handmade")).to_have_attribute("data-pq-state", "locked")
+    expect(item(pyquest_page, "all-labs").locator("[data-pq-progress]")).to_have_text("3 / 12"), "注册表共 12 个场景"
+
+    # 补齐第 7 款皮肤 → 收藏家 解锁：隐藏组里露出名称与条件，可领取 50 金币（隐藏成就档位 = 阶段）
+    pyquest_page.evaluate("() => { PyQuestGame.active.state.skins.push('sunburst'); PyQuestCore.saveArchive(PyQuestGame.active.state); PyQuestGame.active.showHall('map'); }")
+    hidden = item(pyquest_page, "collector")
+    expect(hidden).to_have_attribute("data-pq-state", "unlocked")
+    expect(hidden.locator(".pq-hall__name")).to_have_text("收藏家")
+    expect(hidden.locator(".pq-hall__cond")).to_have_text("集齐集市全部皮肤")
+    expect(hidden.get_by_role("button", name="领取 50 金币", exact=True)).to_be_visible()

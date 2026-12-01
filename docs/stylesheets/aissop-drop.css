@@ -1,0 +1,126 @@
+/* 《智域守望》T05 随机掉落：结算掉落面板、待领取列表与规则说明的独立样式。 */
+.zg-drop-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 14px;
+  padding: 14px 20px;
+  border: 1px solid rgba(185, 135, 255, 0.34);
+  border-left: 4px solid var(--zg-violet);
+  border-radius: 12px;
+  background: rgba(16, 31, 51, 0.78);
+}
+.zg-drop-rule {
+  color: #a9bfd8;
+  font-size: 14px;
+}
+.zg-drop-outcome {
+  color: #f4fdff;
+  font-size: 18px;
+  font-weight: 900;
+}
+.zg-drop-outcome.is-inventory {
+  color: #d9c2ff;
+}
+.zg-drop-outcome.is-pending {
+  color: var(--zg-gold);
+}
+.zg-drop-outcome.is-none,
+.zg-drop-outcome.is-not-eligible {
+  color: #8da4bd;
+  font-weight: 600;
+}
+.zg-drop-pity-badge {
+  padding: 4px 10px;
+  border: 1px solid var(--zg-violet);
+  border-radius: 999px;
+  color: #eadcff;
+  background: rgba(185, 135, 255, 0.18);
+  font-size: 13px;
+  font-weight: 900;
+}
+.zg-drop-pity {
+  margin-left: auto;
+  color: #8da4bd;
+  font-size: 13px;
+}
+.zg-rift-result-summary + .zg-drop-result {
+  margin: 14px 0 0;
+}
+.zg-drop-pending {
+  margin-top: 22px;
+  padding: 18px 22px;
+  border: 1px solid rgba(255, 211, 106, 0.3);
+  border-radius: 14px;
+  background: rgba(16, 31, 51, 0.72);
+}
+.zg-drop-pending h3 {
+  margin: 0 0 6px;
+  color: #f4fdff;
+  font-size: 22px;
+}
+.zg-drop-pity-status,
+.zg-drop-pending-empty {
+  margin: 0;
+  color: #a9bfd8;
+  font-size: 14px;
+}
+.zg-drop-pending-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid rgba(84, 244, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(8, 20, 40, 0.6);
+}
+.zg-drop-pending-name {
+  color: var(--zg-gold);
+  font-size: 16px;
+  font-weight: 900;
+}
+.zg-drop-pending-row button:disabled {
+  opacity: 0.7;
+}
+.zg-root .zg-drop-rules {
+  margin-top: 14px;
+  padding: 12px 16px;
+  border: 1px solid rgba(84, 244, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(8, 20, 40, 0.85);
+  color: #a9bfd8;
+  font-size: 13px;
+}
+.zg-root .zg-drop-rules summary {
+  cursor: pointer;
+  color: var(--zg-cyan);
+  font-weight: 700;
+}
+.zg-root .zg-drop-rules ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  line-height: 1.6;
+}
+.zg-root .zg-drop-rules li {
+  color: #a9bfd8;
+  background: none;
+}
+.zg-drop-archive {
+  color: #a9bfd8;
+  font-size: 14px;
+}
+@media (max-width: 700px) {
+  .zg-drop-result {
+    padding: 12px 14px;
+  }
+  .zg-drop-pity {
+    margin-left: 0;
+  }
+  .zg-drop-pending-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

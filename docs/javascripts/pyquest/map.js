@@ -623,7 +623,7 @@
     this.refresh();
     this.enter();
     currentView = this;
-    setAmbient(Campaign.regionOf(frontier(this.game.state).id).key);
+    setAmbient(Campaign.regionOf(frontier(this.game.state).id).audioKey);
     return this;
   };
 
@@ -949,10 +949,10 @@
     return api;
   }
 
-  function setAmbient(regionKey) {
-    // 音频工单（#53）接入后：PyQuestAudio.setAmbient(地区键)；缺席时静默
+  function setAmbient(audioKey) {
+    // 音频工单（#46 audio.js）：PyQuestAudio.setAmbient(地区音层键 = region.audioKey)；缺席时静默
     if (window.PyQuestAudio && typeof window.PyQuestAudio.setAmbient === "function") {
-      try { window.PyQuestAudio.setAmbient(regionKey); } catch (error) { console.error("[pyquest] setAmbient", error); }
+      try { window.PyQuestAudio.setAmbient(audioKey); } catch (error) { console.error("[pyquest] setAmbient", error); }
     }
   }
 
@@ -988,7 +988,7 @@
     refresh: function (game) {
       if (!currentView || currentView.game !== game) return false;
       currentView.refresh();
-      setAmbient(Campaign.regionOf(frontier(game.state).id).key);
+      setAmbient(Campaign.regionOf(frontier(game.state).id).audioKey);
       return true;
     },
   };

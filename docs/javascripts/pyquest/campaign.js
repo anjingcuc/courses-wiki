@@ -18,6 +18,7 @@
  *       decks: ["w01.html"], deckTabs: [] }
  *   PyQuestCampaign.REGIONS —— 地区表，键见 REGION_ORDER，每项：
  *     { key, module: "M0", name: "启程营地", accent: "#e07a2f", levels: ["w01"],
+ *       audioKey: "camp"（PyQuestAudio.setAmbient 的地区音层键，audio.js 的词汇表）,
  *       labModule: "m0", labTitle: "提问工坊", center: [x, y] }
  *   levelById(id) → 关卡或 null；regionOf(id) → 地区或 null；
  *   nextLevel(id) / prevLevel(id) → 关卡或 null（表首/表尾为 null）
@@ -69,14 +70,14 @@
   var REGION_ORDER = ["camp", "forge", "crown", "harbor", "fort", "spire", "lair", "triumph"];
 
   var REGIONS = {
-    camp:    { key: "camp",    module: "M0", name: "启程营地", accent: "#e07a2f", levels: ["w01"], labModule: "m0", labTitle: "提问工坊", center: [1380, 4050] },
-    forge:   { key: "forge",   module: "M1", name: "工匠镇",   accent: "#b5651d", levels: ["w02"], labModule: "m1", labTitle: "解释器之旅", center: [380, 3740] },
-    crown:   { key: "crown",   module: "M2", name: "王城核心", accent: "#6b3fa0", levels: ["w03", "w04", "w05"], labModule: "m2", labTitle: "对象空间", center: [1080, 3200] },
-    harbor:  { key: "harbor",  module: "M3", name: "港口渔村", accent: "#2b7bbf", levels: ["w06", "w07"], labModule: "m3", labTitle: "爬虫靶场", center: [1620, 2520] },
-    fort:    { key: "fort",    module: "M4", name: "要塞",     accent: "#5a6b7a", levels: ["w08"], labModule: "m4", labTitle: "工匠诊所", center: [520, 2060] },
-    spire:   { key: "spire",   module: "M5", name: "魔导塔",   accent: "#19b3b3", levels: ["w09", "w10", "w11", "w12", "w13"], labModule: "m5", labTitle: "魔导工坊", center: [1420, 1420] },
-    lair:    { key: "lair",    module: "M6", name: "龙巢迷宫", accent: "#b23a3a", levels: ["w14", "w15"], labModule: "m6", labTitle: "联调哨塔", center: [2040, 760] },
-    triumph: { key: "triumph", module: "M7", name: "凯旋门",   accent: "#d4a017", levels: ["w16"], labModule: "m7", labTitle: "星象台", center: [1200, 330] },
+    camp:    { key: "camp",    module: "M0", audioKey: "camp", name: "启程营地", accent: "#e07a2f", levels: ["w01"], labModule: "m0", labTitle: "提问工坊", center: [1380, 4050] },
+    forge:   { key: "forge",   module: "M1", audioKey: "town", name: "工匠镇",   accent: "#b5651d", levels: ["w02"], labModule: "m1", labTitle: "解释器之旅", center: [380, 3740] },
+    crown:   { key: "crown",   module: "M2", audioKey: "capital", name: "王城核心", accent: "#6b3fa0", levels: ["w03", "w04", "w05"], labModule: "m2", labTitle: "对象空间", center: [1080, 3200] },
+    harbor:  { key: "harbor",  module: "M3", audioKey: "harbor", name: "港口渔村", accent: "#2b7bbf", levels: ["w06", "w07"], labModule: "m3", labTitle: "爬虫靶场", center: [1620, 2520] },
+    fort:    { key: "fort",    module: "M4", audioKey: "fortress", name: "要塞",     accent: "#5a6b7a", levels: ["w08"], labModule: "m4", labTitle: "工匠诊所", center: [520, 2060] },
+    spire:   { key: "spire",   module: "M5", audioKey: "tower", name: "魔导塔",   accent: "#19b3b3", levels: ["w09", "w10", "w11", "w12", "w13"], labModule: "m5", labTitle: "魔导工坊", center: [1420, 1420] },
+    lair:    { key: "lair",    module: "M6", audioKey: "lair", name: "龙巢迷宫", accent: "#b23a3a", levels: ["w14", "w15"], labModule: "m6", labTitle: "联调哨塔", center: [2040, 760] },
+    triumph: { key: "triumph", module: "M7", audioKey: "arch", name: "凯旋门",   accent: "#d4a017", levels: ["w16"], labModule: "m7", labTitle: "星象台", center: [1200, 330] },
   };
 
   /* ---------- 关卡表（week-map.json 的发布侧副本；坐标为 WORLD 像素） ---------- */

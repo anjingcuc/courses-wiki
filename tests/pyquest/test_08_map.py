@@ -171,6 +171,7 @@ def test_fresh_archive_shows_continent_with_only_w01_available_and_pans_to_front
     assert pyquest_page.evaluate("PyQuestMap.stateOf(PyQuestGame.active.state, 'w01')") == "available"
     avatar = region.locator("[data-pq-avatar]")
     expect(avatar).to_have_attribute("data-pq-level", "w01")
+    assert pyquest_page.evaluate("window.PyQuestAudio && PyQuestAudio.region") == "camp", "地区音层跟随前沿所在地区（#46 audio.js 的键）"
 
     # 自动平移：动画落定后前沿节点落在舞台视口内，且处于细节缩放（不是总览）
     x, y, scale = wait_view_settled(pyquest_page)
@@ -262,6 +263,7 @@ def test_mastered_levels_and_level_panel_cross_ref(pyquest_page: Page, pyquest_u
     expect(node(pyquest_page, "w04").locator(".pq-node__stars [data-pq-star='on']")).to_have_count(2)
     expect(node(pyquest_page, "w09")).to_have_class(re.compile(r"\bis-available\b"))
     expect(node(pyquest_page, "w10")).to_have_class(re.compile(r"\bis-locked\b"))
+    assert pyquest_page.evaluate("PyQuestAudio.region") == "tower", "前沿 W09 在魔导塔：切到塔内铃声音层"
     wait_view_settled(pyquest_page)
 
     node(pyquest_page, "w09").click()

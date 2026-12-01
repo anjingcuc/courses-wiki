@@ -21,7 +21,7 @@
   var jsRoot = me ? new URL("./", me.src).href : "";          // .../javascripts/
   var siteRoot = jsRoot ? new URL("../", jsRoot).href : "";   // 站点根（含子路径）
 
-  var VER = "2"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增
+  var VER = "3"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增
 
   /* 有序样式表：后出现的可以覆盖先出现的 */
   var STYLES = [
@@ -34,6 +34,7 @@
   var MODULES = [
     "javascripts/pyquest/core.js",
     "javascripts/pyquest/game.js",
+    "javascripts/pyquest/audio.js",
     "javascripts/pyquest/campaign.js",
     "javascripts/pyquest/map.js",
   ];

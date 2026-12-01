@@ -1,0 +1,86 @@
+{
+  "week": "w11",
+  "title": "RAG 实战与多模态",
+  "decks": ["w11.html"],
+  "deckTabs": [],
+  "beats": [
+    {
+      "id": "w11-b01",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "塔顶的星象仪把上周的原理照进了现实：切分、向量化、检索、拼接、生成——今天不画图了，用 numpy 把它搭成真能用的东西：一个能回答课程 FAQ 的知识库问答机器人，不用任何框架。然后串起一条多模态链路：让 AI 看图、再开口说话。"
+    },
+    {
+      "id": "w11-b02",
+      "kind": "point",
+      "title": "今日目标：课程 FAQ 问答机器人，为什么不用 LangChain",
+      "body": "课程文档 ×N 份 → numpy 向量库 → 提问「作业怎么提交」→ 检索 top-3 → 基于资料的回答。为什么不用 LangChain？框架把每一步都藏进黑盒——课程要求每一行都看得见、改得动：numpy + openai SDK 就是全部依赖。理解了原理，框架只是「别人替你写好的循环」。"
+    },
+    {
+      "id": "w11-b03",
+      "kind": "code",
+      "title": "阶段一：离线建库",
+      "code": "import numpy as np\n\n# 1) 文档 → 切块（chunking）\nchunks = split_docs(docs, size=200)        # 按段落/长度切\n\n# 2) 每块 → 向量（Embedding API，一次性）\nvecs = np.array([embed(c.text) for c in chunks])   # (N, 1536)\n\nnp.save(\"kb_vectors.npy\", vecs)      # 存下来，下次不用重新算钱",
+      "note": "chunk 大小的影响：太大 → 检索不精准，太小 → 上下文破碎——这是可调参数，不是玄学。建库是离线的：文档更新才需要重跑；向量存成 .npy，下次不重新算钱。"
+    },
+    {
+      "id": "w11-b04",
+      "kind": "code",
+      "title": "阶段二：在线检索 + 生成",
+      "code": "def cosine(a, b):                          # 余弦相似度：方向越一致越相关\n    return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))\n\ndef answer(question, k=3):\n    qv = embed(question)\n    scores = [ cosine(qv, v) for v in vecs ]       # 全库打分\n    top = np.argsort(scores)[::-1][:k]            # 取 top-k\n\n    context = \"\\n\\n\".join(chunks[i].text for i in top)\n    return llm_chat(\n        f\"基于以下资料回答问题，没有依据就说不知道：\\n\\n{context}\\n\\n问题：{question}\"\n    )",
+      "note": "检索质量 = RAG 质量的上限——检索错了，生成再好也是错。课堂调参实验：改 k（2→5）、改 chunk 大小，观察命中变化。上周的 llm_chat() 在这里直接复用——它就是为 W10–W13 准备的基础设施。"
+    },
+    {
+      "id": "w11-b05",
+      "kind": "check",
+      "q": "建库时把 chunk 大小从 200 字调到 2000 字，最可能出现什么？",
+      "opts": [
+        "检索一定更准，因为每个 chunk 信息更多",
+        "检索变粗：一个大块里混进无关内容，拼进 prompt 的资料不再精准",
+        "Embedding 费用降为零",
+        "余弦相似度会自动退化成关键词匹配"
+      ],
+      "a": 1,
+      "explain": "chunk 太大 → 检索不精准：命中一块等于把一大段都塞进 prompt，真正相关的那几句被无关内容淹没；太小 → 上下文破碎。它是可调参数——用改 k、改 chunk 大小的实验去观察命中变化，而不是凭感觉。"
+    },
+    {
+      "id": "w11-b06",
+      "kind": "playground",
+      "title": "动手：向量检索的直觉（二维「语义地图」上的余弦检索）",
+      "code": "import math\n\n# 用 2 维向量模拟 embedding（真实是上千维，原理相同）\ndocs = {\n    \"课程介绍.docx\":  (0.9, 0.1),\n    \"项目池.md\":      (0.6, 0.8),\n    \"RAG讲义.txt\":    (0.1, 0.95),\n    \"爬虫伦理.txt\":   (-0.8, 0.2),\n}\n\ndef cosine(a, b):\n    dot = sum(x*y for x, y in zip(a, b))\n    na = math.sqrt(sum(x*x for x in a)); nb = math.sqrt(sum(y*y for y in b))\n    return dot / (na * nb)\n\nquestion = (0.85, 0.25)   # 模拟「这门课怎么上？」的向量\n\nranked = sorted(((cosine(question, v), name) for name, v in docs.items()),\n                 key=lambda t: -t[0])\nfor score, name in ranked:\n    bar = \"█\" * int((score + 1) * 15)      # 相似度可视化\n    print(f\"{name:12} {score:+.3f} {bar}\")\n\n# 练习：把 question 改成 (0.0, 0.9)，看谁排第一（模拟「RAG 怎么做」类问题）",
+      "expect": "课程介绍.docx    +0.985 █████████████████████████████\n项目池.md       +0.801 ███████████████████████████\nRAG讲义.txt    +0.381 ████████████████████\n爬虫伦理.txt     -0.862 ██"
+    },
+    {
+      "id": "w11-b07",
+      "kind": "point",
+      "title": "多模态：让 AI 看图与说话",
+      "body": "Vision 看图：图片 → base64 编码（或 URL）放进消息；应用：OCR、图表解读、视觉问答。TTS 说话：文本 → 语音文件（.mp3），程序可直接播放或保存。模态链路设计模式：一个 API 的输出是另一个 API 的输入——课堂演示「图片描述生成器」：读图片 → Vision 生成描述 → TTS 朗读保存。判断力：不是所有场景都要多模态——能用文字说清的，不必强行看图。"
+    },
+    {
+      "id": "w11-b08",
+      "kind": "check",
+      "q": "在 numpy 手搓版 RAG 里，`top = np.argsort(scores)[::-1][:k]` 这一步在做什么？",
+      "opts": [
+        "把向量库存成 .npy 文件",
+        "按余弦分数降序排列后，取前 k 个 chunk 的索引",
+        "为问题计算 embedding",
+        "把过大的 chunk 切小"
+      ],
+      "a": 1,
+      "explain": "argsort 给出升序索引，[::-1] 翻成降序，[:k] 截取前 k 个——这就是 top-k 检索的全部。课堂调参改 k（2→5）改的就是这一刀切在哪；存文件是 np.save，算问题是 embed()，切块是建库阶段的 split_docs。"
+    },
+    {
+      "id": "w11-b09",
+      "kind": "point",
+      "title": "课后练习与下周预告",
+      "body": "课后练习：给迷你知识库加两份自己的文档，测试检索命中；交互演示复习 RAG 流程模拟。下周 W12 AI Agent：从「你问它答」到「它自己决定调什么工具」——手写 ReAct 循环，不用任何框架。"
+    },
+    {
+      "id": "w11-b10",
+      "kind": "scene",
+      "art": "tower",
+      "caption": "问答机器人在塔顶低声回答着课程的问题，每句都有出处。去试炼里证明你分得清离线建库与在线生成、chunk 大小与 top-k、Vision 与 TTS——答完，塔顶的望远镜会指向 W12 的 Agent 之路。"
+    }
+  ],
+  "crossRef": []
+}

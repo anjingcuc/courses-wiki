@@ -1,0 +1,113 @@
+{
+  "week": "w07",
+  "title": "数据可视化与虚拟环境",
+  "decks": ["w07.html", "w07-venv.html"],
+  "deckTabs": ["A 段 · 数据可视化", "B 段 · 虚拟环境与依赖管理"],
+  "beats": [
+    {
+      "id": "w07-b01",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "港口的清晨，上周撒下的渔网已经收回来了——满满一筐爬虫结果。可数据堆在筐里不会自己说话。本周分两段走完：A 段把这一筐记录变成 DataFrame，检查清洗、筛选聚合，最后画出一张能解释的图；B 段给项目搭一间独立的工坊，让依赖有边界、换台机器也能重跑。先上码头，把数据放到桌上。"
+    },
+    {
+      "id": "w07-b02",
+      "kind": "code",
+      "title": "爬虫结果 → DataFrame：先把数据放在桌上",
+      "code": "import pandas as pd\n\nrecords = [\n    {\"city\": \"北京\", \"date\": \"2026-06-01\", \"temperature\": 28},\n    {\"city\": \"北京\", \"date\": \"2026-06-02\", \"temperature\": 30},\n    {\"city\": \"北京\", \"date\": \"2026-06-03\", \"temperature\": None},\n    {\"city\": \"上海\", \"date\": \"2026-06-01\", \"temperature\": 26},\n    {\"city\": \"上海\", \"date\": \"2026-06-02\", \"temperature\": 27},\n    {\"city\": \"上海\", \"date\": \"2026-06-03\", \"temperature\": 29},\n    {\"city\": \"广州\", \"date\": \"2026-06-01\", \"temperature\": 31},\n    {\"city\": \"广州\", \"date\": \"2026-06-02\", \"temperature\": 32},\n    {\"city\": \"广州\", \"date\": \"2026-06-03\", \"temperature\": 33},\n]\ndf = pd.DataFrame(records)\nprint(df.shape)  # (9, 3)",
+      "note": "records 是 list[dict]，正是 W06 爬虫解析后的形状；DataFrame 就是代码里的那张表——9 行 × 3 列，其中北京 06-03 的温度缺失。真实项目里可以换成你上周实际爬取并整理的数据；这里直接写出 9 条，不联网、不依赖不存在的 CSV。"
+    },
+    {
+      "id": "w07-b03",
+      "kind": "point",
+      "title": "先检查，再清洗：缺失不是 0℃",
+      "body": "检查有顺序：看样品 → 看结构 → 看分布 → 找缺失。`head(3)` 看前几行长什么样，`info()` 看列、非空数量与 dtype，`describe()` 看数值分布，`isna().sum()` 数每列缺失几个——四种检查互相补充，谁也不代替谁。清洗决策：用 `pd.to_numeric(..., errors=\"coerce\")` 把温度列统一成数值，再 `dropna(subset=[\"temperature\"])` 删掉缺失行，9 行变 8 行。r03 没有温度，不能当作 0℃，也不凭空补值——因为要回答的是「已观测温度的均值」。其他问题可能适合 `fillna`，但必须有业务依据。",
+      "code": "df[\"temperature\"] = pd.to_numeric(df[\"temperature\"], errors=\"coerce\")\nclean_df = df.dropna(subset=[\"temperature\"]).copy()\nprint(clean_df.shape)  # (8, 3)"
+    },
+    {
+      "id": "w07-b04",
+      "kind": "code",
+      "title": "筛选、groupby、排序：每次变形都看输出",
+      "code": "hot_df = clean_df[clean_df[\"temperature\"] >= 30]\n\ncity_mean = (\n    clean_df.groupby(\"city\")[\"temperature\"]\n    .mean()\n    .round(1)\n    .sort_values(ascending=False)\n)\ncity_mean_df = city_mean.rename(\"avg_temperature\").reset_index()\n\nprint(hot_df)        # 4 行：仍是一批观测记录\nprint(city_mean_df)  # 3 行：每行是一个城市",
+      "note": "筛选保留符合条件的行（hot_df 4 行：北京 06-02 的 30℃ 与广州三条）；groupby 改变汇总粒度（8 条有效记录 → 3 个城市）；sort_values 只改顺序。降序结果：广州 32.0 · 北京 29.0 · 上海 27.3——北京的均值只用 28、30 两条有效记录，缺失行没有变成 0。若对 hot_df 分组，回答的就变成「高温记录均值」，不再是全量均值。"
+    },
+    {
+      "id": "w07-b05",
+      "kind": "demo",
+      "title": "交互① 数据变形器：read → clean → group → plot/save",
+      "src": "/python/demos/w07-visualization-lab.html?mode=pipeline",
+      "hint": "单步或播放，盯住读数：哪一步从 9 行变 8 行（dropna），哪一步从 8 行变 3 行（groupby）？最后点「模拟保存 PNG」，分清保存动作与真实文件副作用。这是明确标注的教学仿真，不伪装成真实 Pandas。"
+    },
+    {
+      "id": "w07-b06",
+      "kind": "code",
+      "title": "Matplotlib：用 fig / ax 把汇总表画出来",
+      "code": "import matplotlib.pyplot as plt\n\nplt.rcParams[\"font.sans-serif\"] = [\"Microsoft YaHei\", \"SimHei\", \"Noto Sans CJK SC\"]\nplt.rcParams[\"axes.unicode_minus\"] = False\n\n# city_mean 已由上一步定义：索引是城市，值是均温\nfig, ax = plt.subplots(figsize=(7, 4))\nax.bar(city_mean.index, city_mean.values, color=\"#0284c7\")\nax.set_title(\"各城市平均温度（3 日）\")\nax.set_xlabel(\"城市\")\nax.set_ylabel(\"平均温度（℃）\")\nax.set_ylim(0, 35)\nax.bar_label(ax.containers[0], fmt=\"%.1f\")\nfig.tight_layout()\nfig.savefig(\"city_mean.png\", dpi=150, bbox_inches=\"tight\")\nplt.show()",
+      "note": "一张图，两个对象：fig 是整张画布，ax 是一套坐标系——柱形、标题与轴标落在 ax，布局与保存落在 fig。预期读数：广州 32.0 · 北京 29.0 · 上海 27.3℃，三根柱共享 0–35℃ 的 Y 轴，柱顶标数值。代码在本地跑过才会生成 city_mean.png，仓库不伪造这张输出。"
+    },
+    {
+      "id": "w07-b07",
+      "kind": "point",
+      "title": "选图、读图与交付：图型跟问题走，坐标要诚实",
+      "body": "图型由问题与数据形状决定：比较用柱状、趋势用折线、占比用饼图——它不是美化菜单；一行记录 ↔ 一个图形元素，8 行有效记录就是 8 根柱，r03 没有柱是因为它在清洗时被删掉了。三个陷阱：① 柱状图靠柱长编码数值，Y 轴从 26℃ 起会把小差异放大，比较柱通常从零基线开始（折线看小幅变化可以截断，但必须清楚标示）；② 中文标签与负号要设 `font.sans-serif` 候选并关掉 `axes.unicode_minus`，候选字体得是机器上真装了的；③ `savefig` 写文件、`show` 开窗口，脚本里先保存再显示，`dpi=150` 与 `bbox_inches=\"tight\"` 让交付更可读——标题、单位、数据表与一句结论一起交。"
+    },
+    {
+      "id": "w07-b08",
+      "kind": "check",
+      "q": "对 8 条有效记录执行 groupby(\"city\")[\"temperature\"].mean() 之后，这张表发生了什么？",
+      "opts": [
+        "仍是 8 行，只是按城市重新排了序",
+        "变成 3 行，每行代表一个城市的平均温度",
+        "变成 9 行，被删除的缺失行补了回来",
+        "变成 1 行，只剩全部记录的总均值"
+      ],
+      "a": 1,
+      "explain": "groupby 改变的是汇总粒度：每座城市的多条观测被压成一行均值，所以 8 → 3。只改顺序的是 sort_values；dropna 的删除发生在更早的清洗步，分组不会把缺失行补回来；只要按 city 分组，就不会塌成一行。"
+    },
+    {
+      "id": "w07-b09",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "图能重跑了——可把它拷到同学电脑上，还能跑吗？B 段换个场景：渔村有两间工坊，W06 的 crawler/ 负责捕鱼（爬虫），W07 的 crawler-viz/ 负责把鱼做成菜（画图）。两间工坊可以交换同一份 answers.csv，却不必共用同一套工具。我们用 UV 给每间工坊各自建一个独立环境，并让「运行成功」变成可验证的证据。"
+    },
+    {
+      "id": "w07-b10",
+      "kind": "point",
+      "title": "项目边界：CSV 穿过，依赖不跟着穿",
+      "body": "crawler/ 与 crawler-viz/ 各有自己的 `pyproject.toml` + `uv.lock` + `.venv/`：前者装 requests / bs4，后者装 numpy / pandas / matplotlib，可视化项目不会因为「上周装过」就继承 Selenium。穿过边界的那份 CSV 是数据契约——至少写清文件名与编码、列名与类型、缺失值规则、「知乎用户」是匿名合集而非唯一作者、来源与授权；清洗在统计副本上进行，不改原始证据。还要划清一条线：独立 `.venv` 主要隔离 Python 包与运行路径，不是安全沙箱、虚拟机或容器，不会自动隔离文件、网络、密钥和全部系统库。"
+    },
+    {
+      "id": "w07-b11",
+      "kind": "demo",
+      "title": "交互② 安全实验：先让求解器说话，再比较 API",
+      "src": "/python/demos/w07-venv-lab.html?mode=conflict",
+      "hint": "实验一：同一个顶层 numpy 同时要求 ==1.26.4 与 ==2.0.2，`uv pip compile` 退出码 1「requirements are unsatisfiable」——它只解析、不安装。实验二：先预测 np.mean 在 2.0.2 下是否也失败，再切版本：np.float_ 被移除、建议改 np.float64，而 np.mean([1,2,3]) 仍是 2.0。「一个 API 被移除」不能夸大成「整个 NumPy 必崩」。页面是实测摘录，不在这页执行。"
+    },
+    {
+      "id": "w07-b12",
+      "kind": "point",
+      "title": "统一模型：先问任务在哪一层，证据不看提示符",
+      "body": "任何语言的环境问题都落在四层：① 命令查找（shell 输入 python 时 PATH 先找到谁）② 工具链选择（UV / venv / conda、NVM、rustup、GOTOOLCHAIN 不可互相替换）③ 依赖解析（Python 看实际解释器的 sys.path 与 site-packages）④ 配置与缓存（VIRTUAL_ENV、PYTHONPATH、UV 缓存——共享缓存不等于共享项目依赖版本）。激活不是魔法：`(.venv)` 提示符只是线索，路径才是证据——`sys.executable`、`sys.prefix != sys.base_prefix`、`numpy.__file__` 三条探针才算数；PATH ≠ sys.path，PYTHONPATH ≠ venv。实操上推荐 `uv run --locked python visualize.py`：每次调用都明确项目环境，不要求先激活；DSH 的每次 shell 调用都是新进程，上一次 Activate.ps1 不会激活下一次。交付的是可重建的声明——提交 `pyproject.toml`、`uv.lock`、`.python-version` 与源码，`.venv/` 删了能重建、不搬运；`uv sync --locked` 与 `uv run --locked` 换机重跑，`--locked` 保证锁文件与声明不一致时报错，而不是悄悄改写。"
+    },
+    {
+      "id": "w07-b13",
+      "kind": "check",
+      "q": "把可视化项目拷给同学、让他在自己电脑上重跑，应该交付什么？",
+      "opts": [
+        "整个 .venv 文件夹一起打包，对方解压即用",
+        "pyproject.toml + uv.lock + .python-version 与源码，对方执行 uv sync --locked 再 uv run --locked",
+        "只要 requirements.txt，对方 pip install 就能完全复现",
+        "output/ 里的 PNG 和 __pycache__/，证明程序跑过"
+      ],
+      "a": 1,
+      "explain": "交付的是可重建的声明：pyproject.toml 写直接依赖，uv.lock 锁精确解析结果，.python-version 定默认解释器；uv sync --locked 按锁重建、不一致就报错。.venv 是可删可重建的产物，不是搬运包；requirements.txt 只记录 Python 依赖，不锁解释器与系统条件，只是兼容交换格式；PNG 与缓存都是运行后再生成的文件。"
+    },
+    {
+      "id": "w07-b14",
+      "kind": "scene",
+      "art": "harbor",
+      "caption": "灯塔亮起，两间工坊各就各位：A 段的数据链能重跑，B 段的项目能换机重建。带上你的证据卡去试炼——运行时由谁选择？依赖由谁声明与锁定？用哪条命令验证？答完再进 W08。"
+    }
+  ],
+  "crossRef": ["data-process-and-visualization", "virtualenvs", "data-process-and-visualization-example"]
+}

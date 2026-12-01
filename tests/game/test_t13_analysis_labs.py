@@ -133,7 +133,7 @@ def test_process_scenes_need_evidence_not_names_and_award_fifty_then_fifteen_ide
     assert lab["rewardClaimed"] is True
     assert lab["bestResults"] == {"proc-parent-child": 3}
     assert lab["attempts"] == {"proc-parent-child": 0}
-    assert lab["draft"] is None
+    assert lab["drafts"] == {}
 
     game_page.get_by_role("button", name="返回实验室", exact=True).click()
     expect(game_page.get_by_role("region", name="实验室枢纽", exact=True).locator("[data-lab-id='process-anomaly'] .zg-lab-progress")).to_have_text("1 / 3")
@@ -298,9 +298,8 @@ def test_analysis_labs_restore_the_scene_in_progress_after_exit_or_reload_and_va
     enter_scene(game_page, PROCESS_LAB, "proc-parent-child")
     toggle(game_page, "parent")
     toggle(game_page, "path")
-    assert read_archive(game_page)["labs"]["process-anomaly"]["draft"] == {
-        "sceneId": "proc-parent-child",
-        "selection": {"evidence": ["parent", "path"]},
+    assert read_archive(game_page)["labs"]["process-anomaly"]["drafts"] == {
+        "proc-parent-child": {"selection": {"evidence": ["parent", "path"]}},
     }
 
     game_page.get_by_role("button", name="返回实验室", exact=True).click()
@@ -321,7 +320,7 @@ def test_analysis_labs_restore_the_scene_in_progress_after_exit_or_reload_and_va
     toggle(game_page, "updater-5240")
     scene.get_by_role("button", name="提交侦查结论", exact=True).click()
     expect(scene.get_by_role("status").filter(has_text="实验首通 +50 金币")).to_be_visible()
-    assert read_archive(game_page)["labs"]["process-anomaly"]["draft"] is None
+    assert "proc-parent-child" not in read_archive(game_page)["labs"]["process-anomaly"]["drafts"]
     game_page.get_by_role("button", name="返回实验室", exact=True).click()
     expect(hub.locator("[data-scene-id='proc-parent-child']")).to_contain_text("已完成")
     hub.get_by_role("button", name="返回地图", exact=True).click()
@@ -333,9 +332,8 @@ def test_analysis_labs_restore_the_scene_in_progress_after_exit_or_reload_and_va
     enter_scene(game_page, MALWARE_LAB, "mal-behavior-chain")
     move_event(game_page, "上移", "e1")
     assert chain_order(game_page) == ["e2", "e1", "e4", "e5", "e3"]
-    assert read_archive(game_page)["labs"]["malware-static"]["draft"] == {
-        "sceneId": "mal-behavior-chain",
-        "selection": {"chain": ["e2", "e1", "e4", "e5", "e3"]},
+    assert read_archive(game_page)["labs"]["malware-static"]["drafts"] == {
+        "mal-behavior-chain": {"selection": {"chain": ["e2", "e1", "e4", "e5", "e3"]}},
     }
     game_page.reload()
     game_page.wait_for_load_state("networkidle")
@@ -349,11 +347,11 @@ def test_analysis_labs_restore_the_scene_in_progress_after_exit_or_reload_and_va
     exported = export_archive(game_page)
     assert exported["coins"] == 50
     assert exported["labs"]["process-anomaly"]["completedScenes"] == ["proc-parent-child"]
-    assert exported["labs"]["malware-static"]["draft"]["selection"]["chain"] == ["e2", "e1", "e4", "e5", "e3"]
+    assert exported["labs"]["malware-static"]["drafts"]["mal-behavior-chain"]["selection"]["chain"] == ["e2", "e1", "e4", "e5", "e3"]
 
     before_invalid = game_page.evaluate(f"localStorage.getItem('{ARCHIVE_KEY}')")
     broken = copy.deepcopy(exported)
-    broken["labs"]["malware-static"]["draft"]["selection"]["chain"] = ["e2", "e1", "e4", "e5", "e9"]
+    broken["labs"]["malware-static"]["drafts"]["mal-behavior-chain"]["selection"]["chain"] = ["e2", "e1", "e4", "e5", "e9"]
     import_archive(game_page, broken)
     expect(game_page.locator("[data-archive-alert]")).to_contain_text("实验草稿")
     broken = copy.deepcopy(exported)
@@ -506,12 +504,12 @@ def test_continue_expedition_restores_trial_drafts_before_analysis_lab_drafts(
     leave_lab_draft(game_page, "proc-parent-child", "parent")
     archive = read_archive(game_page)
     assert len(archive["levels"]["zero-gate"]["draft"]["answers"]) == 1
-    assert archive["labs"]["process-anomaly"]["draft"]["selection"] == {"evidence": ["parent"]}
+    assert archive["labs"]["process-anomaly"]["drafts"]["proc-parent-child"]["selection"] == {"evidence": ["parent"]}
     resume_expedition(game_page)
     expect(game_page.get_by_role("region", name="零号城门试炼", exact=True)).to_be_visible()
     expect(game_page.get_by_role("status", name="试炼进度", exact=True)).to_contain_text("已作答 1 / 10")
     expect(game_page.locator("[data-active-scene]")).to_have_count(0)
-    assert read_archive(game_page)["labs"]["process-anomaly"]["draft"]["selection"] == {"evidence": ["parent"]}
+    assert read_archive(game_page)["labs"]["process-anomaly"]["drafts"]["proc-parent-child"]["selection"] == {"evidence": ["parent"]}
 
     # 支线：留下自动化工坊草稿后仅点击其他节点查看详情（levelId 被改写并落盘），再留下实验草稿。
     # 主流程按 nodeOrder 扫描普通试炼草稿，实验草稿不得抢先。
@@ -524,9 +522,9 @@ def test_continue_expedition_restores_trial_drafts_before_analysis_lab_drafts(
     archive = read_archive(game_page)
     assert len(archive["levels"]["automation-workshop"]["draft"]["answers"]) == 1
     assert archive["levelId"] == "zero-gate"
-    assert archive["labs"]["process-anomaly"]["draft"]["sceneId"] == "proc-file-write"
+    assert list(archive["labs"]["process-anomaly"]["drafts"]) == ["proc-file-write"]
     resume_expedition(game_page)
     expect(game_page.get_by_role("region", name="自动化工坊试炼", exact=True)).to_be_visible()
     expect(game_page.get_by_role("status", name="试炼进度", exact=True)).to_contain_text("已作答 1 / 10")
     expect(game_page.locator("[data-active-scene]")).to_have_count(0)
-    assert read_archive(game_page)["labs"]["process-anomaly"]["draft"]["sceneId"] == "proc-file-write"
+    assert list(read_archive(game_page)["labs"]["process-anomaly"]["drafts"]) == ["proc-file-write"]

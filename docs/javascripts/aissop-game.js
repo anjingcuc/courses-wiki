@@ -1455,7 +1455,12 @@
             return self.getLevel(levelId).kind !== "archive" && self.getProgress(levelId).draft;
           })[0] || "terminal-rift";
         }
-        if (self.getProgress(resumeId).draft) self.showTrial(resumeId); else self.showMap();
+        if (self.getProgress(resumeId).draft) {
+          self.showTrial(resumeId);
+          return;
+        }
+        if (window.ZhiyuLabs && typeof window.ZhiyuLabs.resume === "function" && window.ZhiyuLabs.resume(self)) return;
+        self.showMap();
       }));
       actions.appendChild(button("新的远征", "", function () { self.confirmNewExpedition(); }));
     } else {

@@ -340,6 +340,10 @@
     actions.appendChild(button("返回地图", "", function () { game.showMap(); }));
     screen.appendChild(actions);
     game.screen.appendChild(screen);
+    /* Esc 等同于「返回地图」，焦点回到节点详情里的裂隙入口。 */
+    if (typeof game.setEscape === "function") {
+      game.setEscape(function () { game.returnToNode(level.id, "进入裂隙模式"); });
+    }
   }
 
   function submit(game) {
@@ -503,6 +507,13 @@
     game.levelId = level.id;
     game.state.levelId = level.id;
     game.save();
+    /* Esc 等同于「返回地图」：裂隙按绝对截止时间继续计时，焦点回到节点详情里的裂隙入口。 */
+    if (typeof game.setEscape === "function") {
+      game.setEscape(function () {
+        var hasDraft = !!normalizeRift(game.getProgress(level.id)).draft;
+        game.returnToNode(level.id, hasDraft ? "继续裂隙模式" : "进入裂隙模式");
+      });
+    }
     var token = (game.riftLoadToken || 0) + 1;
     game.riftLoadToken = token;
     var loading = element("section", "zg-screen zg-rift");

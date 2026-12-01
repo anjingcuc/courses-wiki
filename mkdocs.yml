@@ -164,4 +164,6 @@ extra_javascript:
   - javascripts/aissop-analysis-labs.js
   - javascripts/aissop-anomaly.js
   - javascripts/aissop-achievements.js
+  - javascripts/aissop-tutorial.js
+  - javascripts/aissop-audio.js
   - javascripts/aissop-game.js

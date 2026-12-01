@@ -155,6 +155,13 @@
     } else {
       field.appendChild(node);
     }
+    /* 异常信号首次落到地图时给一次镜头冲击；同一异常在后续重绘中保持安静，减少动态效果时由地图句柄忽略。
+       此时 Three.js 地图尚在异步挂载，冲击先登记为待播放特效，地图就绪后再兑现。 */
+    if (game.anomalyImpactId !== active.id) {
+      game.anomalyImpactId = active.id;
+      if (game.mapFx) game.mapFx.shake();
+      else game.pendingMapFx = (game.pendingMapFx || []).concat("shake");
+    }
   }
 
   function appendResultNotice(screen, state) {
@@ -450,7 +457,22 @@
       };
     }
     game.save();
+    if (reward.type === "coins") {
+      if (typeof game.showCoinFeedback === "function") game.showCoinFeedback(reward.amount);
+      if (window.ZhiyuAudio) window.ZhiyuAudio.play("coin");
+    }
     return { ok: true, active: active, reward: reward, message: verdict.message };
+  }
+
+  /* Esc 等同于「返回地图」，焦点交还给地图上的异常入口。 */
+  function escapeToMap(game, active) {
+    if (typeof game.setEscape !== "function") return;
+    game.setEscape(function () {
+      game.showMap();
+      game.queueFocus(function () {
+        return this.stage.querySelector(".zg-anomaly-entry") || this.stage.querySelector("[data-level-id='" + active.levelId + "']");
+      });
+    });
   }
 
   function showAnomaly(game) {
@@ -462,6 +484,7 @@
       game.showMap();
       return;
     }
+    escapeToMap(game, active);
     var level = window.ZhiyuCampaign.get(active.levelId);
     var screen = element("section", "zg-screen zg-anomaly");
     screen.setAttribute("role", "region");
@@ -525,6 +548,7 @@
     actions.appendChild(button("返回地图", "zg-primary", function () { game.showMap(); }));
     screen.appendChild(actions);
     game.screen.appendChild(screen);
+    escapeToMap(game, outcome.active);
   }
 
   function install(Game) {

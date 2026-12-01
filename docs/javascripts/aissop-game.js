@@ -56,6 +56,12 @@
       shaped.legacyArchive = { viewed: false };
     }
     if (shaped && typeof shaped.legacyArchive.viewed !== "boolean") shaped.legacyArchive.viewed = false;
+    /* 音频偏好与首次引导只做归一化，不改写玩家选择：旧档案缺少这些字段时保持默认（关闭 / 已完成）。 */
+    if (shaped && shaped.settings) {
+      if (shaped.settings.music !== undefined && typeof shaped.settings.music !== "boolean") shaped.settings.music = false;
+      if (shaped.settings.sfx !== undefined && typeof shaped.settings.sfx !== "boolean") shaped.settings.sfx = false;
+    }
+    if (window.ZhiyuTutorial) window.ZhiyuTutorial.ensureState(shaped);
     /* 荣耀殿堂最后读取已归一化的关卡、裂隙、异常、实验与探索状态；解锁只派生、不改写任何成绩轴。 */
     if (window.ZhiyuAchievements) window.ZhiyuAchievements.ensureState(shaped);
     return shaped;
@@ -65,7 +71,9 @@
     return ensureArchiveShape({
       version: ARCHIVE_VERSION,
       levelId: "terminal-rift",
-      settings: { reducedMotion: false },
+      settings: { reducedMotion: false, music: false, sfx: false },
+      /* 只有全新档案才进入首次引导；缺少该字段的既有档案视为已完成，不打扰回访玩家。 */
+      onboarding: { done: false, step: 1 },
       coins: 0,
       rngState: 1831565813,
       levels: {}
@@ -150,6 +158,8 @@
     require(value.version === ARCHIVE_VERSION, "未知档案版本，仅支持版本 1；未修改当前进度。");
     require(window.ZhiyuCampaign.has(value.levelId));
     require(value.settings && typeof value.settings.reducedMotion === "boolean");
+    if (value.settings.music !== undefined) require(typeof value.settings.music === "boolean", "音频设置无效，未修改当前进度。");
+    if (value.settings.sfx !== undefined) require(typeof value.settings.sfx === "boolean", "音频设置无效，未修改当前进度。");
     require(Number.isInteger(value.coins) && value.coins >= 0);
     require(Number.isInteger(value.rngState) && value.rngState >= 0 && value.rngState <= 4294967295);
     validateBest(value.best);
@@ -173,6 +183,7 @@
       require(typeof value.legacyArchive.viewed === "boolean", "旧世界档案标记无效，未修改当前进度。");
     }
     if (window.ZhiyuAchievements) window.ZhiyuAchievements.validateArchive(value);
+    if (window.ZhiyuTutorial) window.ZhiyuTutorial.validateArchive(value);
     return value;
   }
 
@@ -208,14 +219,21 @@
     this.modal = root.querySelector("[data-game-modal]");
     this.state = window.ZhiyuEconomy.ensureState(readArchive());
     this.modalReturnFocus = null;
+    this.escapeHandler = null;
+    this.pendingFocus = null;
+    this.coinTimers = [];
+    this.settingsReturn = "menu";
+    this.mapFx = null;
     this.resizeHandler = this.resize.bind(this);
     this.keyHandler = this.onKeyDown.bind(this);
+    this.fullscreenHandler = this.onFullscreenChange.bind(this);
   }
 
   Game.prototype.mount = function () {
     document.body.classList.add("zg-active");
     window.addEventListener("resize", this.resizeHandler);
     document.addEventListener("keydown", this.keyHandler);
+    document.addEventListener("fullscreenchange", this.fullscreenHandler);
     this.applySettings();
     this.resize();
     if (this.state) this.save();
@@ -227,14 +245,19 @@
     this.intelLoadToken = (this.intelLoadToken || 0) + 1;
     this.trialLoadToken = (this.trialLoadToken || 0) + 1;
     this.screen.textContent = "";
+    /* 每个界面自行登记 Esc 行为；换屏即清空，旧界面的处理器不会残留。 */
+    this.escapeHandler = null;
   };
 
   Game.prototype.destroy = function () {
     window.removeEventListener("resize", this.resizeHandler);
     document.removeEventListener("keydown", this.keyHandler);
+    document.removeEventListener("fullscreenchange", this.fullscreenHandler);
     document.body.classList.remove("zg-active");
     this.closeModal(false);
     this.clearScreen();
+    this.clearCoinFeedback();
+    if (window.ZhiyuAudio && typeof window.ZhiyuAudio.stop === "function") window.ZhiyuAudio.stop();
   };
 
   Game.prototype.save = function () {
@@ -258,11 +281,102 @@
     this.stage.style.transform = "scale(" + scale + ")";
   };
 
+  /* 全屏走浏览器 Fullscreen API，只在玩家点击后触发；退出后由 resize 回到原始等比布局。 */
+  Game.prototype.isFullscreen = function () {
+    return !!document.fullscreenElement;
+  };
+
+  Game.prototype.onFullscreenChange = function () {
+    var self = this;
+    this.resize();
+    this.root.querySelectorAll("[data-fullscreen-toggle]").forEach(function (node) {
+      node.textContent = self.isFullscreen() ? "退出全屏" : "全屏";
+    });
+  };
+
+  Game.prototype.toggleFullscreen = function () {
+    var self = this;
+    if (this.isFullscreen()) {
+      var exit = document.exitFullscreen && document.exitFullscreen();
+      if (exit && typeof exit.catch === "function") exit.catch(function () { self.onFullscreenChange(); });
+      return;
+    }
+    var target = document.documentElement;
+    if (!target.requestFullscreen) return;
+    var request = target.requestFullscreen();
+    if (request && typeof request.catch === "function") request.catch(function () { self.onFullscreenChange(); });
+  };
+
+  /* Esc：先关弹层并把焦点交还给触发元素；否则执行当前界面登记的返回动作。 */
   Game.prototype.onKeyDown = function (event) {
-    if (event.key === "Escape" && this.modal.firstChild) {
+    if (event.key !== "Escape") return;
+    if (this.modal.firstChild) {
       event.preventDefault();
       this.closeModal();
+      return;
     }
+    if (this.escapeHandler) {
+      var handler = this.escapeHandler;
+      this.escapeHandler = null;
+      event.preventDefault();
+      handler();
+    }
+  };
+
+  Game.prototype.setEscape = function (handler) {
+    this.escapeHandler = handler;
+  };
+
+  /* 焦点返回：换屏渲染是同步的，下一拍再把焦点落到目标元素；找不到目标时保持原状，不抛错。 */
+  Game.prototype.queueFocus = function (finder) {
+    var self = this;
+    this.pendingFocus = finder;
+    window.setTimeout(function () {
+      if (self.pendingFocus !== finder) return;
+      self.pendingFocus = null;
+      var target = null;
+      try { target = finder.call(self); } catch (error) { target = null; }
+      if (target && typeof target.focus === "function" && target.isConnected) target.focus();
+    }, 0);
+  };
+
+  Game.prototype.topbarButton = function (label) {
+    var buttons = this.screen.querySelectorAll(".zg-topbar-actions button");
+    for (var index = 0; index < buttons.length; index += 1) {
+      if (buttons[index].textContent === label) return buttons[index];
+    }
+    return null;
+  };
+
+  Game.prototype.menuButton = function (label) {
+    var buttons = this.screen.querySelectorAll(".zg-menu-actions button");
+    for (var index = 0; index < buttons.length; index += 1) {
+      if (buttons[index].textContent === label) return buttons[index];
+    }
+    return null;
+  };
+
+  Game.prototype.detailButton = function (levelId, label) {
+    var details = this.stage.querySelector(".zg-node-detail");
+    if (!details) return this.stage.querySelector("[data-level-id='" + levelId + "']");
+    var buttons = details.querySelectorAll("button");
+    for (var index = 0; index < buttons.length; index += 1) {
+      if (buttons[index].textContent === label) return buttons[index];
+    }
+    return buttons.length ? buttons[0] : this.stage.querySelector("[data-level-id='" + levelId + "']");
+  };
+
+  /* 从情报站 / 试炼 / 裂隙 Esc 返回：回到地图并重新打开该节点详情，焦点落回当初进入的那一个按钮。 */
+  Game.prototype.returnToNode = function (levelId, label) {
+    var self = this;
+    var level = this.getLevel(levelId);
+    this.showMap();
+    if (level.kind === "archive") {
+      this.queueFocus(function () { return this.stage.querySelector("[data-level-id='" + levelId + "']"); });
+      return;
+    }
+    this.showNodeDetails(levelId);
+    this.queueFocus(function () { return self.detailButton(levelId, label); });
   };
 
   Game.prototype.closeModal = function (restoreFocus) {
@@ -271,6 +385,25 @@
       this.modalReturnFocus.focus();
     }
     this.modalReturnFocus = null;
+  };
+
+  /* 金币反馈：入账时在舞台右上角弹出短提示；计时器登记在案，换实例时一并清理，不叠加。
+     用 aria-live 礼貌播报而不另设 status 角色，避免与各界面自身的状态行争夺“唯一状态”语义。 */
+  Game.prototype.showCoinFeedback = function (amount, label) {
+    var self = this;
+    var toast = element("div", "zg-coin-toast", (label || "金币") + " +" + amount);
+    toast.setAttribute("aria-live", "polite");
+    toast.setAttribute("aria-atomic", "true");
+    toast.setAttribute("aria-label", "金币反馈");
+    toast.setAttribute("data-coin-amount", String(amount));
+    this.stage.appendChild(toast);
+    this.coinTimers.push(window.setTimeout(function () { toast.remove(); }, 1800));
+  };
+
+  Game.prototype.clearCoinFeedback = function () {
+    this.coinTimers.forEach(function (timerId) { window.clearTimeout(timerId); });
+    this.coinTimers = [];
+    this.stage.querySelectorAll(".zg-coin-toast").forEach(function (node) { node.remove(); });
   };
 
   Game.prototype.openModal = function (title, bodyText, actions, dialogName) {
@@ -306,29 +439,76 @@
   };
 
   Game.prototype.applySettings = function () {
-    var reduced = !!(this.state && this.state.settings && this.state.settings.reducedMotion);
-    this.root.classList.toggle("zg-reduced-motion", reduced);
+    var settings = (this.state && this.state.settings) || {};
+    var reduced = !!(settings.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    this.root.classList.toggle("zg-reduced-motion", !!settings.reducedMotion);
+    /* 地图特效（持续漂浮、镜头冲击、粒子爆发）与音频都读取同一份偏好；视觉降级不改变任何状态逻辑。 */
+    if (this.mapFx) this.mapFx.setReduced(reduced);
+    if (window.ZhiyuAudio) window.ZhiyuAudio.configure(settings);
   };
 
-  Game.prototype.showSettings = function () {
-    var self = this;
-    var done = button("完成", "zg-primary", function () { self.closeModal(false); self.showMenu(); });
-    this.openModal("设置", "动态效果偏好会随冒险档案保存在本机。", [done], "设置");
-    var label = element("label", "zg-setting-row");
+  Game.prototype.settingRow = function (label, checked, onChange) {
+    var row = element("label", "zg-setting-row");
     var input = document.createElement("input");
     input.type = "checkbox";
-    input.setAttribute("aria-label", "减少动态效果");
-    input.checked = !!(this.state && this.state.settings && this.state.settings.reducedMotion);
-    input.addEventListener("change", function () {
+    input.setAttribute("aria-label", label);
+    input.checked = checked;
+    input.addEventListener("change", function () { onChange(input.checked); });
+    row.appendChild(input);
+    row.appendChild(element("span", "", label));
+    return row;
+  };
+
+  Game.prototype.showSettings = function (returnTo) {
+    var self = this;
+    if (returnTo) this.settingsReturn = returnTo;
+    var settings = (this.state && this.state.settings) || { reducedMotion: false, music: false, sfx: false };
+    var update = function (key, value) {
       if (!self.state) self.state = freshArchive();
-      self.state.settings.reducedMotion = input.checked;
+      self.state.settings[key] = value;
       self.save();
       self.applySettings();
+    };
+    var done = button("完成", "zg-primary", function () {
+      if (self.settingsReturn === "map") {
+        /* 地图未被弹层清空：直接关闭并把焦点交还给顶栏「设置」，不重绘地图、不丢失已打开的节点详情。 */
+        self.closeModal();
+        return;
+      }
+      self.closeModal(false);
+      self.showMenu();
     });
-    label.appendChild(input);
-    label.appendChild(element("span", "", "减少动态效果"));
+    this.openModal("设置", "动态效果、音频与全屏偏好会随冒险档案保存在本机。音乐默认不播放，只有你主动开启后才会响起。", [done], "设置");
     var dialog = this.modal.querySelector(".zg-dialog");
-    dialog.insertBefore(label, dialog.querySelector(".zg-dialog-actions"));
+    var actions = dialog.querySelector(".zg-dialog-actions");
+    dialog.insertBefore(this.settingRow("减少动态效果", !!settings.reducedMotion, function (checked) { update("reducedMotion", checked); }), actions);
+    /* 音乐只在玩家点击勾选的这一次手势里启动：浏览器自动播放限制不会在页面加载时被触发，被拒绝时也只刷新状态文案。 */
+    dialog.insertBefore(this.settingRow("背景音乐（原创合成）", !!settings.music, function (checked) {
+      update("music", checked);
+      if (checked && window.ZhiyuAudio) window.ZhiyuAudio.startMusic();
+    }), actions);
+    dialog.insertBefore(this.settingRow("短音效", !!settings.sfx, function (checked) { update("sfx", checked); }), actions);
+    /* 音频状态行由音频模块按浏览器实际播放结果刷新；自动播放受限时在这里说明，而不是抛出未处理错误。 */
+    var audioStatus = element("p", "zg-audio-status", "");
+    audioStatus.setAttribute("role", "status");
+    audioStatus.setAttribute("aria-label", "音频状态");
+    audioStatus.setAttribute("data-audio-status", "");
+    dialog.insertBefore(audioStatus, actions);
+    var extras = element("div", "zg-setting-extras");
+    var fullscreen = button(this.isFullscreen() ? "退出全屏" : "全屏", "", function () { self.toggleFullscreen(); });
+    fullscreen.setAttribute("data-fullscreen-toggle", "");
+    fullscreen.setAttribute("aria-label", "切换全屏");
+    extras.appendChild(fullscreen);
+    var replay = button("重播首次引导", "", function () {
+      if (!self.state) self.state = freshArchive();
+      self.state.onboarding = { done: false, step: 1 };
+      self.save();
+      self.closeModal(false);
+      self.showMap();
+    });
+    extras.appendChild(replay);
+    dialog.insertBefore(extras, actions);
+    if (window.ZhiyuAudio) window.ZhiyuAudio.refreshStatus();
   };
 
   Game.prototype.confirmNewExpedition = function () {
@@ -618,8 +798,9 @@
       scene.add(group);
       return group;
     }
+    var islands = [];
     window.ZhiyuCampaign.order.forEach(function (levelId, index) {
-      island(window.ZhiyuCampaign.get(levelId), 2.15, 2.8 + index * 0.2);
+      islands.push({ group: island(window.ZhiyuCampaign.get(levelId), 2.15, 2.8 + index * 0.2), phase: index * 0.9, base: 0 });
     });
 
     var routePoints = window.ZhiyuCampaign.order.map(function (levelId) {
@@ -647,29 +828,107 @@
     }
     var particleGeometry = new THREE.BufferGeometry();
     particleGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    scene.add(new THREE.Points(particleGeometry, new THREE.PointsMaterial({ color: 0x74dfff, size: 0.07, transparent: true, opacity: 0.6 })));
+    var particles = new THREE.Points(particleGeometry, new THREE.PointsMaterial({ color: 0x74dfff, size: 0.07, transparent: true, opacity: 0.6 }));
+    scene.add(particles);
 
+    var cameraBase = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
     var disposed = false;
     var playing = false;
+    var looping = false;
     var frameId = 0;
     var reduced = !!(this.state && this.state.settings && this.state.settings.reducedMotion) || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    function draw() {
-      if (!disposed) renderer.render(scene, camera);
+    var shake = null;
+    var bursts = [];
+    /* 大型粒子爆发：在节点浮岛上空炸开一簇光点，约 1.2 秒内衰减；减少动态效果时不生成。 */
+    function burst(levelId) {
+      if (disposed || reduced) return;
+      var level = window.ZhiyuCampaign.get(levelId);
+      if (!level) return;
+      var count = 80;
+      var geometry = new THREE.BufferGeometry();
+      var cloud = new Float32Array(count * 3);
+      var velocities = [];
+      for (var particleIndex = 0; particleIndex < count; particleIndex += 1) {
+        cloud[particleIndex * 3] = level.scene.x;
+        cloud[particleIndex * 3 + 1] = 1.6;
+        cloud[particleIndex * 3 + 2] = level.scene.z;
+        velocities.push(new THREE.Vector3((Math.random() - 0.5) * 3.2, Math.random() * 3.4 + 0.8, (Math.random() - 0.5) * 3.2));
+      }
+      geometry.setAttribute("position", new THREE.BufferAttribute(cloud, 3));
+      var material = new THREE.PointsMaterial({ color: level.scene.color, size: 0.16, transparent: true, opacity: 0.95 });
+      var points = new THREE.Points(geometry, material);
+      scene.add(points);
+      bursts.push({ points: points, velocities: velocities, born: performance.now(), count: count });
     }
-    function loop() {
-      if (!playing || disposed) return;
-      draw();
+    function updateBursts(now) {
+      bursts = bursts.filter(function (item) {
+        var age = (now - item.born) / 1200;
+        if (age >= 1) {
+          scene.remove(item.points);
+          item.points.geometry.dispose();
+          item.points.material.dispose();
+          return false;
+        }
+        var attribute = item.points.geometry.attributes.position;
+        for (var particleIndex = 0; particleIndex < item.count; particleIndex += 1) {
+          var velocity = item.velocities[particleIndex];
+          attribute.array[particleIndex * 3] += velocity.x * 0.016;
+          attribute.array[particleIndex * 3 + 1] += velocity.y * 0.016;
+          attribute.array[particleIndex * 3 + 2] += velocity.z * 0.016;
+          velocity.y -= 0.09;
+        }
+        attribute.needsUpdate = true;
+        item.points.material.opacity = 0.95 * (1 - age);
+        return true;
+      });
+    }
+    /* 持续漂浮与镜头冲击只在动画循环中推进；减少动态效果时保持单帧静态渲染，但状态反馈照常呈现。 */
+    function animate(now) {
+      if (reduced) return;
+      islands.forEach(function (item) {
+        item.group.position.y = Math.sin(now * 0.0007 + item.phase) * 0.08;
+      });
+      particles.rotation.y = now * 0.00004;
+      if (shake) {
+        var progress = (now - shake.started) / 420;
+        if (progress >= 1) {
+          camera.position.set(cameraBase.x, cameraBase.y, cameraBase.z);
+          shake = null;
+        } else {
+          var decay = (1 - progress) * 0.32;
+          camera.position.set(cameraBase.x + Math.sin(now * 0.09) * decay, cameraBase.y + Math.cos(now * 0.11) * decay * 0.5, cameraBase.z);
+        }
+      }
+      updateBursts(now);
+    }
+    function draw(now) {
+      if (disposed) return;
+      animate(now === undefined ? performance.now() : now);
+      renderer.render(scene, camera);
+    }
+    function loop(now) {
+      if (!playing || disposed || reduced || !looping) return;
+      draw(now);
       frameId = window.requestAnimationFrame(loop);
+    }
+    function startLoop() {
+      if (looping || disposed || reduced || !playing) return;
+      looping = true;
+      frameId = window.requestAnimationFrame(loop);
+    }
+    function stopLoop() {
+      if (looping) window.cancelAnimationFrame(frameId);
+      looping = false;
     }
     function play() {
       if (disposed || playing || document.hidden) return;
       playing = true;
       draw();
-      if (!reduced) frameId = window.requestAnimationFrame(loop);
+      startLoop();
     }
     function pause() {
       playing = false;
-      window.cancelAnimationFrame(frameId);
+      stopLoop();
     }
     function visibility() {
       if (document.hidden) pause(); else play();
@@ -692,12 +951,48 @@
     intersectionObserver.observe(host);
     play();
 
+    /* 地图特效句柄：设置面板切换偏好时实时生效；镜头冲击与粒子爆发尊重减少动态效果。 */
+    this.mapFx = {
+      setReduced: function (value) {
+        reduced = !!value;
+        if (reduced) {
+          stopLoop();
+          islands.forEach(function (item) { item.group.position.y = 0; });
+          particles.rotation.y = 0;
+          if (shake) {
+            camera.position.set(cameraBase.x, cameraBase.y, cameraBase.z);
+            shake = null;
+          }
+        } else {
+          startLoop();
+        }
+        draw();
+      },
+      shake: function () {
+        if (disposed || reduced) return;
+        shake = { started: performance.now() };
+      },
+      burst: burst
+    };
+    var pendingFx = this.pendingMapFx || [];
+    this.pendingMapFx = [];
+    pendingFx.forEach(function (entry) {
+      if (entry === "shake") self.mapFx.shake();
+      else self.mapFx.burst(entry);
+    });
+
     this.mapCleanup = function () {
       disposed = true;
       pause();
       document.removeEventListener("visibilitychange", visibility);
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
+      bursts.forEach(function (item) {
+        scene.remove(item.points);
+        item.points.geometry.dispose();
+        item.points.material.dispose();
+      });
+      bursts = [];
       scene.traverse(function (object) {
         if (object.geometry) object.geometry.dispose();
         if (object.material) {
@@ -708,6 +1003,7 @@
       renderer.dispose();
       renderer.forceContextLoss();
       host.remove();
+      if (self.mapFx) self.mapFx = null;
       self.mapCleanup = null;
     };
   };
@@ -730,6 +1026,7 @@
     }
     if (!context) {
       this.renderSvgMap(host);
+      this.pendingMapFx = [];
       return;
     }
     loadThree().then(function (THREE) {
@@ -883,6 +1180,15 @@
     var token = this.intelLoadToken;
     var self = this;
     var screenName = level.name + (level.kind === "archive" ? "" : "情报站");
+    /* Esc 等同于「返回地图」：旧世界档案只是查阅，焦点回到档案节点；情报站则回到节点详情的「进入情报站」。 */
+    this.setEscape(function () {
+      if (level.kind === "archive") {
+        self.showMap();
+        self.queueFocus(function () { return self.stage.querySelector("[data-level-id='" + level.id + "']"); });
+        return;
+      }
+      self.returnToNode(level.id, "进入情报站");
+    });
     var loading = element("section", "zg-screen zg-intel");
     loading.setAttribute("role", "region");
     loading.setAttribute("aria-label", screenName);
@@ -918,6 +1224,11 @@
     this.intelNotice = "破译完成，档案已更新。";
     this.intelRewardNotice = award.earned ? "情报首通 +" + award.earned + " 金币" : "本节点情报奖励已领取";
     this.renderIntel();
+    /* 首通金币在界面重绘后弹出反馈并播放音效；重复完成不发金币也不出声。 */
+    if (award.earned > 0) {
+      this.showCoinFeedback(award.earned);
+      if (window.ZhiyuAudio) window.ZhiyuAudio.play("coin");
+    }
   };
 
   /* 查看旧世界档案只记录“已查阅”标记（供隐藏成就判定），不发金币、不写关卡成绩。 */
@@ -1057,6 +1368,10 @@
     this.save();
     var token = this.trialLoadToken;
     var self = this;
+    /* Esc 等同于「返回地图」：未交卷草稿原样保留，焦点回到节点详情的试炼按钮。 */
+    this.setEscape(function () {
+      self.returnToNode(level.id, self.getProgress(level.id).draft ? "继续试炼" : "开始试炼");
+    });
     var loading = element("section", "zg-screen zg-trial");
     loading.setAttribute("role", "region");
     loading.setAttribute("aria-label", level.name + "试炼");
@@ -1219,6 +1534,10 @@
     this.lastResult = result;
     this.save();
     this.renderResult();
+    if (result.earned > 0) {
+      this.showCoinFeedback(result.earned);
+      if (window.ZhiyuAudio) window.ZhiyuAudio.play("coin");
+    }
   };
 
   Game.prototype.renderResult = function () {
@@ -1226,6 +1545,10 @@
     var self = this;
     var result = this.lastResult;
     var level = this.getLevel(result.levelId);
+    this.setEscape(function () { self.returnToNode(level.id, "开始试炼"); });
+    /* 回到地图时在该节点上空放一簇粒子；减少动态效果时由地图特效句柄自行忽略。 */
+    var pending = this.pendingMapFx || (this.pendingMapFx = []);
+    pending.push(level.id);
     var screen = element("section", "zg-screen zg-result");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "试炼结算");
@@ -1271,6 +1594,10 @@
     this.closeModal(false);
     this.clearScreen();
     var self = this;
+    this.setEscape(function () {
+      self.showMap();
+      self.queueFocus(function () { return self.topbarButton("补给站"); });
+    });
     var screen = element("section", "zg-screen zg-shop");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "补给站");
@@ -1361,6 +1688,10 @@
     this.closeModal(false);
     this.clearScreen();
     var self = this;
+    this.setEscape(function () {
+      self.showMenu();
+      self.queueFocus(function () { return self.menuButton("冒险档案"); });
+    });
     var screen = element("section", "zg-screen zg-archive");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "冒险档案");
@@ -1437,6 +1768,8 @@
   Game.prototype.showMenu = function () {
     this.closeModal(false);
     this.clearScreen();
+    /* 主菜单不承接地图特效：结算后未消费的粒子庆祝在这里作废，不会在下一次进图时迟到播放。 */
+    this.pendingMapFx = [];
     var screen = element("main", "zg-screen zg-menu");
     screen.setAttribute("aria-label", "主菜单");
     var panel = element("section", "zg-menu-panel");
@@ -1447,6 +1780,7 @@
     var self = this;
     if (this.state) {
       actions.appendChild(button("继续远征", "zg-primary", function () {
+        /* 恢复优先级固定：裂隙 > 主线/支线试炼草稿 > 实验草稿 > 地图。 */
         if (window.ZhiyuRift && window.ZhiyuRift.resume(self)) return;
         var resumeId = self.state.levelId || "terminal-rift";
         /* 只在有试炼的关卡中查找未交卷草稿；旧世界档案不设试炼，不能为它生成关卡记录。 */
@@ -1502,9 +1836,24 @@
     actions.appendChild(button("补给站", "", function () { self.showShop(); }));
     actions.appendChild(button("实验室", "", function () { self.showLabs(); }));
     actions.appendChild(button("冒险档案", "", function () { self.showArchive(); }));
+    actions.appendChild(button("设置", "", function () { self.showSettings("map"); }));
+    /* 全屏开关放在设置里：顶栏保持单行，避免品牌文字换行把标题区挤到节点上。 */
     actions.appendChild(button("返回主菜单", "", function () { self.showMenu(); }));
     topbar.appendChild(actions);
     screen.appendChild(topbar);
+    /* 地图上的 Esc 只收起节点详情并把焦点交还给该节点；没有详情时不做任何事。 */
+    this.setEscape(function () {
+      var details = self.stage.querySelector(".zg-node-detail");
+      if (!details) return;
+      var levelId = self.levelId;
+      details.remove();
+      self.stage.querySelectorAll(".zg-node.is-selected").forEach(function (node) {
+        node.classList.remove("is-selected");
+        node.setAttribute("aria-pressed", "false");
+      });
+      var node = self.stage.querySelector("[data-level-id='" + levelId + "']");
+      if (node) node.focus();
+    });
     screen.appendChild(element("h2", "zg-map-title", "曙光港区 · 系统中枢 · 暗潮深渊"));
     screen.appendChild(element("p", "zg-map-caption", "沿十处主线节点恢复城市信号；管线铸厂旁的自动化工坊为独立支线，全部主线完成后开放旧世界档案。"));
     if (notice) {
@@ -1563,6 +1912,8 @@
   if (window.ZhiyuDrop) window.ZhiyuDrop.install(Game);
   if (window.ZhiyuAnomaly) window.ZhiyuAnomaly.install(Game);
   if (window.ZhiyuAchievements) window.ZhiyuAchievements.install(Game);
+  if (window.ZhiyuTutorial) window.ZhiyuTutorial.install(Game);
+  if (window.ZhiyuAudio && typeof window.ZhiyuAudio.install === "function") window.ZhiyuAudio.install(Game);
 
   function boot() {
     if (activeGame) {

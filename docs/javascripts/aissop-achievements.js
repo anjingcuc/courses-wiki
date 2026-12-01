@@ -449,6 +449,8 @@
         if (!outcome.ok) return;
         game.save();
         showHall(game, "已领取：" + achievement.name + " +" + outcome.reward + " 金币。");
+        if (typeof game.showCoinFeedback === "function") game.showCoinFeedback(outcome.reward);
+        if (window.ZhiyuAudio) window.ZhiyuAudio.play("coin");
       });
       body.appendChild(claimButton);
     } else if (claimed) {
@@ -494,6 +496,13 @@
     screen.appendChild(groups);
     game.screen.appendChild(screen);
     pump();
+    /* Esc 返回地图并把焦点交还给顶栏「荣耀殿堂」入口。 */
+    if (typeof game.setEscape === "function") {
+      game.setEscape(function () {
+        game.showMap();
+        game.queueFocus(function () { return this.stage.querySelector(".zg-hall-entry") || this.topbarButton("荣耀殿堂"); });
+      });
+    }
   }
 
   function appendHallEntry(game, actions) {

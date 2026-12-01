@@ -378,12 +378,19 @@
       self.applyMotion();
     });
     panel.appendChild(motionRow);
-    var sfxRow = buildSwitch("音效", "即将开放", settings.sfx !== false, null);
-    sfxRow.querySelector("input").disabled = true;
-    var musicRow = buildSwitch("音乐", "即将开放", settings.music !== false, null);
-    musicRow.querySelector("input").disabled = true;
-    panel.appendChild(sfxRow);
-    panel.appendChild(musicRow);
+    // 音效 / 音乐（#46）：开关立即生效并随冒险档案记忆；无档案时先记在临时设置里
+    var audio = window.PyQuestAudio;
+    var saveSettings = function () { if (self.state) Core.saveArchive(self.state); };
+    panel.appendChild(buildSwitch("音效", "按钮与反馈提示音", settings.sfx !== false, function (checked) {
+      settings.sfx = checked;
+      saveSettings();
+      if (audio) audio.setSfx(checked);
+    }));
+    panel.appendChild(buildSwitch("音乐", "五声音阶环境乐与地区音层", settings.music !== false, function (checked) {
+      settings.music = checked;
+      saveSettings();
+      if (audio) audio.setMusic(checked);
+    }));
     if (!this.state) panel.appendChild(Core.element("p", "pq-settings__note", "开始游戏后，设置会随冒险档案一起保存。"));
     return panel;
   };

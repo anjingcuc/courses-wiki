@@ -839,7 +839,8 @@
       var riftResume = window.ZhiyuRift.resume;
       window.ZhiyuRift.resume = function (game) {
         if (riftResume.apply(this, arguments)) return true;
-        var trialDraft = [game.state.levelId].concat(window.ZhiyuCampaign.order).some(function (levelId) {
+        /* 与主菜单「继续远征」的普通试炼草稿扫描保持同一范围（nodeOrder 含支线），否则支线试炼草稿会被实验草稿抢先。 */
+        var trialDraft = [game.state.levelId].concat(window.ZhiyuCampaign.nodeOrder).some(function (levelId) {
           return levelId && window.ZhiyuCampaign.has(levelId) && !!game.getProgress(levelId).draft;
         });
         if (trialDraft) return false;

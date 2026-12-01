@@ -73,7 +73,7 @@ def open_level_panel(page: Page, level: str, title: str) -> Locator:
     wait_view_settled(page)
     on_stage = node(page, level).evaluate("el => { const r = el.getBoundingClientRect(); const s = document.querySelector('[data-pq-stage]').getBoundingClientRect(); return r.left >= s.left && r.right <= s.right && r.top >= s.top && r.bottom <= s.bottom; }")
     if not on_stage:
-        page.evaluate("([g, id]) => PyQuestMap.focusLevel(g, id, { instant: true })", [page.evaluate("PyQuestGame.active"), level])
+        page.evaluate("id => PyQuestMap.focusLevel(PyQuestGame.active, id, { instant: true })", level)
     node(page, level).click()
     expect(panel).to_be_visible()
     return panel
@@ -480,3 +480,78 @@ def test_w03_journey_renders_fieldnote_cards_and_w07_deck_tabs(pyquest_page: Pag
     for i in range(2):
         expect(decks.nth(i)).to_be_disabled()
         expect(decks.nth(i)).to_have_attribute("aria-describedby", "pq-journey-deck-hint")
+
+
+# ---------------------------------------------------------------- 窄屏与动效减弱
+
+
+def test_narrow_viewport_reflows_journey_into_a_scrolling_column(pyquest_page: Page, pyquest_url: str) -> None:
+    """390px：旅程占满舞台、顶栏折成多行、无横向溢出；旁白卡收成小头像 + 气泡一行；
+    代码块在卡内横向滚动而不是撑破页面；演示 iframe 不超过 390px；翻到底部能点「下一节拍」。"""
+    pyquest_page.set_viewport_size({"width": 390, "height": 844})
+    start_game(pyquest_page, pyquest_url)
+    region = open_journey(pyquest_page, "w01", "导论 · AI 时代为什么学编程")
+    beats = w01_beats()
+    expect(pyquest_page.get_by_text("横屏体验更佳", exact=True)).to_be_visible()
+    assert pyquest_page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "页面无横向滚动"
+    first = beat(region)
+    avatar = first.locator(".pq-beat__avatar").bounding_box()
+    bubble = first.locator(".pq-beat__bubble").bounding_box()
+    card = first.bounding_box()
+    assert avatar and bubble and card and avatar["width"] <= 60 and bubble["x"] > avatar["x"] and abs(bubble["y"] - avatar["y"]) < 40, "窄屏旁白：小头像与气泡并排"
+    assert bubble["x"] + bubble["width"] <= card["x"] + card["width"] + 1, "气泡不撑出节拍卡"
+    assert pyquest_page.evaluate("() => { const h = document.querySelector('[data-pq-screen]'); return h.scrollWidth <= h.clientWidth; }"), "舞台宿主无横向滚动"
+
+    code = next(i for i, b in enumerate(beats) if b["kind"] == "code")
+    jump_to(pyquest_page, region, code)
+    pre = beat(region).locator("pre.pq-beat__code")
+    assert pre.evaluate("el => el.scrollWidth >= el.clientWidth"), "长代码在卡内滚动"
+    box = pre.bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390, "代码块不横向溢出"
+    assert pyquest_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    demo = next(i for i, b in enumerate(beats) if b["kind"] == "demo")
+    jump_to(pyquest_page, region, demo)
+    frame = beat(region).locator("iframe").bounding_box()
+    assert frame and frame["x"] >= 0 and frame["x"] + frame["width"] <= 390, "演示 iframe 完整落在 390px 内"
+
+    check = check_index(beats, 0)
+    jump_to(pyquest_page, region, check)
+    options = beat(region).locator("[data-pq-option]")
+    boxes = [options.nth(i).bounding_box() for i in range(4)]
+    assert all(b and b["x"] >= 0 and b["x"] + b["width"] <= 390 for b in boxes), "选项单列不横向溢出"
+    assert boxes[1]["y"] >= boxes[0]["y"] + boxes[0]["height"] - 1, "选项纵向排列"
+
+    pyquest_page.get_by_role("button", name="下一节拍", exact=True).click()
+    assert journey(region)["n"] == check + 2
+    assert pyquest_page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    region.get_by_role("button", name="返回地图", exact=True).click()
+    expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+
+
+def test_reduced_motion_removes_beat_animation_and_transition(pyquest_page: Page, pyquest_url: str) -> None:
+    """prefers-reduced-motion：节拍卡无入场动画、进度条无过渡，翻拍仍即时生效；
+    常规动效下节拍卡有 pq-beat-in 入场动画（证明减弱开关真的关掉了什么）。"""
+    start_game(pyquest_page, pyquest_url)
+    region = open_journey(pyquest_page, "w01", "导论 · AI 时代为什么学编程")
+    assert beat(region).evaluate("el => getComputedStyle(el).animationName") == "pq-beat-in", "常规：有入场动画"
+    fill = region.locator(".pq-journey__progress-fill")
+    assert fill.evaluate("el => getComputedStyle(el).transitionDuration") != "0s", "常规：进度条有过渡"
+    next_beat(pyquest_page, region)
+    assert journey(region)["n"] == 2
+
+    pyquest_page.emulate_media(reduced_motion="reduce")
+    pyquest_page.reload()
+    pyquest_page.wait_for_load_state("networkidle")
+    pyquest_page.get_by_role("button", name="继续游戏", exact=True).click()
+    region = open_journey(pyquest_page, "w01", "导论 · AI 时代为什么学编程")
+    assert journey(region)["n"] == 2, "刷新后从第 2 拍续看"
+    article = beat(region)
+    assert article.evaluate("el => getComputedStyle(el).animationName") == "none", "动效减弱：无入场动画"
+    assert fill.evaluate("el => getComputedStyle(el).transitionDuration") == "0s", "动效减弱：进度条无过渡"
+    next_beat(pyquest_page, region)
+    assert journey(region)["n"] == 3
+    # 无过渡：点击后立刻就是 3/13 的填充宽度
+    track = region.locator(".pq-journey__progress").evaluate("el => el.clientWidth")
+    width = float(region.locator(".pq-journey__progress-fill").evaluate("el => getComputedStyle(el).width").rstrip("px"))
+    assert width == pytest.approx(track * 3 / 13, abs=2)

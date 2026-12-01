@@ -227,7 +227,7 @@ interface TrialDraft { id: string; levelId: string; seed: number; questionOrder:
   "beats": [
     { "id": "w03-b01", "kind": "narration", "speaker": "小蟒", "text": "…" },
     { "id": "w03-b02", "kind": "point", "title": "五种核心类型", "body": "…", "code": "…" },
-    { "id": "w03-b03", "kind": "demo", "title": "一切皆对象", "src": "/python/v2/demos/objects.html", "hint": "…" },
+    { "id": "w03-b03", "kind": "demo", "title": "一切皆对象", "src": "/python/demos/objects.html", "hint": "…" },
     { "id": "w03-b04", "kind": "check", "q": "…", "opts": ["…","…","…","…"], "a": 1, "explain": "…" },
     { "id": "w03-b05", "kind": "fieldnote", "date": "2026-10-14", "text": "老师原话…", "context": "讲 f-string 陷阱时" }
   ],

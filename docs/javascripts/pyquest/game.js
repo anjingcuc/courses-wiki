@@ -9,7 +9,8 @@
  *     得到 <section class="pq-screen pq-<后缀>" role="region" aria-label>，再往里建 DOM；
  *     屏幕钩子（PyQuestCore.hooks.before/after("showXxx", fn)）由 this.show 自动跑。
  *   - 异步屏幕：用 var token = this.token 捕获，回调里 token !== this.token 即过期丢弃。
- *   - 标题栏金币：改完 archive.coins 后调用 game.renderHud()。
+ *   - 标题栏金币：改完 archive.coins 后调用 game.renderHud()（它会跑 hooks.after('renderHud', fn)，
+ *     与金币同栏的状态标记——如 #53 的双倍金币 ×2——在那里刷新）。
  *   - 动效：archive.settings.reducedMotion 变化后调用 game.applyMotion()。
  *   - 地图：this.show("showMap", …) 已建好区域与「返回主菜单」，
  *     T03 通过 hooks.after("showMap", fn(game)) 渲染并移除 [data-pq-placeholder]。
@@ -152,6 +153,7 @@
 
   Game.prototype.renderHud = function () {
     this.coinValue.textContent = String(this.state ? this.state.coins : 0);
+    Core.hooks.runAfter("renderHud", this); // 标题栏里依赖档案的其他标记（#53 双倍金币 ×2）
   };
 
   Game.prototype.applyMotion = function () {
@@ -170,6 +172,8 @@
     actions.setAttribute("aria-label", "主菜单");
     if (this.state) {
       actions.appendChild(Core.button("继续游戏", "pq-btn pq-btn--primary", function () { self.showMap(); }));
+      // 集市（#53）：屏幕方法由 shop.js 装到原型上；'menu' 让返回按钮回到主菜单
+      actions.appendChild(Core.button("集市", "pq-btn", function () { self.showShop("menu"); }));
       actions.appendChild(Core.button("新游戏", "pq-btn", function () { self.confirmNewGame(); }));
     } else {
       actions.appendChild(Core.button("开始游戏", "pq-btn pq-btn--primary", function () { self.startNewGame(); }));

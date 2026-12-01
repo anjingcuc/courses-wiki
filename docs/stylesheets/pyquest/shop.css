@@ -1,0 +1,263 @@
+/* ============================================================
+ * shop.css — 集市：余额条 / 道具与皮肤卡片网格（可滚动）/ 货架 /
+ *             关卡面板里的加星卡 / 标题栏 ×2 标记
+ * 所有元素都在 1600×900 逻辑坐标内排版，再由舞台整体缩放；
+ * 窄屏（≤700px）重排为纵向滚动列。规则只挂在 .pq-root 下。
+ * 标题/段落规则带 .pq-root + 元素名，以压过 Material 的 .md-typeset 默认排版。
+ * ============================================================ */
+
+/* ---------- 屏幕 ---------- */
+.pq-shop {
+  padding: 24px 36px 18px;
+  gap: 12px;
+}
+.pq-shop__head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 20px;
+  align-items: center;
+}
+.pq-shop__head > .pq-btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.pq-root p.pq-shop__lead {
+  font-size: 15px;
+  color: var(--pq-ink-soft);
+}
+.pq-shop__balance {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.5);
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pq-shop__coin {
+  width: 18px;
+  height: 18px;
+}
+.pq-shop__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 4px;
+  overflow: auto;
+}
+
+/* ---------- 分组与卡片 ---------- */
+.pq-shop__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pq-root h3.pq-shop__group-title {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.pq-shop__group-note {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--pq-ink-soft);
+}
+.pq-shop__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.pq-shop__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 12px;
+  border-radius: var(--pq-radius);
+  border: 1.5px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 6px 18px rgba(43, 29, 14, 0.08);
+}
+.pq-shop__item > .pq-shop__icon {
+  width: 40px;
+  height: 40px;
+  align-self: flex-start;
+}
+.pq-shop__item > svg.pq-shop__skin {
+  width: 36px;
+  height: 48px;
+  align-self: flex-start;
+}
+.pq-shop__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pq-root h3.pq-shop__name {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.pq-shop__price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pq-shop__price .pq-shop__coin {
+  width: 16px;
+  height: 16px;
+}
+.pq-shop__owned {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pq-forest);
+  font-variant-numeric: tabular-nums;
+}
+.pq-root p.pq-shop__summary {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.pq-root p.pq-shop__effect {
+  flex: 1;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--pq-ink-soft);
+}
+.pq-shop__tag {
+  align-self: flex-start;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.pq-shop__tag.is-assisted {
+  color: var(--pq-camp);
+}
+.pq-shop__tag.is-worn,
+.pq-shop__tag.is-armed {
+  color: var(--pq-forest);
+}
+.pq-shop__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 36px;
+}
+.pq-shop__reason {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pq-danger);
+}
+.pq-shop__reason:empty {
+  display: none;
+}
+.pq-shop__extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pq-shop__extra:empty {
+  display: none;
+}
+
+/* ---------- 货架：即将开放 ---------- */
+.pq-shop__item.is-shelf {
+  background: rgba(243, 231, 201, 0.35);
+  border-style: dashed;
+  box-shadow: none;
+}
+.pq-shop__item.is-shelf > svg {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.pq-shop__soon {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 关卡面板：加星卡 ---------- */
+.pq-shop__boost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 8px;
+  padding: 8px 0 0;
+  border-top: 1px dashed var(--pq-gold-line);
+}
+.pq-root p.pq-shop__boost-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--pq-ink-soft);
+}
+.pq-shop__boost-hint[role="alert"] {
+  color: var(--pq-danger);
+  font-weight: 700;
+}
+.pq-shop__boost-hint.is-done {
+  color: var(--pq-forest);
+  font-weight: 700;
+}
+
+/* ---------- 标题栏：双倍金币 ×2 标记 ---------- */
+.pq-hud-double {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pq-ink);
+  background: var(--pq-gold);
+  color: var(--pq-ink);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* ---------- 窄屏（≤700px）：纵向滚动列，屏幕随内容增高 ---------- */
+@media (max-width: 700px) {
+  .pq-shop {
+    position: relative;
+    inset: auto;
+    min-height: 100%;
+    padding: 16px;
+  }
+  .pq-shop__head {
+    grid-template-columns: 1fr;
+  }
+  .pq-shop__head > .pq-btn {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+  .pq-shop__body {
+    overflow: visible;
+  }
+  .pq-shop__grid {
+    grid-template-columns: 1fr;
+  }
+  .pq-shop__row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+}

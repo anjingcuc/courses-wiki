@@ -32,7 +32,7 @@ Status: 定稿（2026-12-01 grill 收敛）。术语以根目录 `GLOSSARY.md` �
 
 ## 4. 页面与舞台
 
-- 挂载页 `docs/pyquest/index.md`（front-matter `title: 蟒蛇远征`、`hide: [navigation, toc]`），站点 URL `/pyquest/`。正文只有一个挂载根 `div.pq-root[data-pyquest-game]` + `<noscript>` 回退到 `/python/`。
+- 挂载页 `docs/pyquest.md`（front-matter `title: 蟒蛇远征`、`hide: [navigation, toc]`），站点 URL `/pyquest/`。**不要用 `docs/pyquest/index.md`**：`navigation.indexes` 会把它提升为分组索引，吞掉导航项并把「Python 程序设计」链接指向游戏。正文只有一个挂载根 `div.pq-root[data-pyquest-game]` + `<noscript>` 回退到 `/python/`。
 - 运行时 `body.pq-active` 隐藏 Material 外壳（规则只挂在 `body.pq-active` 下，与隔壁 `body.zg-active` 互不干扰）。页面结构：纤细标题栏（LOGO、金币、设置、全屏）+ 舞台。
 - 舞台 = 固定 **1600×900 逻辑坐标**，按 `min(可用宽/1600, 可用高/900)` 缩放（`transform-origin: top left`），可用高 = 视口高 − 标题栏高；窗口宽度 ≤700px 时舞台 100%×100% 重排为纵向滚动列，面板变全屏覆盖层，并提示「横屏体验更佳」。
 - **Fullscreen API**：标题栏 ⶲ 按钮对挂载根 `requestFullscreen()`，`fullscreenchange` 时重算缩放；Esc 退出。
@@ -239,7 +239,7 @@ W07：`decks: ["w07.html","w07-venv.html"]`，`deckTabs: ["A 段 · 可视化","
 
 | 任务 | 产出 | 写域 | 依赖 |
 |---|---|---|---|
-| T01 骨架 | 挂载页、加载器、`core.js`（舞台/全屏/钩子/档案/种子随机/站点根推导）、`base.css`、mkdocs/python.md/pyproject 追加、测试 conftest | `docs/pyquest/index.md`、`docs/javascripts/pyquest-loader.js`、`docs/javascripts/pyquest/core.js`、`docs/stylesheets/pyquest/base.css`、`mkdocs.yml`、`docs/python.md`、`pyproject.toml`、`tests/pyquest/conftest.py` | — |
+| T01 骨架 | 挂载页、加载器、`core.js`（舞台/全屏/钩子/档案/种子随机/站点根推导）、`base.css`、mkdocs/python.md/pyproject 追加、测试 conftest | `docs/pyquest.md`、`docs/javascripts/pyquest-loader.js`、`docs/javascripts/pyquest/core.js`、`docs/stylesheets/pyquest/base.css`、`mkdocs.yml`、`docs/python.md`、`pyproject.toml`、`tests/pyquest/conftest.py` | — |
 | T02 关卡表 | `campaign.js`（16 关、地区、节点坐标、对照章节、题源、旅程引用、实验室归属）、`map-fallback.js` | `docs/javascripts/pyquest/campaign.js`、`map-fallback.js` | T01 |
 | T03 地图渲染 | `map.js`、`map.css` | `docs/javascripts/pyquest/map.js`、`docs/stylesheets/pyquest/map.css` | T01, T02 |
 | T04 界面壳 | `ui.js`、`ui.css`（菜单/HUD/面板/弹窗/设置/档案/通知队列/全屏按钮） | `docs/javascripts/pyquest/ui.js`、`docs/stylesheets/pyquest/ui.css` | T01 |

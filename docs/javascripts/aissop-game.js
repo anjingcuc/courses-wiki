@@ -43,7 +43,8 @@
   }
 
   function ensureArchiveShape(state) {
-    return window.ZhiyuEconomy.ensureState(state);
+    window.ZhiyuEconomy.ensureState(state);
+    return window.ZhiyuRift ? window.ZhiyuRift.ensureState(state) : state;
   }
 
   function freshArchive() {
@@ -148,6 +149,7 @@
         validateProgress(value.levels[levelId], levelId);
       });
     }
+    if (window.ZhiyuRift) window.ZhiyuRift.validateArchive(value);
     return value;
   }
 
@@ -1271,6 +1273,7 @@
     var self = this;
     if (this.state) {
       actions.appendChild(button("继续远征", "zg-primary", function () {
+        if (window.ZhiyuRift && window.ZhiyuRift.resume(self)) return;
         var resumeId = self.state.levelId || "terminal-rift";
         if (!self.getProgress(resumeId).draft) {
           resumeId = window.ZhiyuCampaign.nodeOrder.filter(function (levelId) {
@@ -1361,6 +1364,8 @@
     this.screen.appendChild(screen);
     this.mountMap(field);
   };
+
+  if (window.ZhiyuRift) window.ZhiyuRift.install(Game);
 
   function boot() {
     if (activeGame) {

@@ -275,6 +275,16 @@ body.zg-active .md-content__inner {
   --node-b: #58c9d6;
   --node-accent: #6ee7b7;
 }
+.zg-node-boot {
+  --node-a: #f3f7b5;
+  --node-b: #a9d94e;
+  --node-accent: #cbe866;
+}
+.zg-node-tower {
+  --node-a: #ffc9d9;
+  --node-b: #6d7cff;
+  --node-accent: #ff6f9f;
+}
 .zg-node-marker {
   display: grid;
   grid-row: 1 / 3;
@@ -310,6 +320,16 @@ body.zg-active .md-content__inner {
 .zg-node-mirror .zg-node-marker {
   border-radius: 50% 12px 50% 12px;
   transform: rotate(-8deg);
+}
+.zg-node-boot .zg-node-marker {
+  border-radius: 10px 10px 24px 24px;
+  border-style: double;
+  border-width: 4px;
+  box-shadow: inset 0 -9px rgba(5, 22, 48, 0.16);
+}
+.zg-node-tower .zg-node-marker {
+  border-radius: 6px;
+  box-shadow: inset 0 10px rgba(5, 22, 48, 0.18), inset 0 -16px rgba(5, 22, 48, 0.1);
 }
 .zg-node-name {
   align-self: end;

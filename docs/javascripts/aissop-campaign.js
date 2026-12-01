@@ -1,4 +1,4 @@
-/* 《智域守望》曙光港区战役配置：稳定 levelId 是存档与结算的唯一关卡身份。 */
+/* 《智域守望》曙光港区与系统中枢战役配置：稳定 levelId 是存档与结算的唯一关卡身份。 */
 (function () {
   "use strict";
 
@@ -16,8 +16,8 @@
       intelPrefix: "terminal",
       trialTitle: "恢复终端信号",
       visual: "rift",
-      position: { left: 2, top: 52 },
-      svg: { x: 180, y: 390 },
+      position: { left: 13.6, top: 52 },
+      svg: { x: 163, y: 330 },
       scene: { x: -7, z: 2, color: 0x36d9e8 },
       references: {
         "gui-cli": ["图形用户界面", "命令行界面"],
@@ -41,8 +41,8 @@
       intelPrefix: "zero-gate",
       trialTitle: "重启城门防线",
       visual: "gate",
-      position: { left: 16, top: 16 },
-      svg: { x: 400, y: 280 },
+      position: { left: 4, top: 16 },
+      svg: { x: 48, y: 200 },
       scene: { x: -2.4, z: -2.5, color: 0xffc866 },
       references: {
         "course-arrangement": ["课程安排", "安排与考核", "线上平台", "课程定位"],
@@ -64,8 +64,8 @@
       intelPrefix: "core-district",
       trialTitle: "恢复街区控制枢纽",
       visual: "district",
-      position: { left: 30, top: 52 },
-      svg: { x: 650, y: 390 },
+      position: { left: 32.8, top: 52 },
+      svg: { x: 394, y: 330 },
       scene: { x: 2.8, z: 2.2, color: 0x69a2ff },
       references: {
         "hardware-os": ["计算机组成与操作系统", "台式机硬件", "笔记本硬件", "硬件与操作系统", "操作系统查看硬件信息", "专业相关硬件参数"],
@@ -88,8 +88,8 @@
       intelPrefix: "data-repair",
       trialTitle: "重建数据修复链路",
       visual: "repair",
-      position: { left: 42, top: 20 },
-      svg: { x: 920, y: 270 },
+      position: { left: 23.2, top: 16 },
+      svg: { x: 278, y: 200 },
       scene: { x: 7.4, z: -2, color: 0xc185ff },
       references: {
         "paths": ["路径与文件", "概述", "绝对路径", "相对路径", "路径切换"],
@@ -115,8 +115,8 @@
       actionSafety: "仅展示原始代码与作业说明；不会执行 Shell、截屏或邮件发送。账号信息不得写入源码或公开档案。",
       trialTitle: "重铸标准流管线",
       visual: "foundry",
-      position: { left: 58, top: 52 },
-      svg: { x: 840, y: 390 },
+      position: { left: 52, top: 52 },
+      svg: { x: 624, y: 330 },
       scene: { x: 11.2, z: 2.2, color: 0xff8a65 },
       references: {
         "streams": ["标准流", "重定向", "管道"],
@@ -141,8 +141,8 @@
       intelPrefix: "mirror",
       trialTitle: "稳定镜像隔离边界",
       visual: "mirror",
-      position: { left: 74, top: 18 },
-      svg: { x: 1020, y: 280 },
+      position: { left: 42.4, top: 16 },
+      svg: { x: 509, y: 200 },
       scene: { x: 14.4, z: -2.2, color: 0x6ee7b7 },
       references: {
         "vm-concepts": ["什么是虚拟机？", "主要用途", "主机操作系统", "客机操作系统"],
@@ -154,6 +154,72 @@
         "migration": ["迁移"]
       },
       originalReference: "vm-concepts"
+    },
+    "boot-gate": {
+      id: "boot-gate",
+      kind: "mainline",
+      name: "引导之门",
+      chapter: "第 05 章",
+      title: "系统安装",
+      formalTitle: "第 05 章 · 系统安装",
+      chapterPath: "aissop/windows-install/",
+      supplement: "boot-gate.supplement.json",
+      originalIdPrefix: "install-original-",
+      intelPrefix: "boot-gate",
+      trialTitle: "重启引导之门",
+      visual: "boot",
+      position: { left: 61.6, top: 16 },
+      svg: { x: 739, y: 200 },
+      scene: { x: 21.5, z: 2.2, color: 0xc3e84a },
+      references: {
+        "boot-process": ["引导程序", "BIOS (Legacy) 启动程序"],
+        "uefi-process": ["UEFI 启动程序"],
+        "uefi-benefits": ["UEFI 的好处"],
+        "boot-type": ["启动类型", "BIOS 与 UEFI", "判断引导方式"],
+        "partition-types": ["磁盘分区类型"],
+        "boot-partition": ["启动程序与磁盘分区类型"],
+        "check-partition": ["检查分区类型"],
+        "install-media": ["所需材料"],
+        "media-steps": ["操作步骤"],
+        "usb-boot": ["U 盘启动"],
+        "install-demo": ["安装演示"]
+      },
+      originalReference: "partition-types"
+    },
+    "process-tower": {
+      id: "process-tower",
+      kind: "mainline",
+      name: "进程高塔",
+      chapter: "第 06 章",
+      title: "Windows 组件",
+      formalTitle: "第 06 章 · Windows 组件",
+      chapterPath: "aissop/windows-components/",
+      supplement: "process-tower.supplement.json",
+      originalIdPrefix: "components-original-",
+      intelPrefix: "tower",
+      actionHeadings: ["作业② 进程行为观察"],
+      actionSafety: "仅呈现原始作业说明与下载地址；不会运行 homework.exe、Process Monitor 或任何可执行文件。观察未知程序请在隔离虚拟机中按课程要求进行，不要在宿主机直接运行。",
+      trialTitle: "接管进程高塔调度",
+      visual: "tower",
+      position: { left: 80.8, top: 16 },
+      svg: { x: 969, y: 200 },
+      scene: { x: 26, z: -2.2, color: 0xff5c8a },
+      references: {
+        "builtin-accounts": ["Windows 内置用户帐号"],
+        "user-groups": ["用户组"],
+        "user-commands": ["命令行添加用户账户", "操作用户命令"],
+        "group-commands": ["用户组操作", "操作用户组命令"],
+        "task-manager": ["任务栏管理器", "查看当前计算机状态"],
+        "tasklist": ["使用命令行 tasklist"],
+        "process": ["进程"],
+        "thread": ["线程"],
+        "system-processes": ["常见进程简介"],
+        "process-explorer": ["Process Explorer"],
+        "procmon": ["Process Monitor"],
+        "registry": ["简介", "打开方式", "五个根节点"],
+        "procmon-action": ["行动须知 · 作业② 进程行为观察"]
+      },
+      originalReference: "user-groups"
     },
     "automation-workshop": {
       id: "automation-workshop",
@@ -172,8 +238,8 @@
       visual: "workshop",
       marker: "03P",
       unlockAfter: "pipeline-foundry",
-      position: { left: 58, top: 2 },
-      svg: { x: 1010, y: 490 },
+      position: { left: 52, top: 72 },
+      svg: { x: 794, y: 430 },
       scene: { x: 11.2, z: 5.2, color: 0xf472b6 },
       references: {
         "batch-basics": ["批处理", "什么是命令行", "命令行与控制台程序的关系"],
@@ -187,7 +253,16 @@
     }
   };
 
-  var mainlineOrder = ["terminal-rift", "zero-gate", "core-district", "data-repair", "pipeline-foundry", "mirror-isle"];
+  var mainlineOrder = [
+    "terminal-rift",
+    "zero-gate",
+    "core-district",
+    "data-repair",
+    "pipeline-foundry",
+    "mirror-isle",
+    "boot-gate",
+    "process-tower"
+  ];
 
   window.ZhiyuCampaign = {
     order: mainlineOrder,

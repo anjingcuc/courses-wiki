@@ -58,13 +58,14 @@ def test_system_nodes_have_stable_mainline_and_side_identities(game_page: Page, 
           mainlineKinds: ZhiyuCampaign.order.map(levelId => ZhiyuCampaign.get(levelId).kind)
         })"""
     )
-    assert metadata["mainline"][-2:] == ["pipeline-foundry", "mirror-isle"]
+    # 第三章与第四章固定占据主线的第 5、6 位；后续章节可在其后继续扩展主线。
+    assert metadata["mainline"][4:6] == ["pipeline-foundry", "mirror-isle"]
     assert "automation-workshop" not in metadata["mainline"]
     assert metadata["pipeline"] == "mainline"
     assert metadata["workshop"] == "side"
     assert metadata["mirrorPrevious"] == "pipeline-foundry"
     assert metadata["workshopPrevious"] is None
-    assert metadata["mainlineKinds"] == ["mainline"] * 6
+    assert metadata["mainlineKinds"] == ["mainline"] * len(metadata["mainline"])
 
 
 SYSTEM_SOURCES = {

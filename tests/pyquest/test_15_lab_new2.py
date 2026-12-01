@@ -238,7 +238,7 @@ def test_hub_lists_the_three_new_scenes_and_each_is_reachable(pyquest_page: Page
         expect(scene.get_by_role("button", name="返回实验室", exact=True)).to_be_visible()
         expect(scene.locator(".pq-lab-scene__brief")).not_to_be_empty()
         expect(scene.locator("[data-pq-explanation]")).to_be_hidden()
-        expect(scene.locator("button[data-pq-item='scroll']")).to_be_disabled()
+        expect(scene.locator("button[data-pq-item='scroll']")).to_be_enabled()  # 档案持有 1 张知识卷轴：#53 落地后可用
         expect_no_grading_text(scene)
 
 

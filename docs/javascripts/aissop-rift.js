@@ -215,6 +215,7 @@
       earned: 0,
       doubleApplied: false,
       dropEligible: dropSettlement.dropEligible,
+      dropRule: dropSettlement.dropRule,
       drop: dropSettlement.drop,
       dropStatus: dropSettlement.dropStatus,
       settledAt: Date.now(),
@@ -314,7 +315,11 @@
     summary.appendChild(element("span", "zg-reward", "本次金币 +0"));
     summary.appendChild(element("span", "", "双倍核心不消耗"));
     screen.appendChild(summary);
-    screen.appendChild(element("p", "zg-rift-drop-seam", result.dropEligible ? "道具掉落由统一结算协议处理。" : "本次不满足裂隙掉落条件。"));
+    if (window.ZhiyuDrop) {
+      window.ZhiyuDrop.appendResult(screen, result, game.state);
+    } else {
+      screen.appendChild(element("p", "zg-rift-drop-seam", result.dropEligible ? "道具掉落由统一结算协议处理。" : "本次不满足裂隙掉落条件。"));
+    }
     screen.appendChild(element("h3", "zg-review-title", "卷后解析"));
     var review = element("div", "zg-review-list");
     (result.details || []).forEach(function (detail, index) {

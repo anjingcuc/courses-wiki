@@ -143,6 +143,7 @@ extra_css:
   - stylesheets/aissop-game.css
   - stylesheets/aissop-rift.css
   - stylesheets/aissop-starboost.css
+  - stylesheets/aissop-drop.css
   - stylesheets/aissop-labs.css
   - stylesheets/aissop-analysis-labs.css
 
@@ -153,6 +154,10 @@ extra_javascript:
   - javascripts/aissop-economy.js
   - javascripts/aissop-rift.js
   - javascripts/aissop-starboost.js
+  - javascripts/aissop-drop.js
   - javascripts/aissop-labs.js
+  - javascripts/aissop-lab-signatures.js
+  - javascripts/aissop-lab-pipeline.js
+  - javascripts/aissop-lab-network.js
   - javascripts/aissop-analysis-labs.js
   - javascripts/aissop-game.js

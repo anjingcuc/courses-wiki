@@ -47,6 +47,7 @@
     if (state && state.levelId && window.ZhiyuCampaign.get(state.levelId).kind === "archive") state.levelId = "terminal-rift";
     window.ZhiyuEconomy.ensureState(state);
     if (window.ZhiyuRift) window.ZhiyuRift.ensureState(state);
+    if (window.ZhiyuDrop) window.ZhiyuDrop.ensureState(state);
     window.ZhiyuLabs.ensureState(state);
     var shaped = window.ZhiyuStarboost.ensureState(state);
     /* 旧世界档案只有“已查阅”一个标记；它不进入 levels，避免被硬凑成试炼关卡。 */
@@ -161,6 +162,7 @@
       });
     }
     if (window.ZhiyuRift) window.ZhiyuRift.validateArchive(value);
+    if (window.ZhiyuDrop) window.ZhiyuDrop.validateArchive(value);
     window.ZhiyuLabs.validateArchive(value);
     if (value.legacyArchive !== undefined) {
       require(value.legacyArchive && typeof value.legacyArchive === "object" && !Array.isArray(value.legacyArchive), "旧世界档案标记无效，未修改当前进度。");
@@ -1548,6 +1550,7 @@
   };
 
   if (window.ZhiyuRift) window.ZhiyuRift.install(Game);
+  if (window.ZhiyuDrop) window.ZhiyuDrop.install(Game);
 
   function boot() {
     if (activeGame) {

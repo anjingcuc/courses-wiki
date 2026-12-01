@@ -9,7 +9,7 @@
  *   lab-m1 解释器之旅  m1-interpreter   ← /python/demos/interpreter.html
  *   lab-m2 对象空间    m2-objects       ← /python/demos/objects.html
  *                      m2-base64        ← /python/demos/base64.html
- *   lab-m3 爬虫靶场    m3-selectors     ← /python/demos/crawler-web-bp.html#sc-selectors
+ *   lab-m3 爬虫靶场    m3-selectors     ← /python/demos/crawler-web-bp.html（加载后滚到 #sc-selectors 工作台）
  *                      m3-pipeline      ← /python/demos/w07-visualization-lab.html?mode=pipeline
  *   lab-m4 工匠诊所    m4-venv-conflict ← /python/demos/w07-venv-lab.html?mode=conflict
  *
@@ -73,6 +73,20 @@
     iframe.src = Core.siteRoot + data.src;
     iframe.setAttribute("allowfullscreen", "");
     iframe.setAttribute("allow", "fullscreen");
+    // 不用 #fragment 定位：浏览器的原生片段滚动会穿过 iframe 把游戏自己的 overflow:hidden 容器也滚走；
+    // 改为同源加载后在 iframe 内部滚到目标场景，并把游戏容器的 scrollTop 归零兜底
+    iframe.addEventListener("load", function () {
+      // 兜底：任何嵌入页若仍触发穿 frame 的滚动，把游戏侧整条祖先链的 scrollTop 归零
+      for (var node = frame.screen; node && node !== document.body; node = node.parentNode) {
+        if (node.scrollTop) node.scrollTop = 0;
+      }
+      if (!data.anchor || !iframe.contentDocument) return;
+      var target = iframe.contentDocument.getElementById(data.anchor);
+      if (!target) return;
+      var win = iframe.contentWindow;
+      var top = target.getBoundingClientRect().top + (win && (win.scrollY || win.pageYOffset) || 0);
+      if (win && typeof win.scrollTo === "function") win.scrollTo(0, Math.max(0, top));
+    });
     frame.challenge.appendChild(iframe);
 
     // 题序：草稿里有就沿用（刷新后不变），否则用档案种子洗一次并立刻记入草稿（尚未选择也保留顺序）
@@ -204,7 +218,8 @@
       wrapped({
         id: "m3-selectors",
         title: "选择器工作台",
-        src: "python/demos/crawler-web-bp.html#sc-selectors",
+        src: "python/demos/crawler-web-bp.html",
+        anchor: "sc-selectors", // 加载后滚到「表达式工作台」（不能用 #fragment，见 renderWrapped）
         frameTitle: "Web 分析与爬虫 · CSS 与 XPath 选择器工作台",
         brief: "工作台左侧是同一份 B 站风页面的渲染效果和源码，右侧是表达式输入框（默认 .title，命中 3 个）。把它改成 #app 看命中数怎么变，再试 .card 和 a；然后切到 XPath 模式输入 //a/@href——注意对照表里哪几行 CSS 一侧是空的。",
         hint: "回看对照表：#app 那行写着「id 全页唯一，像身份证」，.card 那行写着「class 可以对应多个元素」。",

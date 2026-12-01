@@ -34,7 +34,7 @@ WRAPPED = {
     "m1-interpreter": ("lab-m1", "/python/demos/interpreter.html"),
     "m2-objects": ("lab-m2", "/python/demos/objects.html"),
     "m2-base64": ("lab-m2", "/python/demos/base64.html"),
-    "m3-selectors": ("lab-m3", "/python/demos/crawler-web-bp.html#sc-selectors"),
+    "m3-selectors": ("lab-m3", "/python/demos/crawler-web-bp.html"),
     "m3-pipeline": ("lab-m3", "/python/demos/w07-visualization-lab.html?mode=pipeline"),
     "m4-venv-conflict": ("lab-m4", "/python/demos/w07-venv-lab.html?mode=conflict"),
 }
@@ -350,7 +350,7 @@ def test_wrapped_scene_needs_correct_verification_and_rewards_fifty_once(pyquest
     expect(scene.locator("[data-pq-explanation]")).to_be_visible()
     expect(scene.locator("[data-pq-explanation]")).to_contain_text("赋值语句做两件事")
     expect(submit(pyquest_page)).to_have_count(0)
-    expect(scene.get_by_role("button", name="下一场景", exact=True)).to_be_visible()
+    expect(scene.get_by_role("button", name="下一场景", exact=True)).to_have_attribute("title", "Base64 重排台")
     assert coin_value(pyquest_page) == 195
     assert feedback_sfx(pyquest_page) == ["correct", "coin"], "答对播 correct，首次发奖再播 coin（click 是按钮自动音）"
     labs = archive_in_browser(pyquest_page)["labs"]["lab-m2"]
@@ -451,3 +451,187 @@ def test_draft_persists_across_reload_and_scenes_need_no_external_network(pyques
     game_urls = [url for url in network_log if re.search(r"/(python/demos|javascripts/pyquest|stylesheets/pyquest)/", url)]
     assert game_urls and {url.split("/")[2] for url in game_urls} == {pyquest_url.split("/")[2]}
     assert any(url.endswith("/courses-wiki/python/demos/interpreter.html") for url in network_log), "演示从本站加载"
+
+
+# ---------------------------------------------------------------- 键盘 / 窄屏 / 嵌入演示的滚动边界
+
+
+def test_long_demo_scrolls_inside_its_iframe_not_the_game_stage(pyquest_page: Page, pyquest_url: str) -> None:
+    """爬虫演示是整页长文档：选择器工作台在页面深处。定位必须在 iframe 内部完成——
+    游戏自己的 overflow:hidden 容器（frame / 舞台 / 屏幕宿主）scrollTop 必须保持 0，简报与题目不被顶出视口。"""
+    import_fixture_and_continue(pyquest_page, pyquest_url, load_fixture("archive-w01-w08-done.json"))
+    scene = enter_scene(pyquest_page, "lab-m3", "m3-selectors", "爬虫靶场", "选择器工作台")
+    frame = scene.locator("iframe.pq-lab-demo")
+    expect(frame).to_have_attribute("src", re.compile(r"/courses-wiki/python/demos/crawler-web-bp\.html$"))
+    pyquest_page.wait_for_function(
+        "sel => { const f = document.querySelector(sel); return !!(f.contentDocument && f.contentDocument.getElementById('selInput')); }",
+        arg=f"{GAME} iframe.pq-lab-demo",
+    )
+    pyquest_page.wait_for_function("sel => document.querySelector(sel).contentWindow.scrollY > 5000", arg=f"{GAME} iframe.pq-lab-demo")
+    scroll_tops = pyquest_page.evaluate(
+        "sel => [...document.querySelectorAll(sel)].map(el => el.scrollTop)", f"{GAME} .pq-frame, {GAME} [data-pq-stage], {GAME} [data-pq-screen]"
+    )
+    assert scroll_tops == [0, 0, 0], "片段滚动不得穿出 iframe 顶走游戏的舞台"
+    brief_box = scene.locator(".pq-lab-scene__brief").bounding_box()
+    stage_box = pyquest_page.locator(f"{GAME} .pq-stage").bounding_box()
+    assert brief_box and stage_box and brief_box["y"] >= stage_box["y"], "简报仍在舞台顶部可见"
+    legend_box = scene.locator(".pq-lab-question__legend").bounding_box()
+    assert legend_box and legend_box["y"] >= stage_box["y"] and legend_box["y"] < stage_box["y"] + stage_box["height"], "题目仍在舞台内"
+    expect(scene.get_by_role("radio")).to_have_count(4)
+
+
+def active_is(page: Page, selector: str) -> bool:
+    return page.evaluate("sel => !!document.activeElement && document.activeElement.matches(sel)", selector)
+
+
+def tab_until(page: Page, selector: str, limit: int = 40) -> None:
+    for _ in range(limit):
+        if active_is(page, selector):
+            return
+        page.keyboard.press("Tab")
+    raise AssertionError(f"Tab 未能到达 {selector}")
+
+
+def test_scene_completes_with_keyboard_only(pyquest_page: Page, pyquest_url: str) -> None:
+    """全程只用键盘：Tab 到地图工具条「实验室」→ Enter 进总览 → 进入实验室 → 开始场景 →
+    方向键在 radio 组内移动（可见 3px 焦点环）→ Tab 到「提交」→ Enter 答对；焦点落在「下一场景」。"""
+    import_fixture_and_continue(pyquest_page, pyquest_url, load_fixture("archive-w01-cleared.json"))
+    wait_map_settled(pyquest_page)
+    tab_until(pyquest_page, "[data-pq-labs-entry]")
+    assert pyquest_page.evaluate("el => getComputedStyle(el).outlineWidth", pyquest_page.evaluate_handle("document.activeElement")) == "3px"
+    pyquest_page.keyboard.press("Enter")
+    hub = pyquest_page.get_by_role("region", name="实验室", exact=True)
+    expect(hub).to_be_visible()
+    tab_until(pyquest_page, "[data-pq-lab='lab-m1'] button")
+    pyquest_page.keyboard.press("Enter")
+    lab = pyquest_page.get_by_role("region", name="解释器之旅", exact=True)
+    expect(lab).to_be_visible()
+    tab_until(pyquest_page, "[data-pq-scene='m1-interpreter'] button")
+    pyquest_page.keyboard.press("Enter")
+    scene = pyquest_page.get_by_role("region", name="编译 vs 解释流水线", exact=True)
+    expect(scene).to_be_visible()
+    expect(scene.locator("iframe.pq-lab-demo")).to_be_visible()
+
+    radios = "input[name='pq-lab-opt-m1-interpreter']"
+    tab_until(pyquest_page, radios)
+    assert pyquest_page.evaluate("el => getComputedStyle(el).outlineWidth", pyquest_page.evaluate_handle("document.activeElement")) == "3px", "radio 有可见焦点环"
+    for _ in range(6):
+        label = pyquest_page.evaluate("el => el.parentElement.textContent", pyquest_page.evaluate_handle("document.activeElement"))
+        if label.startswith("先编译成字节码"):
+            break
+        pyquest_page.keyboard.press("ArrowDown")
+    else:
+        raise AssertionError("方向键未在四个选项间移动到正确项")
+    assert pyquest_page.evaluate("document.activeElement.checked") is True, "方向键落到的选项已被选中"
+    tab_until(pyquest_page, "button[type='submit']")
+    pyquest_page.keyboard.press("Enter")
+    expect(scene.locator("[data-pq-feedback]")).to_contain_text("回答正确")
+    assert coin_value(pyquest_page) == 140
+    expect(scene.get_by_role("button", name="下一场景", exact=True)).to_have_count(0), "解释器之旅只有这一个场景"
+    expect(scene.get_by_role("button", name="返回实验室", exact=True)).to_be_focused(), "没有下一场景时焦点交还返回按钮"
+
+
+def test_narrow_viewport_hub_and_scene_stay_operable_without_horizontal_scroll(pyquest_page: Page, pyquest_url: str) -> None:
+    """390×844：总览与场景纵向排列，可滚动操作；无横向溢出；演示 iframe 与题目都在视口宽度内。"""
+    pyquest_page.set_viewport_size({"width": 390, "height": 844})
+    import_fixture_and_continue(pyquest_page, pyquest_url, load_fixture("archive-w01-w02-done.json"))
+    hub = open_hub(pyquest_page)
+    expect(hub.locator("[data-pq-lab]")).to_have_count(8)
+    page_width = pyquest_page.evaluate("document.documentElement.clientWidth")
+    for lab_id in LABS:
+        box = lab_card(pyquest_page, lab_id).bounding_box()
+        assert box and box["x"] >= 0 and box["x"] + box["width"] <= page_width + 0.5, f"{lab_id} 卡片不横向溢出"
+    assert pyquest_page.evaluate("document.documentElement.scrollWidth") <= page_width
+    hub.get_by_role("button", name="进入对象空间", exact=True).click()
+    lab = pyquest_page.get_by_role("region", name="对象空间", exact=True)
+    lab.locator("[data-pq-scene='m2-objects']").get_by_role("button", name="开始", exact=True).click()
+    scene = pyquest_page.get_by_role("region", name="名字绑定与 is / ==", exact=True)
+    expect(scene).to_be_visible()
+    assert pyquest_page.evaluate("document.documentElement.scrollWidth") <= page_width, "场景页无横向溢出"
+    host = pyquest_page.locator(f"{GAME} [data-pq-screen]")
+    assert host.evaluate("el => el.scrollWidth") <= host.evaluate("el => el.clientWidth") + 0.5, "屏幕宿主不横向滚动"
+    frame_box = scene.locator("iframe.pq-lab-demo").bounding_box()
+    assert frame_box and frame_box["x"] >= 0 and frame_box["x"] + frame_box["width"] <= page_width + 0.5
+    scene.get_by_role("radio", name=re.compile(r"^没有新对象")).check()
+    submit(pyquest_page).click()
+    expect(scene.locator("[data-pq-feedback]")).to_be_visible()
+    expect(scene.locator("[data-pq-feedback]")).to_contain_text("回答正确")
+    assert coin_value(pyquest_page) == 195
+
+
+# ---------------------------------------------------------------- 注册契约（#53 / #56 / #57 的接缝）
+
+
+def test_registry_contract_merges_scenes_and_frame_pass_completes_custom_scene(pyquest_page: Page, pyquest_url: str) -> None:
+    """PyQuestLabs 公开契约：all() 列 8 个实验室；场景拷贝契约字段；同 id 再 register 给预置实验室追加场景，
+    档案随之补形 / 校验；自定义场景的 showScene 往 frame.controls 建内容并 frame.pass → 完成落盘 + 发奖；
+    知识卷轴按钮 data-pq-item="scroll" 默认禁用。"""
+    open_game(pyquest_page, pyquest_url)
+    contract = pyquest_page.evaluate(
+        """() => {
+             const labs = PyQuestLabs.all();
+             const sceneKeys = ['id', 'title', 'brief', 'hint', 'explanation', 'kind', 'validateDraft', 'showScene'];
+             const scenes = {};
+             labs.forEach(lab => { scenes[lab.id] = lab.scenes.map(s => ({ id: s.id, title: s.title, kind: s.kind,
+               ok: sceneKeys.every(k => k in s), showScene: typeof s.showScene, validateDraft: typeof s.validateDraft })); });
+             return { ids: labs.map(l => l.id), keys: Object.keys(labs[1]), m1: PyQuestLabs.labForLevel('w02').id,
+                      m3: PyQuestLabs.labForRegion('harbor').id, scenes };
+           }"""
+    )
+    assert contract["ids"] == list(LABS) and contract["m1"] == "lab-m1" and contract["m3"] == "lab-m3"
+    assert set(contract["keys"]) == {"id", "module", "region", "title", "eyebrow", "summary", "scenes"}, contract["keys"]
+    expected = {}
+    for scene_id, (lab_id, _) in WRAPPED.items():
+        expected.setdefault(lab_id, []).append(scene_id)
+    for lab_id, scene_ids in expected.items():
+        got = contract["scenes"][lab_id]
+        assert [s["id"] for s in got] == scene_ids, f"{lab_id} 的场景顺序"
+        assert all(s["ok"] and s["kind"] == "wrapped" and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got)
+    for lab_id in ("lab-m0", "lab-m5", "lab-m6", "lab-m7"):
+        assert contract["scenes"][lab_id] == [], f"{lab_id} 场景由 #56 / #57 追加"
+
+    # 同 id 再 register：给预置的 M0 提问工坊追加一个自定义场景（模拟 #56 的 lab-*.js）
+    merged = pyquest_page.evaluate(
+        """() => {
+             const before = PyQuestLabs.byId('lab-m0');
+             PyQuestLabs.register({ id: 'lab-m0', scenes: [{
+               id: 'm0-test-custom', title: '测试场景', brief: '按提示操作', hint: '提示文本',
+               showScene(lab, scene, frame) {
+                 const btn = PyQuestCore.button('动手', 'pq-btn', () => { PyQuestLabs.recordAttempt(frame.game, lab, scene); frame.pass('做对了'); });
+                 frame.controls.appendChild(btn);
+               } }] });
+             const after = PyQuestLabs.byId('lab-m0');
+             const state = PyQuestCore.ensureArchiveShape(PyQuestCore.createArchive());
+             return { same: before === after, ids: after.scenes.map(s => s.id), shaped: Object.keys(state.labs['lab-m0'].scenes),
+                      unlocked: PyQuestLabs.isUnlocked(state, after), title: after.title };
+           }"""
+    )
+    assert merged == {"same": True, "ids": ["m0-test-custom"], "shaped": ["m0-test-custom"], "unlocked": True, "title": "提问工坊"}
+
+    pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
+    expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+    hub = open_hub(pyquest_page)
+    m0 = lab_card(pyquest_page, "lab-m0")
+    expect(m0).to_have_attribute("data-pq-lab-state", "open")
+    expect(m0).to_have_attribute("data-pq-lab-scenes", "1")
+    expect(m0).not_to_contain_text("即将开放")
+    m0.get_by_role("button", name="进入提问工坊", exact=True).click()
+    lab = pyquest_page.get_by_role("region", name="提问工坊", exact=True)
+    lab.locator("[data-pq-scene='m0-test-custom']").get_by_role("button", name="开始", exact=True).click()
+    scene = pyquest_page.get_by_role("region", name="测试场景", exact=True)
+    expect(scene).to_be_visible()
+    scroll = scene.locator("button[data-pq-item='scroll']")
+    expect(scroll).to_be_disabled()
+    assert scroll.get_attribute("aria-describedby").startswith("pq-lab-scrollnote-")
+    scene.get_by_role("button", name="动手", exact=True).click()
+    expect(scene.locator("[data-pq-feedback]")).to_have_text("做对了 首次完成，+50 金币。")
+    expect(scene).to_have_attribute("data-pq-scene-state", "passed")
+    expect(scene.locator("[data-pq-explanation]")).to_be_hidden(), "场景没有解析时不展示空块"
+    expect(scene.get_by_role("button", name="下一场景", exact=True)).to_have_count(0), "没有下一个场景"
+    assert coin_value(pyquest_page) == 50
+    stored = archive_in_browser(pyquest_page)["labs"]["lab-m0"]
+    assert stored["scenes"]["m0-test-custom"] == {"done": True, "attempts": 1} and stored["rewarded"] == ["m0-test-custom"]
+    # 自定义场景的草稿仍走档案校验：未知场景在导入时被拒
+    bad = archive_in_browser(pyquest_page)
+    bad["labs"]["lab-m0"]["scenes"]["m0-nope"] = {"done": False, "attempts": 0}
+    assert validate_in_browser(pyquest_page, bad) != "ok"

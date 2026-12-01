@@ -17,7 +17,8 @@
  *   })   —— scenes 可省略（只注册 / 更新元数据，本文件的预置外壳就是这样）
  *   - 同 id 再次 register = 给已有实验室追加 / 替换场景（按场景 id），元数据有则覆盖——
  *     #56 / #57 这样给预置实验室补新场景，不必也不会动本文件。
- *   - 场景对象的这些字段被拷贝进注册表：id / title / brief / hint / explanation / kind / validateDraft / showScene。
+ *   - 场景对象的这些字段被拷贝进注册表：id / title / brief / hint / explanation / kind（默认 "custom"，
+ *     包装演示为 "wrapped"）/ validateDraft / showScene。
  *
  * 查询
  *   PyQuestLabs.all()                       有序实验室数组（M0→M7）
@@ -41,8 +42,9 @@
  *                         + 显示解析 + 底部「返回实验室 / 下一场景」
  *     frame.fail(msg, hint) 答错：反馈（role=alert）+ play('wrong')，可重试
  *     frame.explain(text)   显示解析
- *     frame.revealHint(text) 显示一次提示（知识卷轴）
- *     frame.finish()        场景自行完成交互（非答题型）时调用：走 pass 的收尾（不计对错音效）
+ *     frame.revealHint(text) 显示一次提示（知识卷轴；fail 传入 hint 时也会调）
+ *     frame.finish()        收尾（pass 已自动调用）：有下一场景则渲染「下一场景」入口并把焦点移过去，
+ *                          否则把焦点交还「返回实验室」；自定义场景一般不必直接调
  *   PyQuestLabs.recordAttempt(game, lab, scene)   attempts +1 并落盘（每次提交都调，含答错）
  *   PyQuestLabs.completeScene(game, lab, scene) → { coins }
  *       done = true；首次完成 +50（PyQuestCore.grantCoins，sceneId 进 rewarded），重复 0
@@ -106,7 +108,7 @@
         brief: scene.brief || "",
         hint: scene.hint || "",
         explanation: scene.explanation || "",
-        kind: scene.kind || "wrapped",
+        kind: scene.kind || "custom",
         validateDraft: typeof scene.validateDraft === "function" ? scene.validateDraft : null,
         showScene: scene.showScene,
       };
@@ -433,9 +435,11 @@
     scroll.setAttribute("aria-describedby", scrollNote.id);
     scroll.disabled = true; // #53（集市 / 道具）启用：持有卷轴时可点，消耗一张后调用 frame.revealHint(scene.hint)
     var briefRow = Core.element("div", "pq-lab-scene__briefrow");
+    var scrollGroup = Core.element("div", "pq-lab-scene__scrollgroup");
+    scrollGroup.appendChild(scroll);
+    scrollGroup.appendChild(scrollNote);
     briefRow.appendChild(brief);
-    briefRow.appendChild(scroll);
-    briefRow.appendChild(scrollNote);
+    briefRow.appendChild(scrollGroup);
     section.appendChild(briefRow);
 
     var body = Core.element("div", "pq-lab-scene__body");
@@ -478,6 +482,7 @@
         play("correct");
         if (result.coins > 0) play("coin");
         setFeedback(feedback, "pass", (msg || "完成！") + (result.coins > 0 ? " 首次完成，+" + result.coins + " 金币。" : ""));
+        hint.hidden = true; // 答错时的提示不再相关，解析取而代之
         frame.explain(scene.explanation);
         section.setAttribute("data-pq-scene-state", "passed");
         frame.finish();

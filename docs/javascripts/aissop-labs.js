@@ -179,6 +179,8 @@
     lab.attempts[sceneId] = 0;
     delete lab.drafts[sceneId];
     game.state.coins = (game.state.coins || 0) + earned;
+    /* 实验场景完成是明确的状态变更点（各实验成就）：落盘前派生，解锁提示在当前实验界面承接。 */
+    if (!alreadyCompleted && window.ZhiyuAchievements) window.ZhiyuAchievements.evaluate(game.state);
     game.save();
     /* 金币反馈与音效只在实际入账时触发；重复完成保持安静。 */
     if (earned > 0) {

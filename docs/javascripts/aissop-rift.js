@@ -194,13 +194,14 @@
     var answered = Object.keys(draft.answers).length;
     var completed = reason !== "abandoned" && answered === 10;
     var scored = questionDetails(draft, game.riftQuestions || []);
+    /* 统一掉落入口总是返回结算形状（掉落模块缺席时为“不生成道具”），无需再兜底。 */
     var dropSettlement = api.resolveDrop({
       state: game.state,
       levelId: levelId,
       draft: draft,
       completed: completed,
       reason: reason
-    }) || { dropEligible: completed, drop: null, dropStatus: completed ? "deferred-t05" : "not-eligible" };
+    });
     var result = {
       mode: "rift",
       levelId: levelId,
@@ -234,6 +235,8 @@
       if (key !== "details") rift.lastResult[key] = result[key];
     });
     game.lastRiftResult = result;
+    /* 裂隙结算是明确的状态变更点（裂隙行者成就）：在落盘前派生，结算界面承接解锁提示。 */
+    if (window.ZhiyuAchievements) window.ZhiyuAchievements.evaluate(game.state);
     game.save();
     return result;
   }
@@ -280,7 +283,7 @@
       chipBox.appendChild(chipLabel);
     });
     screen.appendChild(chipBox);
-    screen.appendChild(element("p", "zg-rift-rule", "倒计时采用绝对截止时间；刷新、关闭面板或切换场景不会暂停。主动放弃不返还已使用道具。"));
+    screen.appendChild(element("p", "zg-rift-rule", "倒计时采用绝对截止时间；刷新、关闭面板或切换场景不会暂停。答题中仍可使用线索卡与 I / II / III 级解题卡，本次裂隙会记录协助标记，但不影响主线成绩；III 级定位情报同样不会暂停倒计时。主动放弃不返还已使用道具。"));
     var actions = element("div", "zg-rift-actions");
     actions.appendChild(button("启动裂隙", "zg-primary", function () {
       var selected = screen.querySelector("input[name='rift-chip']:checked");
@@ -403,12 +406,20 @@
     screen.appendChild(status);
     if (draft.chip) screen.appendChild(element("p", "zg-rift-used-chip", "开局已使用 " + draft.chip + " 级延时芯片 · 加时 " + draft.bonusSeconds + " 秒 · 本次仅一枚"));
 
+    /* 规格 §9：裂隙与普通试炼共用同一份线索卡 / 三级解题卡入口（itemTools），库存扣减与协助标记走同一逻辑；
+       III 级定位情报也只是打开情报站——倒计时是绝对截止时间，不会因此暂停。 */
+    screen.appendChild(game.itemTools(question, draft, function () { renderActive(game); }));
+    var hint = game.clueHint(draft, question);
+    if (hint) screen.appendChild(hint);
+
     var fieldset = element("fieldset", "zg-question zg-rift-question");
     fieldset.setAttribute("aria-label", "当前题目");
     fieldset.appendChild(element("legend", "", "裂隙信号 " + (game.riftIndex + 1)));
     fieldset.appendChild(element("h3", "zg-question-title", question.q));
     var options = element("div", "zg-options");
+    var hiddenOptions = (draft.hiddenOptions && draft.hiddenOptions[question.id]) || [];
     draft.optionOrder[question.id].forEach(function (originalIndex, displayIndex) {
+      if (hiddenOptions.indexOf(originalIndex) >= 0) return;
       var label = element("label", "zg-option");
       var input = document.createElement("input");
       input.type = "radio";
@@ -638,32 +649,17 @@
   }
 
   function install(Game) {
-    var clearScreen = Game.prototype.clearScreen;
-    Game.prototype.clearScreen = function () {
+    Game.before("clearScreen", function () {
       stopClock(this);
       this.riftLoadToken = (this.riftLoadToken || 0) + 1;
-      return clearScreen.apply(this, arguments);
-    };
-    var showNodeDetails = Game.prototype.showNodeDetails;
-    Game.prototype.showNodeDetails = function (levelId) {
-      var result = showNodeDetails.apply(this, arguments);
+    });
+    Game.after("showNodeDetails", function (levelId) {
       /* 旧世界档案没有试炼也没有裂隙：不为它生成关卡记录或裂隙入口。 */
-      if (window.ZhiyuCampaign.get(levelId).kind === "archive") return result;
+      if (window.ZhiyuCampaign.get(levelId).kind === "archive") return;
       appendNodeActions(this, levelId);
-      return result;
-    };
-    var showMap = Game.prototype.showMap;
-    Game.prototype.showMap = function () {
-      var result = showMap.apply(this, arguments);
-      appendMapBadges(this);
-      return result;
-    };
-    var showShop = Game.prototype.showShop;
-    Game.prototype.showShop = function () {
-      var result = showShop.apply(this, arguments);
-      appendShopItem(this);
-      return result;
-    };
+    });
+    Game.after("showMap", function () { appendMapBadges(this); });
+    Game.after("showShop", function () { appendShopItem(this); });
   }
 
   var api = {
@@ -673,13 +669,20 @@
     resume: resume,
     baseSeconds: BASE_SECONDS,
     chipSeconds: CHIP_SECONDS,
-    /* T05 的统一掉落入口：本票只给出资格与空结果，不掷随机、不改库存。 */
+    /* 裂隙掉落接缝：这里只负责把裂隙上下文整理成统一掉落入口的形状，判定全部由掉落模块完成；
+       掉落模块缺席时退回“不生成道具”。异常信号模块在接缝注册表里挂在这一步之后。 */
     resolveDrop: function (context) {
-      return {
-        dropEligible: !!context.completed,
-        drop: null,
-        dropStatus: context.completed ? "deferred-t05" : "not-eligible"
-      };
+      if (window.ZhiyuDrop) {
+        return window.ZhiyuDrop.resolveDrop({
+          state: context.state,
+          levelId: context.levelId,
+          attemptId: context.draft && context.draft.id,
+          mode: "rift",
+          completed: !!context.completed,
+          reason: context.reason
+        });
+      }
+      return { dropEligible: !!context.completed, drop: null, dropStatus: context.completed ? "not-available" : "not-eligible" };
     }
   };
 

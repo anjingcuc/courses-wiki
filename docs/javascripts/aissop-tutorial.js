@@ -190,27 +190,17 @@
   }
 
   function install(Game) {
-    var showMap = Game.prototype.showMap;
-    Game.prototype.showMap = function () {
-      var result = showMap.apply(this, arguments);
+    Game.after("showMap", function () {
       if (isActive(this)) renderStep(this);
-      return result;
-    };
-    var showNodeDetails = Game.prototype.showNodeDetails;
-    Game.prototype.showNodeDetails = function (levelId) {
-      var result = showNodeDetails.apply(this, arguments);
+    });
+    Game.after("showNodeDetails", function (levelId) {
       if (levelId === FIRST_NODE && stepOf(this) === 1) {
         this.state.onboarding.step = 2;
         this.save();
       }
       if (isActive(this)) renderStep(this);
-      return result;
-    };
-    var showMenu = Game.prototype.showMenu;
-    Game.prototype.showMenu = function () {
-      clearHighlights(this);
-      return showMenu.apply(this, arguments);
-    };
+    });
+    Game.before("showMenu", function () { clearHighlights(this); });
   }
 
   window.ZhiyuTutorial = {

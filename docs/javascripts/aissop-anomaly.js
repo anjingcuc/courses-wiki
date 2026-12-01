@@ -456,6 +456,8 @@
         note: settlement.dropStatus === "inventory" ? (settlement.drop && settlement.drop.redrawn ? "原品类已满，已重抽其他未满品类并放入库存。" : "已放入库存。") : "对应品类已满，已进入待领取列表；腾出空间后领取，不转换金币。"
       };
     }
+    /* 平复异常信号是明确的状态变更点（异常猎手成就）：落盘前派生。 */
+    if (window.ZhiyuAchievements) window.ZhiyuAchievements.evaluate(game.state);
     game.save();
     if (reward.type === "coins") {
       if (typeof game.showCoinFeedback === "function") game.showCoinFeedback(reward.amount);
@@ -553,42 +555,26 @@
 
   function install(Game) {
     Game.prototype.showAnomaly = function () { showAnomaly(this); };
-    var settleTrial = window.ZhiyuEconomy.settleTrial;
-    window.ZhiyuEconomy.settleTrial = function (state) {
-      var result = settleTrial.apply(this, arguments);
-      if (result && !result.duplicate) maybeSpawn(state, "trial");
-      return result;
-    };
+    window.ZhiyuHooks.after(window.ZhiyuEconomy, "settleTrial", function (result, args) {
+      if (result && !result.duplicate) maybeSpawn(args[0], "trial");
+    });
     /* 口径裁决：只有真正完成的裂隙才掷异常判定。放弃或信号中断的裂隙没有结算成果，若也掷 30%，
        玩家可以「开局→放弃」零成本反复刷异常金币；这里复用裂隙自身的 completed 标记，不另立判定。 */
-    var resolveDrop = window.ZhiyuRift && window.ZhiyuRift.resolveDrop;
-    if (resolveDrop) {
-      window.ZhiyuRift.resolveDrop = function (context) {
-        var result = resolveDrop.apply(this, arguments);
+    if (window.ZhiyuRift) {
+      window.ZhiyuHooks.after(window.ZhiyuRift, "resolveDrop", function (result, args) {
+        var context = args[0];
         if (context && context.completed && context.state) maybeSpawn(context.state, "rift");
-        return result;
-      };
+      });
     }
-    var showMap = Game.prototype.showMap;
-    Game.prototype.showMap = function () {
-      var result = showMap.apply(this, arguments);
-      appendMapEntry(this);
-      return result;
-    };
-    var renderResult = Game.prototype.renderResult;
-    Game.prototype.renderResult = function () {
-      var result = renderResult.apply(this, arguments);
+    Game.after("showMap", function () { appendMapEntry(this); });
+    Game.after("renderResult", function () {
       var screen = this.screen.querySelector(".zg-result");
       if (screen) appendResultNotice(screen, this.state);
-      return result;
-    };
-    var showArchive = Game.prototype.showArchive;
-    Game.prototype.showArchive = function () {
-      var result = showArchive.apply(this, arguments);
+    });
+    Game.after("showArchive", function () {
       var panel = this.screen.querySelector(".zg-archive-panel");
       if (panel) appendArchive(panel, this.state);
-      return result;
-    };
+    });
   }
 
   window.ZhiyuAnomaly = {

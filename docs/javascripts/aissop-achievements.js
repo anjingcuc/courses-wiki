@@ -248,10 +248,12 @@
     return typeof id === "string" && Object.prototype.hasOwnProperty.call(BY_ID, id);
   }
 
-  /* 解锁判定只读状态、不消耗随机数；新解锁的成就进入通知队列，由当前屏幕的接缝渲染。 */
+  /* 解锁判定只读状态、不消耗随机数；新解锁的成就进入通知队列，由当前屏幕的接缝渲染。
+     判定前先归一化：刚导入、尚未经过档案归一化的旧档案也能在此直接派生。 */
   function evaluate(state) {
     var fresh = [];
-    if (!state || !state.achievements) return fresh;
+    if (!state) return fresh;
+    ensureState(state);
     ACHIEVEMENTS.forEach(function (achievement) {
       if (state.achievements.unlocked.indexOf(achievement.id) >= 0) return;
       var progress = achievement.measure(state);
@@ -267,6 +269,8 @@
     return fresh;
   }
 
+  /* 归一化只整理结构、不做派生：ensureState 被 readArchive / save / 地图等读路径频繁调用，
+     解锁判定（有副作用：改写 unlocked 并排队通知）只在明确的状态变更点由 evaluate 触发。 */
   function ensureState(state) {
     if (!state) return state;
     if (!isPlainObject(state.achievements)) state.achievements = { unlocked: [], claimed: [] };
@@ -280,7 +284,6 @@
     });
     if (!isPlainObject(state.exploration)) state.exploration = { stardust: false };
     if (typeof state.exploration.stardust !== "boolean") state.exploration.stardust = false;
-    evaluate(state);
     return state;
   }
 
@@ -464,6 +467,8 @@
     game.closeModal(false);
     game.clearScreen();
     ensureState(game.state);
+    /* 殿堂是展示面：正常情况下各状态变更点已派生完毕，这里只做兜底，有新解锁才落盘。 */
+    if (evaluate(game.state).length) game.save();
     var screen = element("section", "zg-screen zg-hall");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "荣耀殿堂");
@@ -533,6 +538,7 @@
     ensureState(game.state);
     if (game.state.exploration.stardust) return false;
     game.state.exploration.stardust = true;
+    evaluate(game.state);
     game.save();
     return true;
   }
@@ -580,55 +586,32 @@
   /* ---------- 接入：与其他模块相同的接缝 ---------- */
 
   function install(Game) {
-    var mount = Game.prototype.mount;
-    Game.prototype.mount = function () {
-      currentGame = this;
-      return mount.apply(this, arguments);
-    };
-    var destroy = Game.prototype.destroy;
-    Game.prototype.destroy = function () {
+    Game.before("mount", function () { currentGame = this; });
+    Game.before("destroy", function () {
       if (currentGame === this) currentGame = null;
       discardNotices();
-      return destroy.apply(this, arguments);
-    };
-    var showMap = Game.prototype.showMap;
-    Game.prototype.showMap = function () {
-      var result = showMap.apply(this, arguments);
+    });
+    Game.after("showMap", function () {
       appendHallEntry(this, this.stage.querySelector(".zg-topbar-actions"));
       appendStardust(this.stage.querySelector(".zg-map-field"), this);
       pump();
-      return result;
-    };
-    var renderResult = Game.prototype.renderResult;
-    Game.prototype.renderResult = function () {
-      var result = renderResult.apply(this, arguments);
-      pump();
-      return result;
-    };
-    var showMenu = Game.prototype.showMenu;
-    Game.prototype.showMenu = function () {
-      /* 主菜单不承接解锁提示；待领取数量由地图顶栏与冒险档案呈现。 */
-      discardNotices();
-      var result = showMenu.apply(this, arguments);
+    });
+    Game.after("renderResult", function () { pump(); });
+    /* 主菜单不承接解锁提示（先清空待播队列）；待领取数量由地图顶栏与冒险档案呈现。 */
+    Game.before("showMenu", function () { discardNotices(); });
+    Game.after("showMenu", function () {
       var actions = this.screen.querySelector(".zg-menu-actions");
       if (actions && this.state) {
         var entry = button("荣耀殿堂", "", function () { showHall(this); }.bind(this));
         actions.insertBefore(entry, actions.children[Math.min(2, actions.children.length)]);
       }
-      return result;
-    };
-    var showArchive = Game.prototype.showArchive;
-    Game.prototype.showArchive = function () {
-      var result = showArchive.apply(this, arguments);
+    });
+    Game.after("showArchive", function () {
       appendArchiveSummary(this.screen.querySelector(".zg-archive-panel"), this.state);
-      return result;
-    };
-    var showHub = window.ZhiyuLabs.showHub;
-    window.ZhiyuLabs.showHub = function (game) {
-      var result = showHub.apply(this, arguments);
-      pump();
-      return result;
-    };
+    });
+    if (window.ZhiyuLabs && typeof window.ZhiyuLabs.showHub === "function") {
+      window.ZhiyuHooks.after(window.ZhiyuLabs, "showHub", function () { pump(); });
+    }
   }
 
   window.ZhiyuAchievements = {

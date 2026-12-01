@@ -111,7 +111,9 @@
   }
 
   function inlineNodes(text) {
-    text = text.replace(/学习成本/g, "上手成本").replace(/课件/g, "原始资料").replace(/刷题/g, "重复挑战").replace(/学习/g, "探索").replace(/\\\$/g, "$");
+    /* 情报正文是原章节资料的唯一事实源（规格 §4 / US14）：只还原 reveal 讲稿里 \$ 的转义，绝不做任何词汇改写；
+       §1 的措辞禁令只约束游戏界面与操作文案，不约束原始正文。 */
+    text = text.replace(/\\\$/g, "$");
     text = text.replace(/<(?:b|strong)\b[^>]*>([\s\S]*?)<\/(?:b|strong)>/gi, "**$1**");
     /* reveal 讲稿里的 <p>/<span>/<div>/<font> 只是排版容器：去掉标签只留文字，样式属性不进入界面。 */
     text = text.replace(/<\/?(?:p|span|div|font)\b[^>]*>/gi, "").replace(/&nbsp;/gi, " ");

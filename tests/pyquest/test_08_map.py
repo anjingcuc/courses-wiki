@@ -270,7 +270,10 @@ def test_mastered_levels_and_level_panel_cross_ref(pyquest_page: Page, pyquest_u
     panel = pyquest_page.get_by_role("dialog", name="W09 · API 深入与 Prompt 工程", exact=True)
     expect(panel).to_be_visible()
     expect(panel.get_by_role("button", name=re.compile("对照章节"))).to_have_count(0)
-    for action, hint in (("journey", "即将开放"), ("trial", "即将开放"), ("rift", "完成试炼后开放"), ("labs", "即将开放")):
+    # journey 已由 #49 接管（启用，提示含节拍数；见 test_10_journey.py）；其余三个仍待后续工单
+    expect(panel.locator("[data-pq-action='journey']")).to_be_enabled()
+    expect(panel.locator("#pq-action-hint-journey")).to_contain_text("节拍")
+    for action, hint in (("trial", "即将开放"), ("rift", "完成试炼后开放"), ("labs", "即将开放")):
         btn = panel.locator(f"[data-pq-action='{action}']")
         expect(btn).to_be_disabled()
         expect(btn).to_have_attribute("aria-describedby", f"pq-action-hint-{action}")

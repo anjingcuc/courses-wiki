@@ -74,7 +74,8 @@
 
   /* ---------- 屏幕钩子 ---------- */
 
-  var SCREEN_NAMES = ["showMenu", "showMap", "showArchive", "showSettings", "showAbout"];
+  // showLevelPanel 由 map.js 在地图之上弹关卡面板时触发（钩子参数是上下文对象，见 map.js 头注释）
+  var SCREEN_NAMES = ["showMenu", "showMap", "showArchive", "showSettings", "showAbout", "showLevelPanel"];
 
   function createHooks() {
     var registry = { before: {}, after: {} };
@@ -350,13 +351,14 @@
   /* ---------- 弹窗 ---------- */
 
   var modalStack = [];
+  var modalSeq = 0; // 关卡面板之上还会叠开对照章节弹窗：标题 id 必须唯一，aria-labelledby 才指对
   var FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
 
   function openModal(options) {
     var opts = options || {};
     var host = opts.host || document.querySelector("[data-pq-modal]");
     var previousFocus = document.activeElement;
-    var titleId = "pq-dialog-title";
+    var titleId = "pq-dialog-title-" + (++modalSeq);
     var backdrop = element("div", "pq-modal-backdrop");
     var dialog = element("div", "pq-modal");
     dialog.setAttribute("role", "dialog");

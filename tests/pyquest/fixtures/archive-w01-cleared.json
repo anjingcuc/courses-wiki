@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "levelId": "w01",
+  "settings": { "reducedMotion": false, "sfx": true, "music": true },
+  "coins": 90,
+  "rngState": 1831565813,
+  "inventory": {},
+  "skins": ["default"],
+  "activeSkin": "default",
+  "doubleArmed": false,
+  "levels": {
+    "w01": {
+      "journey": { "visited": ["w01-b01", "w01-b02", "w01-b03"], "completed": false, "rewarded": false },
+      "trial": {
+        "best": { "correct": 8, "total": 10, "stars": 2, "perfect": false, "unassistedStars": 2,
+                  "displayStars": 2, "starBoosted": false, "assisted": false, "attempts": 1 },
+        "draft": null,
+        "lastOrder": ["w01-s01", "w01-s02", "w01-s03"]
+      },
+      "rift": { "completed": false, "completions": 0, "bestCorrect": 0, "draft": null }
+    }
+  },
+  "labs": {},
+  "achievements": { "claimed": [] },
+  "drops": { "misses": 1, "pending": [] },
+  "createdAt": "2026-11-01T08:00:00.000Z",
+  "updatedAt": "2026-11-20T08:00:00.000Z"
+}

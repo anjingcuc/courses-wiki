@@ -51,9 +51,12 @@ INSTRUMENT_WEBGL = """
 
 
 def open_game(page: Page, pyquest_url: str) -> None:
-    page.goto(pyquest_url)
-    page.wait_for_load_state("networkidle")
+    """打开挂载页并等模块就绪。不等 load / networkidle：站点外壳的字体与 GitHub API 请求
+    可能长时间挂着，而游戏挂载只取决于加载器把模块注入完毕。"""
+    page.set_default_navigation_timeout(30_000)  # 导航耗时随机器负载（软件渲染）波动，逻辑等待仍用夹具的 10s
+    page.goto(pyquest_url, wait_until="domcontentloaded")
     expect(page.locator(f"{GAME} .pq-titlebar")).to_be_visible()
+    page.wait_for_function("window.PyQuestMap3D !== undefined && window.PyQuestMap !== undefined")
 
 
 def start_game(page: Page, pyquest_url: str) -> None:
@@ -172,17 +175,81 @@ def test_webgl_unavailable_falls_back_to_svg_and_main_flow_still_works(pyquest_p
 
 
 def assert_canvas_follows_view(page: Page) -> dict:
-    """等 3D 场景追上 map.js 的视口，再核对相机：zoom = scale，位置按舞台像素公式反推。"""
+    """等 3D 场景追上 map.js 的视口（相机 zoom = 视口 scale），返回渲染状态。"""
     page.wait_for_function(
         """() => { const v = PyQuestMap.view(PyQuestGame.active), s = PyQuestMap3D.state();
             return s.active && s.view && v && s.view.x === v.x && s.view.y === v.y && s.view.scale === v.scale; }"""
     )
     state = map3d(page)
-    view = state["view"]
-    assert state["camera"]["zoom"] == view["scale"]
-    assert state["camera"]["x"] == view["x"]
-    assert state["camera"]["y"] == pytest.approx(4320 - view["y"] - state["canvas"]["cssHeight"] / view["scale"], abs=1e-6)
+    assert state["camera"]["zoom"] == state["view"]["scale"]
     return state
+
+
+# 陆地取样点（世界坐标，取自 map.js 据点之间的空地，避开节点卡片与化身）
+LAND_POINTS = [
+    (600, 3700), (1500, 4000), (1300, 3700), (900, 3650), (1100, 4150), (1700, 3550), (700, 4100), (1500, 3500),
+    (400, 3400), (1800, 3600), (600, 3000), (1200, 3100), (2100, 2800), (700, 2300), (2000, 2300),
+    (400, 1700), (1500, 1600), (700, 1100), (1300, 1500), (900, 600), (1800, 600), (1300, 300), (600, 400),
+]
+
+
+def sample_stage_colors(page: Page) -> list[list[int] | None]:
+    """截一张舞台图，按坐标契约把陆地取样点换算成舞台像素并取 RGB（视口外的点为 None）。"""
+    import base64
+
+    view = read_view(page)
+    box = page.locator(f"{GAME} .pq-stage").bounding_box()
+    assert box is not None
+    shot = page.screenshot(clip=box)
+    return page.evaluate(
+        """([png, pts, view]) => new Promise(resolve => {
+            const img = new Image();
+            img.onload = () => {
+                const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+                const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+                const k = img.width / 1600; // 舞台被 CSS 缩放，截图也随之缩放
+                resolve(pts.map(([wx, wy]) => {
+                    const px = Math.round((wx - view.x) * view.scale * k), py = Math.round((wy - view.y) * view.scale * k);
+                    if (px < 0 || py < 0 || px >= img.width || py >= img.height) return null;
+                    return Array.from(ctx.getImageData(px, py, 1, 1).data).slice(0, 3);
+                }));
+            };
+            img.src = 'data:image/png;base64,' + png;
+        })""",
+        [base64.b64encode(shot).decode(), LAND_POINTS, {"x": view[0], "y": view[1], "scale": view[2]}],
+    )
+
+
+def test_canvas_pixels_match_the_svg_render_at_the_same_view(pyquest_page: Page, pyquest_url: str) -> None:
+    """画布上画的大陆必须落在 SVG 契约的位置：同一视口下，陆地取样点在 WebGL 渲染与 SVG 渲染
+    里的颜色一致（细节视图与总览视图都比）。动态层通过公开接口关掉以排除干扰。"""
+    page = pyquest_page
+    enter_map_webgl(page, pyquest_url)
+    for layer in ("clouds", "particles", "water", "flags"):
+        assert map3d(page, f"setLayer('{layer}', false)") is True
+
+    def compare(label: str) -> None:
+        webgl = sample_stage_colors(page)
+        page.evaluate("PyQuestMap3D.destroy()") # 同一视口原地落回 SVG：节点与视口都不动
+        expect(page.locator(CANVAS)).to_have_count(0)
+        expect(page.locator(CONTINENT)).to_be_visible()
+        svg = sample_stage_colors(page)
+        diffs = [max(abs(a - b) for a, b in zip(w, s)) for w, s in zip(webgl, svg) if w and s]
+        close = sum(1 for d in diffs if d <= 24)
+        assert len(diffs) >= 4, f"{label}: 视口内取样点太少 {len(diffs)}"
+        assert close >= 0.75 * len(diffs), f"{label}: 只有 {close}/{len(diffs)} 个陆地取样点与 SVG 渲染同色（偏差 {sorted(diffs)}）"
+
+    compare("细节视图")
+
+    # 落回 SVG 后要再进一次地图才会重新挂 3D（图层开关跨进图记忆：仍全关）
+    page.get_by_role("button", name="返回主菜单", exact=True).click()
+    page.get_by_role("button", name="继续游戏", exact=True).click()
+    page.wait_for_function("PyQuestMap3D.active === true")
+    wait_view_settled(page)
+    assert all(map3d(page, f"state().layers.{name}") is False for name in ("clouds", "particles", "water", "flags"))
+    page.get_by_role("button", name="总览", exact=True).click()
+    wait_view_settled(page)
+    compare("总览")
 
 
 def test_pan_and_overview_move_the_canvas_with_the_view(pyquest_page: Page, pyquest_url: str) -> None:
@@ -388,8 +455,11 @@ def test_repeated_entries_via_instant_navigation_leak_no_contexts_and_load_three
     文档里没有孤儿画布；每个 WebGL 上下文创建后都被释放；整页只请求过一次 three.min.js。"""
     page = pyquest_page
     page.add_init_script(INSTRUMENT_WEBGL)
+    page.set_default_navigation_timeout(30_000)
+    # 不等 networkidle：Material 页面的外围资源（字体 / GitHub API）可能长时间挂着，
+    # 这里只需要即时导航就绪（document$ 由 Material 的脚本建立）
     page.goto(f"{pyquest_server}python/introduction/")
-    page.wait_for_load_state("networkidle")
+    page.wait_for_function("window.document$ !== undefined")
     page.get_by_role("link", name="蟒蛇远征 · 闯关", exact=True).click()
     page.wait_for_function("location.pathname === '/courses-wiki/pyquest/'")
     expect(page.locator(f"{GAME} .pq-titlebar")).to_be_visible()
@@ -406,7 +476,6 @@ def test_repeated_entries_via_instant_navigation_leak_no_contexts_and_load_three
     for _ in range(5):
         page.go_back()
         page.wait_for_function("location.pathname === '/courses-wiki/python/introduction/'")
-        page.wait_for_load_state("networkidle")
         # 即时导航的销毁是异步的（document$ → setTimeout(boot)），等它落定再查
         page.wait_for_function("PyQuestGame.active === null && PyQuestMap3D.active === false")
         assert page.evaluate("document.querySelectorAll('canvas.pq-map__canvas').length") == 0, "孤儿画布必须随场景一起移除"

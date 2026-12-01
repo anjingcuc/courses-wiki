@@ -21,8 +21,9 @@
  *
  * 公开接口 window.PyQuestMap3D
  *   active                       是否有场景挂在当前地图上（离开地图 / 即时导航销毁后为 false）
- *   state()                      诊断快照 { active, view, camera, canvas, pixelRatio, paused, frames,
- *                                layers, baseTexture, parallax }；未挂载时 { active: false }
+ *   state()                      诊断快照 { active, view, camera: { x, y, zoom }, canvas: { width, height,
+ *                                cssWidth, cssHeight, pixelRatio }, paused, frames, layers, baseTexture,
+ *                                parallax: { x, y }（舞台像素） }；未挂载时 { active: false }
  *   setBaseTexture(url) → Promise<true>   换底图（#52 的手绘大陆）。未挂载时记下，下次进地图用；
  *                                加载失败 reject，当前底图保持不变
  *   setLayer(name, on) → bool    开关动态层：'water' | 'clouds' | 'particles' | 'flags' | 'parallax'；
@@ -266,7 +267,13 @@
     viewport.insertBefore(canvas, viewport.firstChild);
     this.canvas = canvas;
 
-    var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, powerPreference: "low-power" });
+    var renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, alpha: false, powerPreference: "low-power" });
+    } catch (error) {
+      canvas.remove(); // 探测通过但真正建上下文仍可能失败（配额耗尽等）：不留孤儿画布
+      throw error;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
     renderer.setClearColor(SEA_COLOR, 1);
     this.renderer = renderer;
@@ -321,13 +328,17 @@
     this.width = width;
     this.height = height;
     this.renderer.setSize(width, height, false); // 画布由 CSS 铺满视口，不写内联宽高
-    this.camera.right = width;
-    this.camera.top = height;
+    // 正交相机以视口中心为原点（left/right/top/bottom 关于 0 对称）：相机位置就是视口中心
+    this.camera.left = -width / 2;
+    this.camera.right = width / 2;
+    this.camera.top = height / 2;
+    this.camera.bottom = -height / 2;
     this.camera.updateProjectionMatrix();
     this.syncView(true);
   };
 
-  // 把相机对成 map.js 的视口：舞台像素 = ((wx − x)·scale, (wy − y)·scale)
+  // 把相机对成 map.js 的视口：舞台像素 = ((wx − x)·scale, (wy − y)·scale)。
+  // 相机 zoom = scale，位置 = 视口中心的世界坐标（场景 y 向上：sceneY = 4320 − wy）
   Scene.prototype.syncView = function (force) {
     var v = Map.view(this.game);
     if (!v) { this.destroy(); return; }
@@ -335,7 +346,7 @@
     if (!force && last && last.x === v.x && last.y === v.y && last.scale === v.scale) return;
     this.view = { x: v.x, y: v.y, scale: v.scale };
     this.camera.zoom = v.scale;
-    this.camera.position.set(v.x, WORLD.height - v.y - this.height / v.scale, 500);
+    this.camera.position.set(v.x + this.width / (2 * v.scale), WORLD.height - v.y - this.height / (2 * v.scale), 500);
     this.camera.updateProjectionMatrix();
   };
 
@@ -349,8 +360,8 @@
     "void main() {",
     "  vec4 base = texture2D(map, vUv);",
     "  float sea = smoothstep(16.0, 40.0, (base.b - base.r) * 255.0) * smoothstep(-16.0, 0.0, (base.b - base.g) * 255.0);",
-    "  float a = sin(vUv.x * 300.0 + time * 0.9) * sin(vUv.y * 180.0 - time * 0.7);",
-    "  float b = sin((vUv.x + vUv.y) * 120.0 + time * 1.3);",
+    "  float a = sin(vUv.x * 300.0 + vUv.y * 140.0 + time * 0.9) * sin(vUv.y * 180.0 - vUv.x * 90.0 - time * 0.7);",
+    "  float b = sin((vUv.x * 0.6 - vUv.y) * 160.0 + time * 1.3);",
     "  float wave = smoothstep(0.55, 1.0, a * 0.5 + 0.5) * 0.6 + smoothstep(0.75, 1.0, b * 0.5 + 0.5) * 0.4;",
     "  gl_FragColor = vec4(0.93, 0.98, 1.0, wave * sea * 0.42);",
     "}",

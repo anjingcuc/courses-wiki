@@ -144,5 +144,6 @@ extra_css:
 
 extra_javascript:
   - javascripts/pyv2-loader.js
+  - javascripts/aissop-campaign.js
   - javascripts/aissop-intel.js
   - javascripts/aissop-game.js

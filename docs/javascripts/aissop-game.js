@@ -42,18 +42,66 @@
     return node;
   }
 
-  function freshArchive() {
+  function freshLevelState() {
     return {
+      best: { correct: 0, stars: 0, perfect: false, attempts: 0 },
+      draft: null,
+      lastQuestionOrder: [],
+      settledAttempts: [],
+      intel: { visited: [], completed: false, rewardClaimed: false }
+    };
+  }
+
+  function syncTerminalAliases(state) {
+    if (!state.levels || !state.levels["terminal-rift"]) return;
+    var terminal = state.levels["terminal-rift"];
+    state.best = terminal.best;
+    state.draft = terminal.draft;
+    state.lastQuestionOrder = terminal.lastQuestionOrder;
+    state.settledAttempts = terminal.settledAttempts;
+  }
+
+  function ensureArchiveShape(state) {
+    if (!state.levels || typeof state.levels !== "object" || Array.isArray(state.levels)) state.levels = {};
+    if (!state.levels["terminal-rift"]) {
+      var legacy = freshLevelState();
+      legacy.best = state.best || legacy.best;
+      legacy.draft = state.draft || null;
+      legacy.lastQuestionOrder = state.lastQuestionOrder || [];
+      legacy.settledAttempts = state.settledAttempts || [];
+      state.levels["terminal-rift"] = legacy;
+    }
+    Object.keys(state.levels).forEach(function (levelId) {
+      var progress = state.levels[levelId];
+      if (!progress || typeof progress !== "object") {
+        state.levels[levelId] = freshLevelState();
+        return;
+      }
+      var defaults = freshLevelState();
+      if (!progress.best) progress.best = defaults.best;
+      if (!Object.prototype.hasOwnProperty.call(progress, "draft")) progress.draft = null;
+      if (!Array.isArray(progress.lastQuestionOrder)) progress.lastQuestionOrder = [];
+      if (!Array.isArray(progress.settledAttempts)) progress.settledAttempts = [];
+      if (!progress.intel) progress.intel = defaults.intel;
+      if (!Array.isArray(progress.intel.visited)) progress.intel.visited = [];
+      if (typeof progress.intel.completed !== "boolean") progress.intel.completed = false;
+      if (typeof progress.intel.rewardClaimed !== "boolean") progress.intel.rewardClaimed = !!progress.intel.completed;
+    });
+    syncTerminalAliases(state);
+    return state;
+  }
+
+  function freshArchive() {
+    var state = {
       version: ARCHIVE_VERSION,
       levelId: "terminal-rift",
       settings: { reducedMotion: false },
       coins: 0,
-      best: { correct: 0, stars: 0, perfect: false, attempts: 0 },
-      draft: null,
       rngState: 1831565813,
-      lastQuestionOrder: [],
-      settledAttempts: []
+      levels: { "terminal-rift": freshLevelState() }
     };
+    syncTerminalAliases(state);
+    return state;
   }
 
   function readArchive() {
@@ -62,45 +110,46 @@
     try {
       var value = JSON.parse(raw);
       if (!value || value.version !== ARCHIVE_VERSION) return null;
-      return value;
+      return ensureArchiveShape(value);
     } catch (error) {
       return null;
     }
+  }
+
+  function levelProgress(state, levelId) {
+    ensureArchiveShape(state);
+    if (!state.levels[levelId]) state.levels[levelId] = freshLevelState();
+    syncTerminalAliases(state);
+    return state.levels[levelId];
   }
 
   function validateArchive(value) {
     function require(condition, message) {
       if (!condition) throw new Error(message || "档案结构无效，未修改当前进度。");
     }
-    require(value && typeof value === "object" && !Array.isArray(value));
-    require(Number.isInteger(value.version), "档案版本无效，未修改当前进度。");
-    require(value.version === ARCHIVE_VERSION, "未知档案版本，仅支持版本 1；未修改当前进度。");
-    require(value.levelId === "terminal-rift");
-    require(value.settings && typeof value.settings.reducedMotion === "boolean");
-    require(Number.isInteger(value.coins) && value.coins >= 0);
-    require(Number.isInteger(value.rngState) && value.rngState >= 0 && value.rngState <= 4294967295);
-    var best = value.best;
-    require(best && Number.isInteger(best.correct) && best.correct >= 0 && best.correct <= 10);
-    require(Number.isInteger(best.stars) && best.stars >= 0 && best.stars <= 3);
-    require(Number.isInteger(best.attempts) && best.attempts >= 0);
-    require(typeof best.perfect === "boolean");
-    require(Array.isArray(value.lastQuestionOrder) && (value.lastQuestionOrder.length === 0 || value.lastQuestionOrder.length === 10));
-    require(Array.isArray(value.settledAttempts) && value.settledAttempts.every(function (id) { return typeof id === "string" && id; }));
-    require(new Set(value.settledAttempts).size === value.settledAttempts.length);
-
     function validOrder(order) {
       if (!Array.isArray(order) || order.length !== 10 || new Set(order).size !== 10) return false;
       return order.every(function (id) { return typeof id === "string" && /^[a-z0-9-]+$/.test(id); });
     }
-    if (value.lastQuestionOrder.length) require(validOrder(value.lastQuestionOrder));
-    if (value.draft !== null) {
-      var draft = value.draft;
+    function validateBest(best) {
+      require(best && Number.isInteger(best.correct) && best.correct >= 0 && best.correct <= 10);
+      require(Number.isInteger(best.stars) && best.stars >= 0 && best.stars <= 3);
+      require(Number.isInteger(best.attempts) && best.attempts >= 0);
+      require(typeof best.perfect === "boolean");
+    }
+    function validateAttempts(attempts) {
+      require(Array.isArray(attempts) && attempts.every(function (id) { return typeof id === "string" && id; }));
+      require(new Set(attempts).size === attempts.length);
+    }
+    function validateDraft(draft, levelId) {
+      if (draft === null || draft === undefined) return;
       require(draft && typeof draft === "object" && typeof draft.id === "string" && draft.id);
+      if (draft.levelId !== undefined) require(draft.levelId === levelId);
       require(Number.isInteger(draft.seed) && draft.seed >= 0 && draft.seed <= 4294967295);
       require(validOrder(draft.questionOrder));
       require(typeof draft.assisted === "boolean");
       require(Number.isInteger(draft.currentIndex) && draft.currentIndex >= 0 && draft.currentIndex <= 9);
-      require(draft.optionOrder && typeof draft.optionOrder === "object");
+      require(draft.optionOrder && typeof draft.optionOrder === "object" && !Array.isArray(draft.optionOrder));
       require(draft.answers && typeof draft.answers === "object" && !Array.isArray(draft.answers));
       draft.questionOrder.forEach(function (id) {
         var options = draft.optionOrder[id];
@@ -110,6 +159,42 @@
       Object.keys(draft.answers).forEach(function (id) {
         require(draft.questionOrder.indexOf(id) >= 0);
         require(Number.isInteger(draft.answers[id]) && draft.answers[id] >= 0 && draft.answers[id] <= 3);
+      });
+    }
+    function validateProgress(progress, levelId) {
+      require(progress && typeof progress === "object" && !Array.isArray(progress));
+      validateBest(progress.best);
+      require(Array.isArray(progress.lastQuestionOrder) && (progress.lastQuestionOrder.length === 0 || progress.lastQuestionOrder.length === 10));
+      if (progress.lastQuestionOrder.length) require(validOrder(progress.lastQuestionOrder));
+      validateAttempts(progress.settledAttempts);
+      validateDraft(progress.draft, levelId);
+      if (progress.intel !== undefined) {
+        require(progress.intel && typeof progress.intel === "object");
+        require(Array.isArray(progress.intel.visited));
+        require(progress.intel.visited.every(function (id) { return typeof id === "string" && /^[a-z0-9-]+$/.test(id); }));
+        require(new Set(progress.intel.visited).size === progress.intel.visited.length);
+        require(typeof progress.intel.completed === "boolean");
+        require(typeof progress.intel.rewardClaimed === "boolean");
+      }
+    }
+
+    require(value && typeof value === "object" && !Array.isArray(value));
+    require(Number.isInteger(value.version), "档案版本无效，未修改当前进度。");
+    require(value.version === ARCHIVE_VERSION, "未知档案版本，仅支持版本 1；未修改当前进度。");
+    require(window.ZhiyuCampaign.has(value.levelId));
+    require(value.settings && typeof value.settings.reducedMotion === "boolean");
+    require(Number.isInteger(value.coins) && value.coins >= 0);
+    require(Number.isInteger(value.rngState) && value.rngState >= 0 && value.rngState <= 4294967295);
+    validateBest(value.best);
+    require(Array.isArray(value.lastQuestionOrder) && (value.lastQuestionOrder.length === 0 || value.lastQuestionOrder.length === 10));
+    if (value.lastQuestionOrder.length) require(validOrder(value.lastQuestionOrder));
+    validateAttempts(value.settledAttempts);
+    validateDraft(value.draft, "terminal-rift");
+    if (value.levels !== undefined) {
+      require(value.levels && typeof value.levels === "object" && !Array.isArray(value.levels));
+      Object.keys(value.levels).forEach(function (levelId) {
+        require(window.ZhiyuCampaign.has(levelId));
+        validateProgress(value.levels[levelId], levelId);
       });
     }
     return value;
@@ -177,6 +262,8 @@
 
   Game.prototype.save = function () {
     if (!this.state) return;
+    ensureArchiveShape(this.state);
+    syncTerminalAliases(this.state);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
   };
 
@@ -311,11 +398,33 @@
     }
     shape("path", { d: "M0 500 Q260 390 520 500 T1200 430 V640 H0Z", fill: "#091a32" });
     shape("path", { d: "M0 530 Q300 420 600 530 T1200 480", fill: "none", stroke: "#28759b", "stroke-width": "3" });
-    shape("path", { d: "M180 390 L400 280 L620 370 L850 210 L1080 300", fill: "none", stroke: "#54f4ff", "stroke-width": "5", "stroke-dasharray": "12 14", opacity: "0.55" });
-    [[180, 390, "#54f4ff"], [400, 280, "#294f79"], [620, 370, "#294f79"], [850, 210, "#3b356a"], [1080, 300, "#3b356a"]].forEach(function (point) {
-      shape("ellipse", { cx: point[0], cy: point[1] + 28, rx: 84, ry: 25, fill: point[2], opacity: "0.65" });
-      shape("path", { d: "M" + (point[0] - 84) + " " + (point[1] + 28) + " L" + point[0] + " " + (point[1] + 112) + " L" + (point[0] + 84) + " " + (point[1] + 28) + "Z", fill: "#101d39" });
-      shape("circle", { cx: point[0], cy: point[1], r: 14, fill: point[2], stroke: "#dfffff", "stroke-width": "3" });
+    var routePath = window.ZhiyuCampaign.order.map(function (levelId, index) {
+      var point = window.ZhiyuCampaign.get(levelId).svg;
+      return (index ? "L" : "M") + point.x + " " + point.y;
+    }).join(" ");
+    shape("path", { d: routePath, fill: "none", stroke: "#54f4ff", "stroke-width": "5", "stroke-dasharray": "12 14", opacity: "0.55" });
+    window.ZhiyuCampaign.order.forEach(function (levelId) {
+      var level = window.ZhiyuCampaign.get(levelId);
+      var x = level.svg.x;
+      var y = level.svg.y;
+      var color = "#" + level.scene.color.toString(16).padStart(6, "0");
+      shape("ellipse", { cx: x, cy: y + 28, rx: 84, ry: 25, fill: color, opacity: "0.58" });
+      shape("path", { d: "M" + (x - 84) + " " + (y + 28) + " L" + x + " " + (y + 112) + " L" + (x + 84) + " " + (y + 28) + "Z", fill: "#101d39" });
+      if (level.visual === "gate") {
+        shape("rect", { x: x - 28, y: y - 24, width: 15, height: 48, rx: 3, fill: color, stroke: "#fff0c4", "stroke-width": 3 });
+        shape("rect", { x: x + 13, y: y - 24, width: 15, height: 48, rx: 3, fill: color, stroke: "#fff0c4", "stroke-width": 3 });
+        shape("rect", { x: x - 32, y: y - 30, width: 64, height: 10, rx: 3, fill: "#ffd36a" });
+      } else if (level.visual === "district") {
+        shape("rect", { x: x - 32, y: y - 10, width: 20, height: 36, fill: color, stroke: "#d5e9ff", "stroke-width": 2 });
+        shape("rect", { x: x - 9, y: y - 32, width: 22, height: 58, fill: color, stroke: "#d5e9ff", "stroke-width": 2 });
+        shape("rect", { x: x + 16, y: y - 20, width: 18, height: 46, fill: color, stroke: "#d5e9ff", "stroke-width": 2 });
+      } else if (level.visual === "repair") {
+        shape("circle", { cx: x, cy: y, r: 29, fill: "none", stroke: color, "stroke-width": 9 });
+        shape("path", { d: "M" + (x - 18) + " " + y + " H" + (x + 18) + " M" + x + " " + (y - 18) + " V" + (y + 18), stroke: "#e9fff8", "stroke-width": 5 });
+      } else {
+        shape("circle", { cx: x, cy: y, r: 17, fill: color, stroke: "#dfffff", "stroke-width": 3 });
+        shape("path", { d: "M" + x + " " + (y - 46) + " L" + (x - 22) + " " + (y + 24) + " L" + (x + 22) + " " + (y + 24) + "Z", fill: color, opacity: "0.7" });
+      }
     });
     host.appendChild(svg);
     this.mapCleanup = function () { host.remove(); };
@@ -347,8 +456,9 @@
     water.position.y = -3;
     scene.add(water);
 
-    function island(x, z, radius, color, height) {
+    function island(level, radius, height) {
       var group = new THREE.Group();
+      var color = level.scene.color;
       var rock = new THREE.Mesh(
         new THREE.CylinderGeometry(radius, radius * 0.38, height, 7),
         new THREE.MeshStandardMaterial({ color: 0x142540, roughness: 0.82, metalness: 0.2 })
@@ -360,38 +470,66 @@
         new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.22, roughness: 0.65 })
       );
       group.add(top);
-      var tower = new THREE.Mesh(
-        new THREE.ConeGeometry(radius * 0.2, radius * 0.9, 5),
-        new THREE.MeshStandardMaterial({ color: 0x8af9ff, emissive: 0x38a6cc, emissiveIntensity: 0.7 })
-      );
-      tower.position.y = radius * 0.45;
-      group.add(tower);
-      group.position.set(x, 0, z);
+      function structure(geometry, tint) {
+        var mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+          color: tint || color,
+          emissive: color,
+          emissiveIntensity: 0.48,
+          roughness: 0.48,
+          metalness: 0.35
+        }));
+        group.add(mesh);
+        return mesh;
+      }
+      if (level.visual === "gate") {
+        var leftPillar = structure(new THREE.BoxGeometry(0.55, 2.5, 0.65), 0xffd36a);
+        leftPillar.position.set(-0.85, 1.25, 0);
+        var rightPillar = structure(new THREE.BoxGeometry(0.55, 2.5, 0.65), 0xffd36a);
+        rightPillar.position.set(0.85, 1.25, 0);
+        var lintel = structure(new THREE.BoxGeometry(2.35, 0.45, 0.75), 0xffb65e);
+        lintel.position.y = 2.45;
+      } else if (level.visual === "district") {
+        [[-0.85, 1.5, 0.25], [0, 2.8, -0.2], [0.9, 2.05, 0.3]].forEach(function (tower) {
+          var building = structure(new THREE.BoxGeometry(0.85, tower[1], 0.85));
+          building.position.set(tower[0], tower[1] / 2, tower[2]);
+        });
+      } else if (level.visual === "repair") {
+        var halo = structure(new THREE.TorusGeometry(1.05, 0.18, 8, 32), 0xd3a5ff);
+        halo.position.y = 1.45;
+        var core = structure(new THREE.OctahedronGeometry(0.58), 0x83e4d0);
+        core.position.y = 1.45;
+        var repairBench = structure(new THREE.BoxGeometry(2.4, 0.35, 1.1), 0x536a91);
+        repairBench.position.y = 0.35;
+      } else {
+        var tower = structure(new THREE.ConeGeometry(radius * 0.25, radius * 1.05, 5), 0x8af9ff);
+        tower.position.y = radius * 0.52;
+        var fracture = structure(new THREE.TorusGeometry(radius * 0.58, 0.08, 6, 28), 0x54f4ff);
+        fracture.rotation.x = Math.PI / 2;
+        fracture.position.y = 0.4;
+      }
+      group.position.set(level.scene.x, 0, level.scene.z);
       scene.add(group);
       return group;
     }
-    island(-6, 1.5, 2.6, 0x36d9e8, 3.2);
-    island(0, -2.5, 2.1, 0x294f79, 2.6);
-    island(5.5, 1, 2.4, 0x463d79, 3.4);
-    island(1, 5, 1.7, 0x294f79, 2.4);
+    window.ZhiyuCampaign.order.forEach(function (levelId, index) {
+      island(window.ZhiyuCampaign.get(levelId), 2.15, 2.8 + index * 0.2);
+    });
 
-    var route = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-6, 0.25, 1.5),
-      new THREE.Vector3(-2.8, 0.4, -0.8),
-      new THREE.Vector3(0, 0.3, -2.5),
-      new THREE.Vector3(3.2, 0.4, -1),
-      new THREE.Vector3(5.5, 0.3, 1)
-    ]);
+    var routePoints = window.ZhiyuCampaign.order.map(function (levelId) {
+      var point = window.ZhiyuCampaign.get(levelId).scene;
+      return new THREE.Vector3(point.x, 0.35, point.z);
+    });
+    var route = new THREE.CatmullRomCurve3(routePoints);
     scene.add(new THREE.Mesh(
-      new THREE.TubeGeometry(route, 48, 0.07, 5, false),
+      new THREE.TubeGeometry(route, 64, 0.07, 5, false),
       new THREE.MeshBasicMaterial({ color: 0x62eafa, transparent: true, opacity: 0.75 })
     ));
     var ring = new THREE.Mesh(
-      new THREE.TorusGeometry(3.05, 0.07, 8, 64),
+      new THREE.TorusGeometry(2.55, 0.07, 8, 64),
       new THREE.MeshBasicMaterial({ color: 0x8effff, transparent: true, opacity: 0.9 })
     );
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(-6, 0.4, 1.5);
+    ring.position.set(window.ZhiyuCampaign.get("terminal-rift").scene.x, 0.4, window.ZhiyuCampaign.get("terminal-rift").scene.z);
     scene.add(ring);
 
     var positions = new Float32Array(90 * 3);
@@ -503,34 +641,87 @@
     });
   };
 
-  Game.prototype.showNodeDetails = function () {
+  Game.prototype.getLevel = function (levelId) {
+    return window.ZhiyuCampaign.get(levelId || this.levelId || (this.state && this.state.levelId) || "terminal-rift");
+  };
+
+  Game.prototype.getProgress = function (levelId) {
+    return levelProgress(this.state, (levelId || this.levelId || "terminal-rift"));
+  };
+
+  Game.prototype.isUnlocked = function (levelId) {
+    var previousId = window.ZhiyuCampaign.previous(levelId);
+    if (!previousId) return true;
+    var previous = this.getProgress(previousId);
+    return !!(previous.best && previous.best.attempts > 0);
+  };
+
+  Game.prototype.nodeState = function (levelId) {
+    if (!this.isUnlocked(levelId)) return "locked";
+    var best = this.getProgress(levelId).best;
+    if (best && best.stars >= 3) return "mastered";
+    if (best && best.attempts > 0) return "completed";
+    return "available";
+  };
+
+  Game.prototype.unlockText = function (levelId) {
+    var previousId = window.ZhiyuCampaign.previous(levelId);
+    return previousId ? "完成" + this.getLevel(previousId).name + "试炼后开放；任意关卡星级均可。" : "曙光港区入口已开放。";
+  };
+
+  Game.prototype.showNodeDetails = function (levelId) {
+    var level = this.getLevel(levelId);
+    this.levelId = level.id;
+    this.state.levelId = level.id;
+    this.save();
     var old = this.stage.querySelector(".zg-node-detail");
     if (old) old.remove();
+    this.stage.querySelectorAll(".zg-node").forEach(function (node) {
+      var selected = node.getAttribute("data-level-id") === level.id;
+      node.classList.toggle("is-selected", selected);
+      node.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
     var self = this;
+    var unlocked = this.isUnlocked(level.id);
+    var progressState = this.getProgress(level.id);
     var details = element("aside", "zg-node-detail");
     details.setAttribute("aria-label", "节点详情");
-    details.appendChild(element("span", "zg-eyebrow", "当前可进入"));
-    details.appendChild(element("h3", "", "终端裂谷"));
-    details.appendChild(element("p", "", "专题讲座 · 从 CLI 到 Agent"));
-    var progress = this.state.best && this.state.best.attempts ? "历史最高 " + this.state.best.correct + " / 10 · 原始 " + this.state.best.stars + " 星" : "原始星级尚未建立，可直接进入试炼。";
-    if (this.state.draft) progress = "检测到未交卷试炼，可继续当前进度。";
-    details.appendChild(element("p", "zg-node-progress", progress));
-    details.appendChild(button("进入情报站", "zg-primary", function () { self.showIntel(); }));
-    details.appendChild(button(this.state.draft ? "继续试炼" : "开始试炼", "", function () { self.showTrial(); }));
+    details.appendChild(element("span", "zg-eyebrow", unlocked ? "当前可进入" : "节点锁定"));
+    details.appendChild(element("h3", "", level.name));
+    details.appendChild(element("p", "zg-node-chapter", level.formalTitle));
+    if (!unlocked) {
+      details.appendChild(element("p", "zg-node-progress", this.unlockText(level.id)));
+    } else {
+      var best = progressState.best;
+      var progress = best && best.attempts ? "历史最高 " + best.correct + " / 10 · 原始 " + best.stars + " 星" : "原始星级尚未建立，可直接进入试炼。";
+      if (progressState.draft) progress = "检测到未交卷试炼，可继续当前进度。";
+      details.appendChild(element("p", "zg-node-progress", progress));
+      details.appendChild(button("进入情报站", "zg-primary", function () { self.showIntel(null, level.id); }));
+      details.appendChild(button(progressState.draft ? "继续试炼" : "开始试炼", "", function () { self.showTrial(level.id); }));
+    }
     this.stage.querySelector(".zg-map-field").appendChild(details);
   };
 
-  Game.prototype.showIntel = function (reference) {
+  Game.prototype.showIntel = function (reference, levelId) {
     this.closeModal(false);
     this.clearScreen();
+    var level = this.getLevel(levelId);
+    if (!this.isUnlocked(level.id)) {
+      this.showMap();
+      return;
+    }
+    this.levelId = level.id;
+    this.state.levelId = level.id;
+    this.intelNotice = "";
+    this.save();
     var token = this.intelLoadToken;
     var self = this;
     var loading = element("section", "zg-screen zg-intel");
     loading.setAttribute("role", "region");
-    loading.setAttribute("aria-label", "终端裂谷情报站");
+    loading.setAttribute("aria-label", level.name + "情报站");
     loading.appendChild(element("p", "zg-loading", "正在接收情报…"));
     this.screen.appendChild(loading);
-    window.ZhiyuIntel.load().then(function (model) {
+    window.ZhiyuIntel.load(level.id).then(function (model) {
       if (token !== self.intelLoadToken || !self.root.isConnected) return;
       self.intel = model;
       self.intelIndex = reference ? window.ZhiyuIntel.findReference(model, reference) : 0;
@@ -540,33 +731,62 @@
       self.screen.textContent = "";
       var errorScreen = element("section", "zg-screen zg-intel");
       errorScreen.setAttribute("role", "region");
-      errorScreen.setAttribute("aria-label", "终端裂谷情报站");
+      errorScreen.setAttribute("aria-label", level.name + "情报站");
       errorScreen.appendChild(element("h2", "", "情报接收中断"));
       errorScreen.appendChild(element("p", "", "信号暂时不可用，可在本窗口重试。"));
-      errorScreen.appendChild(button("重新接收", "zg-primary", function () { self.showIntel(reference); }));
+      errorScreen.appendChild(button("重新接收", "zg-primary", function () { self.showIntel(reference, level.id); }));
       errorScreen.appendChild(button("返回地图", "", function () { self.showMap(); }));
       self.screen.appendChild(errorScreen);
     });
   };
 
+  Game.prototype.completeIntel = function (levelId) {
+    var progress = this.getProgress(levelId);
+    if (progress.intel.completed || progress.intel.visited.length !== this.intel.pages.length) return;
+    if (window.ZhiyuEconomy && typeof window.ZhiyuEconomy.completeIntel === "function") {
+      window.ZhiyuEconomy.completeIntel(this.state, levelId);
+    } else {
+      progress.intel.completed = true;
+      progress.intel.rewardClaimed = true;
+    }
+    this.save();
+    this.intelNotice = "破译完成，档案已更新。";
+    this.renderIntel();
+  };
+
   Game.prototype.renderIntel = function () {
     this.screen.textContent = "";
     var self = this;
+    var level = this.getLevel(this.intel.levelId);
     var page = this.intel.pages[this.intelIndex];
+    var intelProgress = this.getProgress(level.id).intel;
+    if (intelProgress.visited.indexOf(page.id) < 0) {
+      intelProgress.visited.push(page.id);
+      this.save();
+    }
     var screen = element("section", "zg-screen zg-intel");
     screen.setAttribute("role", "region");
-    screen.setAttribute("aria-label", "终端裂谷情报站");
+    screen.setAttribute("aria-label", level.name + "情报站");
     var topbar = element("header", "zg-topbar");
-    topbar.appendChild(element("div", "zg-brand-small", "终端裂谷 // 情报站"));
+    topbar.appendChild(element("div", "zg-brand-small", level.name + " // 情报站"));
     var intelActions = element("div", "zg-topbar-actions");
-    intelActions.appendChild(button("前往试炼", "zg-primary", function () { self.showTrial(); }));
+    var completeButton = button(intelProgress.completed ? "已完成破译" : "完成破译", "", function () { self.completeIntel(level.id); });
+    completeButton.disabled = intelProgress.completed || intelProgress.visited.length !== this.intel.pages.length;
+    completeButton.title = intelProgress.completed ? "本节点情报已完成破译" : "浏览全部情报页后可完成破译";
+    intelActions.appendChild(completeButton);
+    intelActions.appendChild(button("前往试炼", "zg-primary", function () { self.showTrial(level.id); }));
     intelActions.appendChild(button("返回地图", "", function () { self.showMap(); }));
     topbar.appendChild(intelActions);
     screen.appendChild(topbar);
     var headingBox = element("div", "zg-intel-heading");
-    headingBox.appendChild(element("h2", "", "终端裂谷 · 情报站"));
-    headingBox.appendChild(element("p", "", page.sectionTitle + " · 情报页 " + (this.intelIndex + 1) + " / " + this.intel.pages.length + " · 当前区域子页 " + page.verticalIndex + " / " + page.verticalCount));
+    headingBox.appendChild(element("h2", "", level.name + " · 情报站"));
+    headingBox.appendChild(element("p", "", page.sectionTitle + " · 情报页 " + (this.intelIndex + 1) + " / " + this.intel.pages.length + " · 当前区域子页 " + page.verticalIndex + " / " + page.verticalCount + " · 已浏览 " + intelProgress.visited.length + " / " + this.intel.pages.length));
     screen.appendChild(headingBox);
+    if (this.intelNotice) {
+      var notice = element("p", "zg-intel-notice", this.intelNotice);
+      notice.setAttribute("role", "status");
+      screen.appendChild(notice);
+    }
     var article = element("article", "zg-intel-card");
     page.blocks.forEach(function (block) { article.appendChild(block); });
     screen.appendChild(article);
@@ -593,9 +813,10 @@
     this.screen.appendChild(screen);
   };
 
-  Game.prototype.createDraft = function (questions) {
+  Game.prototype.createDraft = function (questions, levelId) {
+    var progress = this.getProgress(levelId);
     var order = shuffled(questions.map(function (question) { return question.id; }), this.state);
-    if (sameOrder(order, this.state.lastQuestionOrder || [])) order.push(order.shift());
+    if (sameOrder(order, progress.lastQuestionOrder || [])) order.push(order.shift());
     var optionOrder = {};
     questions.forEach(function (question) {
       optionOrder[question.id] = shuffled(question.opts.map(function (_, index) { return index; }), this.state);
@@ -605,7 +826,8 @@
       optionOrder[order[0]].push(optionOrder[order[0]].shift());
     }
     var draft = {
-      id: "try-" + Date.now().toString(36) + "-" + this.state.rngState.toString(36),
+      id: "try-" + levelId + "-" + Date.now().toString(36) + "-" + this.state.rngState.toString(36),
+      levelId: levelId,
       seed: this.state.rngState,
       questionOrder: order,
       optionOrder: optionOrder,
@@ -613,41 +835,52 @@
       assisted: false,
       currentIndex: 0
     };
-    this.state.lastQuestionOrder = order.slice();
-    this.state.draft = draft;
+    progress.lastQuestionOrder = order.slice();
+    progress.draft = draft;
     this.save();
     return draft;
   };
 
-  Game.prototype.showTrial = function () {
+  Game.prototype.showTrial = function (levelId) {
     this.closeModal(false);
     this.clearScreen();
     if (!this.state) {
       this.state = freshArchive();
       this.save();
     }
+    var level = this.getLevel(levelId);
+    if (!this.isUnlocked(level.id)) {
+      this.showMap();
+      return;
+    }
+    this.levelId = level.id;
+    this.state.levelId = level.id;
+    var progress = this.getProgress(level.id);
+    this.save();
     var token = this.trialLoadToken;
     var self = this;
     var loading = element("section", "zg-screen zg-trial");
     loading.setAttribute("role", "region");
-    loading.setAttribute("aria-label", "终端裂谷试炼");
+    loading.setAttribute("aria-label", level.name + "试炼");
     loading.appendChild(element("p", "zg-loading", "正在组建 10 题试炼…"));
     this.screen.appendChild(loading);
-    window.ZhiyuIntel.loadQuestions().then(function (questions) {
+    window.ZhiyuIntel.loadQuestions(level.id).then(function (questions) {
       if (token !== self.trialLoadToken || !self.root.isConnected) return;
       self.questions = questions;
-      if (!self.state.draft) self.createDraft(questions);
-      self.trialIndex = Math.min(Math.max(self.state.draft.currentIndex || 0, 0), 9);
+      progress = self.getProgress(level.id);
+      if (!progress.draft) self.createDraft(questions, level.id);
+      progress = self.getProgress(level.id);
+      self.trialIndex = Math.min(Math.max(progress.draft.currentIndex || 0, 0), 9);
       self.renderTrial();
     }).catch(function () {
       if (token !== self.trialLoadToken || !self.root.isConnected) return;
       self.screen.textContent = "";
       var errorScreen = element("section", "zg-screen zg-trial");
       errorScreen.setAttribute("role", "region");
-      errorScreen.setAttribute("aria-label", "终端裂谷试炼");
+      errorScreen.setAttribute("aria-label", level.name + "试炼");
       errorScreen.appendChild(element("h2", "", "试炼信号中断"));
       errorScreen.appendChild(element("p", "", "题库未能完整校验，当前档案保持不变。"));
-      errorScreen.appendChild(button("重新连接", "zg-primary", function () { self.showTrial(); }));
+      errorScreen.appendChild(button("重新连接", "zg-primary", function () { self.showTrial(level.id); }));
       errorScreen.appendChild(button("返回地图", "", function () { self.showMap(); }));
       self.screen.appendChild(errorScreen);
     });
@@ -656,7 +889,8 @@
   Game.prototype.renderTrial = function () {
     this.screen.textContent = "";
     var self = this;
-    var draft = this.state.draft;
+    var level = this.getLevel();
+    var draft = this.getProgress(level.id).draft;
     var questionId = draft.questionOrder[this.trialIndex];
     var question = this.questions.filter(function (item) { return item.id === questionId; })[0];
     if (!question) {
@@ -665,13 +899,13 @@
     }
     var screen = element("section", "zg-screen zg-trial");
     screen.setAttribute("role", "region");
-    screen.setAttribute("aria-label", "终端裂谷试炼");
+    screen.setAttribute("aria-label", level.name + "试炼");
     var topbar = element("header", "zg-topbar");
-    topbar.appendChild(element("div", "zg-brand-small", "终端裂谷 // 试炼"));
+    topbar.appendChild(element("div", "zg-brand-small", level.name + " // 试炼"));
     topbar.appendChild(button("返回地图", "", function () { self.showMap(); }));
     screen.appendChild(topbar);
     var heading = element("div", "zg-trial-heading");
-    heading.appendChild(element("h2", "", "恢复终端信号"));
+    heading.appendChild(element("h2", "", level.trialTitle));
     var answeredCount = Object.keys(draft.answers).length;
     var status = element("p", "", "第 " + (this.trialIndex + 1) + " / 10 题 · 已作答 " + answeredCount + " / 10");
     status.setAttribute("role", "status");
@@ -736,7 +970,9 @@
   };
 
   Game.prototype.submitTrial = function () {
-    var draft = this.state.draft;
+    var level = this.getLevel();
+    var progress = this.getProgress(level.id);
+    var draft = progress.draft;
     if (!draft) return;
     var unanswered = 10 - Object.keys(draft.answers).length;
     if (unanswered > 0) {
@@ -744,7 +980,22 @@
       if (status) status.textContent = "还有 " + unanswered + " 题未作答，可返回前面继续修改。";
       return;
     }
-    if (this.state.settledAttempts.indexOf(draft.id) >= 0) return;
+
+    if (window.ZhiyuEconomy && typeof window.ZhiyuEconomy.settleTrial === "function") {
+      var settled = window.ZhiyuEconomy.settleTrial(this.state, level.id, draft, this.questions);
+      if (!settled || settled.duplicate) return;
+      progress = this.getProgress(level.id);
+      progress.draft = null;
+      settled.levelId = level.id;
+      settled.best = progress.best;
+      this.lastResult = settled;
+      this.save();
+      this.renderResult();
+      return;
+    }
+
+    /* T01 临时回退：经济模块合入后，上方 levelId 接缝负责同一事务结算。 */
+    if (progress.settledAttempts.indexOf(draft.id) >= 0) return;
     var byId = {};
     this.questions.forEach(function (question) { byId[question.id] = question; });
     var correct = 0;
@@ -757,28 +1008,29 @@
     });
     var stars = correct >= 9 ? 3 : (correct >= 7 ? 2 : 1);
     var perfect = correct === 10 && !draft.assisted;
-    var previous = this.state.best || { correct: 0, stars: 0, perfect: false, attempts: 0 };
+    var previous = progress.best || { correct: 0, stars: 0, perfect: false, attempts: 0 };
     var earned = previous.attempts === 0 ? 20 + correct * 5 : Math.max(0, correct - previous.correct) * 5;
     if (previous.stars < 2 && stars >= 2) earned += 30;
     if (previous.stars < 3 && stars >= 3) earned += 60;
     if (perfect && !previous.perfect) earned += 40;
 
-    this.state.best = {
+    progress.best = {
       correct: Math.max(previous.correct, correct),
       stars: Math.max(previous.stars, stars),
       perfect: previous.perfect || perfect,
       attempts: previous.attempts + 1
     };
     this.state.coins = (this.state.coins || 0) + earned;
-    this.state.settledAttempts.push(draft.id);
-    this.state.draft = null;
+    progress.settledAttempts.push(draft.id);
+    progress.draft = null;
     this.save();
     this.lastResult = {
+      levelId: level.id,
       correct: correct,
       stars: stars,
       perfect: perfect,
       earned: earned,
-      best: this.state.best,
+      best: progress.best,
       details: details
     };
     this.renderResult();
@@ -788,11 +1040,12 @@
     this.clearScreen();
     var self = this;
     var result = this.lastResult;
+    var level = this.getLevel(result.levelId);
     var screen = element("section", "zg-screen zg-result");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "试炼结算");
     screen.setAttribute("aria-live", "polite");
-    screen.appendChild(element("div", "zg-eyebrow", "终端裂谷 // 信号结算"));
+    screen.appendChild(element("div", "zg-eyebrow", level.name + " // 信号结算"));
     screen.appendChild(element("h2", "", "试炼结算"));
     var summary = element("div", "zg-result-summary");
     summary.appendChild(element("strong", "zg-result-score", "正确 " + result.correct + " / 10"));
@@ -813,14 +1066,14 @@
       item.appendChild(element("p", "", "你的选择：" + detail.question.opts[detail.selected]));
       item.appendChild(element("p", "", "正确答案：" + detail.question.opts[detail.question.a]));
       item.appendChild(element("p", "zg-explanation", "解析：" + detail.question.explain));
-      var intelButton = button("回到相关情报", "", function () { self.showIntel(detail.question.intelRef); });
+      var intelButton = button("回到相关情报", "", function () { self.showIntel(detail.question.intelRef, level.id); });
       intelButton.setAttribute("aria-label", "回到相关情报：" + detail.question.q);
       item.appendChild(intelButton);
       review.appendChild(item);
     });
     screen.appendChild(review);
     var actions = element("div", "zg-result-actions");
-    actions.appendChild(button("再次挑战", "zg-primary", function () { self.showTrial(); }));
+    actions.appendChild(button("再次挑战", "zg-primary", function () { self.showTrial(level.id); }));
     actions.appendChild(button("返回地图", "", function () { self.showMap(); }));
     screen.appendChild(actions);
     this.screen.appendChild(screen);
@@ -927,7 +1180,13 @@
     var self = this;
     if (this.state) {
       actions.appendChild(button("继续远征", "zg-primary", function () {
-        if (self.state.draft) self.showTrial(); else self.showMap();
+        var resumeId = self.state.levelId || "terminal-rift";
+        if (!self.getProgress(resumeId).draft) {
+          resumeId = window.ZhiyuCampaign.order.filter(function (levelId) {
+            return self.getProgress(levelId).draft;
+          })[0] || resumeId;
+        }
+        if (self.getProgress(resumeId).draft) self.showTrial(resumeId); else self.showMap();
       }));
       actions.appendChild(button("新的远征", "", function () { self.confirmNewExpedition(); }));
     } else {
@@ -951,9 +1210,10 @@
       this.state = freshArchive();
       this.save();
     }
+    ensureArchiveShape(this.state);
     this.clearScreen();
     var self = this;
-    var screen = element("section", "zg-screen zg-map");
+    var screen = element("section", "zg-screen zg-map zg-region-dawn");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "世界地图");
     var topbar = element("header", "zg-topbar");
@@ -964,12 +1224,42 @@
     topbar.appendChild(actions);
     screen.appendChild(topbar);
     screen.appendChild(element("h2", "zg-map-title", "曙光港区"));
-    screen.appendChild(element("p", "zg-map-caption", "选择发光节点，恢复第一段城市信号。"));
+    screen.appendChild(element("p", "zg-map-caption", "沿终端裂谷、零号城门、核心街区与数据维修带，逐段恢复城市信号。"));
     if (this.state.best && this.state.best.attempts > 0) {
       screen.appendChild(element("p", "zg-map-best", "历史最高 " + this.state.best.correct + " / 10 · 原始 " + this.state.best.stars + " 星"));
     }
     var field = element("div", "zg-map-field");
-    field.appendChild(button("终端裂谷", "zg-node", function () { self.showNodeDetails(); }));
+    var nextId = null;
+    window.ZhiyuCampaign.order.some(function (levelId) {
+      if (self.nodeState(levelId) === "available") {
+        nextId = levelId;
+        return true;
+      }
+      return false;
+    });
+    window.ZhiyuCampaign.order.forEach(function (levelId) {
+      var level = self.getLevel(levelId);
+      var state = self.nodeState(levelId);
+      var node = button("", "zg-node zg-node-" + level.visual + " is-" + state + (levelId === nextId ? " is-next" : ""), function () {
+        self.showNodeDetails(levelId);
+      });
+      node.setAttribute("data-level-id", levelId);
+      node.setAttribute("data-state", state);
+      node.setAttribute("aria-label", level.name);
+      node.setAttribute("aria-pressed", "false");
+      node.style.left = level.position.left + "%";
+      node.style.top = level.position.top + "%";
+      var markerText = level.id === "terminal-rift" ? "CLI" : level.chapter.replace(/[^0-9]/g, "");
+      var marker = element("span", "zg-node-marker", markerText);
+      marker.setAttribute("aria-hidden", "true");
+      node.appendChild(marker);
+      node.appendChild(element("span", "zg-node-name", level.name));
+      var stateLabels = { locked: "锁定", available: "可进入", completed: "已完成", mastered: "已精通" };
+      var stateLabel = element("span", "zg-node-state", stateLabels[state]);
+      stateLabel.setAttribute("aria-hidden", "true");
+      node.appendChild(stateLabel);
+      field.appendChild(node);
+    });
     screen.appendChild(field);
     this.screen.appendChild(screen);
     this.mountMap(field);

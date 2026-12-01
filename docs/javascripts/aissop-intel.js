@@ -1,11 +1,19 @@
-/* 终端裂谷情报适配器：读取权威正文，不保存其可编辑副本。 */
+/* 曙光港区情报适配器：按稳定 levelId 读取权威正文与原题，不保存其可编辑副本。 */
 (function () {
   "use strict";
 
   var currentScript = document.currentScript;
   var jsRoot = currentScript ? new URL("./", currentScript.src).href : "/courses-wiki/javascripts/";
   var siteRoot = new URL("../", jsRoot).href;
-  var chapterRoot = new URL("aissop/cli-to-agent/", siteRoot).href;
+  var activeChapterRoot = new URL("aissop/cli-to-agent/", siteRoot).href;
+
+  function levelConfig(levelId) {
+    return window.ZhiyuCampaign.get(levelId || "terminal-rift");
+  }
+
+  function chapterRoot(levelId) {
+    return new URL(levelConfig(levelId).chapterPath, siteRoot).href;
+  }
 
   function hashText(text) {
     var bytes = new TextEncoder().encode(text);
@@ -24,16 +32,68 @@
     if (/^\/\//.test(path) || !/^(?:\/|[.\w~%-])/i.test(path)) return null;
     try {
       if (path.charAt(0) === "/") return new URL(path.replace(/^\/+/, ""), siteRoot).href;
-      return new URL(path, chapterRoot).href;
+      return new URL(path, activeChapterRoot).href;
     } catch (error) {
       return null;
     }
   }
 
+  function missingSignal() {
+    var missing = document.createElement("span");
+    missing.className = "zg-signal-missing zg-resource-status";
+    missing.setAttribute("role", "status");
+    missing.textContent = "信号缺失 · 当前资源不可用";
+    return missing;
+  }
+
+  function probeLocalResource(url, status, onUnavailable) {
+    status.setAttribute("role", "status");
+    status.textContent = "正在校验资源信号…";
+    function unavailable() {
+      var replacement = missingSignal();
+      status.replaceWith(replacement);
+      if (onUnavailable) onUnavailable();
+    }
+    fetch(url, { method: "HEAD", cache: "no-cache" }).then(function (response) {
+      if (!response.ok) throw new Error("资源不存在");
+      var length = Number(response.headers.get("content-length") || 0);
+      if (length > 1024) return null;
+      return fetch(url, { cache: "no-cache" }).then(function (bodyResponse) {
+        if (!bodyResponse.ok) throw new Error("资源不存在");
+        return bodyResponse.text();
+      }).then(function (text) {
+        if (/^version https:\/\/git-lfs\.github\.com\/spec\/v1/.test(text.trim())) throw new Error("LFS 指针而非资源");
+      });
+    }).then(function () {
+      status.className = "zg-resource-ready";
+      status.textContent = "资源信号可用";
+    }).catch(unavailable);
+  }
+
+  function appendLink(container, label, href, probeAttachment) {
+    var link = document.createElement("a");
+    link.textContent = label;
+    link.href = href;
+    if (/^https?:\/\//i.test(href)) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    }
+    container.appendChild(link);
+    var local = href.indexOf(siteRoot) === 0;
+    if (probeAttachment && local && /\.(?:pdf|zip|rar|exe|whl|mp4)(?:[?#]|$)/i.test(href)) {
+      var status = document.createElement("span");
+      status.className = "zg-resource-probe";
+      container.appendChild(status);
+      probeLocalResource(href, status);
+    }
+    return link;
+  }
+
   function inlineNodes(text) {
-    text = text.replace(/学习成本/g, "上手成本").replace(/课件/g, "原始资料").replace(/刷题/g, "重复挑战").replace(/学习/g, "探索");
+    text = text.replace(/学习成本/g, "上手成本").replace(/课件/g, "原始资料").replace(/刷题/g, "重复挑战").replace(/学习/g, "探索").replace(/\\\$/g, "$");
+    text = text.replace(/<(?:b|strong)\b[^>]*>([\s\S]*?)<\/(?:b|strong)>/gi, "**$1**");
     var container = document.createDocumentFragment();
-    var pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|<br\s*\/?>)/gi;
+    var pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|<br\s*\/?>|<sup\b[^>]*>[^<]*<\/sup>|<https?:\/\/[^>\s]+>)/gi;
     var cursor = 0;
     var match;
     while ((match = pattern.exec(text))) {
@@ -41,6 +101,14 @@
       var token = match[0];
       if (/^<br/i.test(token)) {
         container.appendChild(document.createElement("br"));
+      } else if (/^<sup/i.test(token)) {
+        var sup = document.createElement("sup");
+        sup.textContent = token.replace(/<[^>]+>/g, "");
+        container.appendChild(sup);
+      } else if (/^<https?:\/\//i.test(token)) {
+        var automaticUrl = token.slice(1, -1);
+        var automaticHref = resourceUrl(automaticUrl, true);
+        if (automaticHref) appendLink(container, automaticUrl, automaticHref, false);
       } else if (token.charAt(0) === "`") {
         var code = document.createElement("code");
         code.textContent = token.slice(1, -1);
@@ -53,14 +121,7 @@
         var parts = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(token);
         var href = parts && resourceUrl(parts[2].trim(), true);
         if (href) {
-          var link = document.createElement("a");
-          link.textContent = parts[1];
-          link.href = href;
-          if (/^https?:\/\//i.test(href)) {
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-          }
-          container.appendChild(link);
+          appendLink(container, parts[1], href, true);
         } else if (parts) {
           container.appendChild(document.createTextNode(parts[1]));
         }
@@ -122,6 +183,44 @@
         code.textContent = codeLines.join("\n");
         pre.appendChild(code);
         blocks.push(pre);
+        continue;
+      }
+      if (/^<video\b/i.test(line)) {
+        var videoLines = [line];
+        while (index < lines.length && !/<\/video>/i.test(lines[index])) {
+          index += 1;
+          if (index < lines.length) videoLines.push(lines[index]);
+        }
+        if (index < lines.length) index += 1;
+        var videoMarkup = videoLines.join("\n");
+        var sourceMatch = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(videoMarkup);
+        var videoFigure = document.createElement("figure");
+        videoFigure.className = "zg-intel-figure zg-video-figure";
+        var videoSrc = sourceMatch && resourceUrl(sourceMatch[1], false);
+        if (videoSrc) {
+          var video = document.createElement("video");
+          video.controls = true;
+          video.preload = "none";
+          video.src = videoSrc;
+          video.textContent = "你的浏览器不支持 video 标签。";
+          videoFigure.appendChild(video);
+          appendLink(videoFigure, "视频资源地址", videoSrc, false);
+          var videoStatus = document.createElement("span");
+          videoStatus.className = "zg-resource-probe";
+          videoFigure.appendChild(videoStatus);
+          var videoUnavailable = function () {
+            if (video.isConnected) video.remove();
+          };
+          probeLocalResource(videoSrc, videoStatus, videoUnavailable);
+          video.addEventListener("error", function () {
+            if (!videoStatus.isConnected) return;
+            videoStatus.replaceWith(missingSignal());
+            videoUnavailable();
+          }, { once: true });
+        } else {
+          videoFigure.appendChild(missingSignal());
+        }
+        blocks.push(videoFigure);
         continue;
       }
       var image = /^!\[([^\]]*)\]\(([^)]+)\)\s*$/.exec(line);
@@ -216,20 +315,22 @@
     return match ? match[1].replace(/<br\s*\/?>/gi, " ").replace(/[*`]/g, "").trim() : "未命名情报";
   }
 
-  function adapt(source) {
+  function adapt(source, levelId) {
+    var config = levelConfig(levelId);
+    activeChapterRoot = chapterRoot(config.id);
     var cleaned = source.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "").replace(/<!--[\s\S]*?-->/g, "");
     var pages = [];
-    var sections = splitOutsideCode(cleaned, "---").filter(function (section) { return section.trim(); }).map(function (sectionSource, sectionIndex) {
+    var sections = splitOutsideCode(cleaned, "---").filter(function (section) { return section.trim(); }).map(function (sectionSource) {
       var sectionTitle = firstHeading(sectionSource);
       var section = {
-        id: "terminal-section-" + hashText(sectionTitle),
+        id: config.intelPrefix + "-section-" + hashText(sectionTitle),
         title: sectionTitle,
         pages: []
       };
       var verticalPages = splitOutsideCode(sectionSource, "--").filter(function (page) { return page.trim(); });
       verticalPages.forEach(function (pageSource, pageIndex) {
         var page = {
-          id: "terminal-intel-" + hashText(pageSource.trim()),
+          id: config.intelPrefix + "-intel-" + hashText(pageSource.trim()),
           title: firstHeading(pageSource),
           sectionTitle: sectionTitle,
           verticalIndex: pageIndex + 1,
@@ -241,24 +342,19 @@
       });
       return section;
     });
-    return { levelId: "terminal-rift", sections: sections, pages: pages };
+    return { levelId: config.id, sections: sections, pages: pages };
   }
 
-  function load() {
-    return fetch(chapterRoot + "slide.txt", { cache: "no-cache" }).then(function (response) {
+  function load(levelId) {
+    var config = levelConfig(levelId);
+    return fetch(chapterRoot(config.id) + "slide.txt", { cache: "no-cache" }).then(function (response) {
       if (!response.ok) throw new Error("情报源响应异常");
       return response.text();
-    }).then(adapt);
+    }).then(function (source) { return adapt(source, config.id); });
   }
 
   function findReference(model, reference) {
-    var titles = {
-      "gui-cli": ["图形用户界面", "命令行界面"],
-      "terminal-shell": ["Shell", "常见终端模拟器"],
-      "environment-path": ["环境变量的作用", "CLI 下操作环境变量"],
-      "powershell-shortcuts": ["快捷键"],
-      "agent": ["实践：claude code 接入智谱", "从 CLI 到 Agent"]
-    };
+    var titles = levelConfig(model.levelId).references || {};
     var wanted = titles[reference] || [];
     for (var pageIndex = 0; pageIndex < model.pages.length; pageIndex += 1) {
       var page = model.pages[pageIndex];
@@ -267,22 +363,34 @@
     return 0;
   }
 
-  function validateQuestions(original, supplement) {
+  function originalReference(config, text) {
+    if (config.id === "terminal-rift") {
+      if (text.indexOf("PATH") >= 0) return "environment-path";
+      if (text.indexOf("Agent") >= 0) return "agent";
+    }
+    if (config.id === "zero-gate" && text.indexOf("CTF") >= 0) return "security-path";
+    if (config.id === "core-district" && /操作系统|CPU|内存|硬件/.test(text)) return "hardware-os";
+    if (config.id === "data-repair") {
+      if (/删除|恢复/.test(text)) return "recovery";
+      if (/格式化/.test(text)) return "disks";
+    }
+    return config.originalReference;
+  }
+
+  function validateQuestions(original, supplement, levelId) {
+    var config = levelConfig(levelId);
     if (!Array.isArray(original) || original.length !== 3) throw new Error("原题数量异常");
-    if (!supplement || supplement.levelId !== "terminal-rift" || !Array.isArray(supplement.questions) || supplement.questions.length !== 7) {
+    if (!supplement || supplement.levelId !== config.id || !Array.isArray(supplement.questions) || supplement.questions.length !== 7) {
       throw new Error("补充题数量异常");
     }
     var sourceQuestions = original.map(function (question) {
-      var reference = "terminal-shell";
-      if (question.q.indexOf("PATH") >= 0) reference = "environment-path";
-      if (question.q.indexOf("Agent") >= 0) reference = "agent";
       return {
-        id: "cli-original-" + hashText(question.q),
+        id: config.originalIdPrefix + hashText(question.q),
         q: question.q,
         opts: question.opts,
         a: question.a,
         explain: question.explain,
-        intelRef: reference
+        intelRef: originalReference(config, question.q)
       };
     });
     var questions = sourceQuestions.concat(supplement.questions);
@@ -303,10 +411,11 @@
     return questions;
   }
 
-  function loadQuestions() {
-    var supplementUrl = new URL("aissop/game/terminal-rift.supplement.json", siteRoot).href;
+  function loadQuestions(levelId) {
+    var config = levelConfig(levelId);
+    var supplementUrl = new URL("aissop/game/" + config.supplement, siteRoot).href;
     return Promise.all([
-      fetch(chapterRoot, { cache: "no-cache" }),
+      fetch(chapterRoot(config.id), { cache: "no-cache" }),
       fetch(supplementUrl, { cache: "no-cache" })
     ]).then(function (responses) {
       if (!responses[0].ok || !responses[1].ok) throw new Error("题库响应异常");
@@ -316,7 +425,7 @@
       var dataNode = documentNode.querySelector(".quiz-data");
       if (!dataNode) throw new Error("原题数据源缺失");
       var original = JSON.parse(dataNode.textContent).questions;
-      return validateQuestions(original, payload[1]);
+      return validateQuestions(original, payload[1], config.id);
     });
   }
 

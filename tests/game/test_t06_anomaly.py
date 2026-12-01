@@ -10,7 +10,7 @@ import pytest
 
 from test_t01_expedition import answer_key, choose_answer
 from test_t02_economy import answer_trial, read_archive
-from test_t04_rift import answer_current_rift, completed_normal_archive
+from test_t04_rift import answer_current_rift, completed_normal_archive, import_archive_and_continue
 from test_t05_drop import (
     CHANCE,
     advance,
@@ -375,8 +375,55 @@ def test_item_reward_goes_through_grant_item_reroll_and_pending_without_minting_
     settled = read_archive(game_page)
     assert inventory_total(settled) == 45
     assert settled["coins"] == spawned["coins"]
-    assert [entry["id"] for entry in settled["pendingDrops"]] == ["pending-" + anomaly_id]
-    assert settled["pendingDrops"][0]["attemptId"] == anomaly_id
+    assert [entry["id"] for entry in settled["pendingDrops"]] == ["pending-anomaly-" + anomaly_id]
+    assert settled["pendingDrops"][0]["attemptId"] == "anomaly-" + anomaly_id
+    assert settled["pendingDrops"][0]["family"] == "clue"
+
+
+def test_anomaly_pending_item_coexists_with_a_pending_trial_drop_across_export_import(game_page: Page, game_url: str) -> None:
+    """库存全满时，试炼首通掉落与异常道具奖励都进入待领取；两者 id 命名空间独立，档案导出导入仍通过校验。"""
+    full_inventory = {"clue": 9, "timeChip": {"I": 9, "II": 0, "III": 0}, "solution": {"I": 9, "II": 0, "III": 0}, "doubleCore": 9, "starboost": 9}
+    archive = completed_normal_archive(game_page, game_url)
+    # 首次完成主线试炼必掉一件：线索卡已满且无其他未满品类 → 进入待领取。
+    archive["best"]["attempts"] = 0
+    archive["levels"]["terminal-rift"]["best"]["attempts"] = 0
+    archive["settledAttempts"] = []
+    archive["levels"]["terminal-rift"]["settledAttempts"] = []
+    archive["inventory"] = full_inventory
+    start_seeded_terminal_trial(game_page, archive)
+    import_fixed_rng_and_resume(game_page, seed_for(family_bounds("clue"), (0.0, SPAWN_CHANCE), (0.0, 1.0), (0.0, 1.0), (COIN_SHARE, 1.0), (0.0, 1.0), family_bounds("clue")))
+    answer_trial(game_page, answer_key(), correct_answers=6)
+
+    spawned = read_archive(game_page)
+    trial_pending = [entry for entry in spawned["pendingDrops"] if entry["attemptId"].startswith("try-")]
+    assert len(trial_pending) == 1 and trial_pending[0]["family"] == "clue"
+    active = spawned["anomaly"]["active"]
+    assert active["reward"] == {"type": "item"}
+    game_page.get_by_role("button", name="返回地图", exact=True).click()
+    anomaly_entry(game_page).click()
+    SOLVERS[active["kind"]](game_page)
+    expect(game_page.get_by_role("region", name="异常信号", exact=True)).to_contain_text("进入待领取列表")
+
+    settled = read_archive(game_page)
+    ids = [entry["id"] for entry in settled["pendingDrops"]]
+    assert len(ids) == 2 and len(set(ids)) == 2
+    assert "pending-anomaly-" + active["id"] in ids
+    assert any(entry["id"].startswith("pending-try-") for entry in settled["pendingDrops"])
+    assert settled["coins"] == spawned["coins"]
+    assert inventory_total(settled) == 45
+
+    game_page.get_by_role("button", name="返回地图", exact=True).click()
+    exported = export_archive(game_page)
+    assert exported["pendingDrops"] == settled["pendingDrops"]
+    game_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    game_page.get_by_role("button", name="新的远征", exact=True).click()
+    game_page.get_by_role("button", name="确认开启新的远征", exact=True).click()
+    import_archive_and_continue(game_page, exported)
+    roundtrip = read_archive(game_page)
+    assert roundtrip["pendingDrops"] == settled["pendingDrops"]
+    assert roundtrip["anomaly"] == settled["anomaly"]
+    game_page.get_by_role("button", name="补给站", exact=True).click()
+    expect(game_page.get_by_role("region", name="补给站", exact=True)).to_contain_text("库存已满，需先腾出空间")
     assert settled["pendingDrops"][0]["family"] == "clue"
 
 

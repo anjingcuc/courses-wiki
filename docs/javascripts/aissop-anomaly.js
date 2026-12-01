@@ -432,7 +432,8 @@
       game.state.coins = (game.state.coins || 0) + active.reward.amount;
       reward = { type: "coins", amount: active.reward.amount, text: "金币 +" + active.reward.amount, note: "异常奖励独立于试炼掉落，不受双倍核心影响。" };
     } else {
-      var settlement = window.ZhiyuDrop.grantItem(game.state, null, { attemptId: active.id });
+      /* 待领取 id 由掉落模块按 attemptId 派生；异常使用独立命名空间，绝不与试炼 attemptId 撞号。 */
+      var settlement = window.ZhiyuDrop.grantItem(game.state, null, { attemptId: "anomaly-" + active.id });
       reward = {
         type: "item",
         item: settlement.drop,

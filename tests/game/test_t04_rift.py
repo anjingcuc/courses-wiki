@@ -116,6 +116,10 @@ def completed_normal_archive(page: Page, game_url: str, *, coins: int = 240) -> 
         "attempts": 1,
         "unassistedCorrect": 6,
         "unassistedStars": 1,
+        # T03 双重星级记录：导入后档案会被归一化补齐这三轴，夹具需与之同形才能严格比对。
+        "displayStars": 1,
+        "starBoosted": False,
+        "assisted": False,
     }
     archive["best"] = best.copy()
     archive["levels"]["terminal-rift"]["best"] = best.copy()

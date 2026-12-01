@@ -188,6 +188,7 @@ def test_clue_and_solution_cards_record_assistance_without_blocking_stars(game_p
     assert inventory["solution"] == {"I": 0, "II": 0, "III": 0}
     assert inventory["doubleCore"] == 0
     assert inventory["timeChip"] == {"I": 0, "II": 0, "III": 0}
+    assert inventory["starboost"] == 0
     assert archive["levels"]["terminal-rift"]["draft"]["assisted"] is True
 
     game_page.reload()

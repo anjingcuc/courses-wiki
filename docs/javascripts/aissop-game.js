@@ -44,7 +44,9 @@
 
   function ensureArchiveShape(state) {
     window.ZhiyuEconomy.ensureState(state);
-    return window.ZhiyuRift ? window.ZhiyuRift.ensureState(state) : state;
+    if (window.ZhiyuRift) window.ZhiyuRift.ensureState(state);
+    window.ZhiyuLabs.ensureState(state);
+    return window.ZhiyuStarboost.ensureState(state);
   }
 
   function freshArchive() {
@@ -88,6 +90,7 @@
       require(Number.isInteger(best.stars) && best.stars >= 0 && best.stars <= 3);
       require(Number.isInteger(best.attempts) && best.attempts >= 0);
       require(typeof best.perfect === "boolean");
+      window.ZhiyuStarboost.validateBest(best);
     }
     function validateAttempts(attempts) {
       require(Array.isArray(attempts) && attempts.every(function (id) { return typeof id === "string" && id; }));
@@ -150,6 +153,7 @@
       });
     }
     if (window.ZhiyuRift) window.ZhiyuRift.validateArchive(value);
+    window.ZhiyuLabs.validateArchive(value);
     return value;
   }
 
@@ -682,7 +686,7 @@
   Game.prototype.nodeState = function (levelId) {
     if (!this.isUnlocked(levelId)) return "locked";
     var best = this.getProgress(levelId).best;
-    if (best && best.stars >= 3) return "mastered";
+    if (best && window.ZhiyuStarboost.displayStars(best) >= 3) return "mastered";
     if (best && best.attempts > 0) return "completed";
     return "available";
   };
@@ -725,6 +729,31 @@
       var progress = best && best.attempts ? "历史最高 " + best.correct + " / 10 · 原始 " + best.stars + " 星" : "原始星级尚未建立，可直接进入试炼。";
       if (progressState.draft) progress = "检测到未交卷试炼，可继续当前进度。";
       details.appendChild(element("p", "zg-node-progress", progress));
+      if (best && best.attempts) {
+        window.ZhiyuStarboost.appendDetails(details, best);
+        var boostEligibility = window.ZhiyuStarboost.eligibility(this.state, level.id);
+        var boostLabel = boostEligibility.ok ? "使用加星卡补至 3 星（持有 " + this.state.inventory.starboost + "）" : "使用加星卡（当前不可用）";
+        if (boostEligibility.reason === "already-boosted") boostLabel = "本关已完成道具补星";
+        if (boostEligibility.reason === "already-original-three") boostLabel = "原始 3 星无需补星";
+        if (boostEligibility.reason === "requires-original-two") boostLabel = "使用加星卡（仅限原始 2 星）";
+        var boostButton = button(boostLabel, "zg-starboost-use", function () {
+          var confirmed = false;
+          var confirm = button("确认使用加星卡", "zg-danger", function () {
+            if (confirmed) return;
+            confirmed = true;
+            var outcome = window.ZhiyuStarboost.useCard(self.state, level.id);
+            if (!outcome.ok) return;
+            self.save();
+            self.showMap("道具补星完成：地图展示 3 星，原始成绩与无协助记录不变。");
+            self.showNodeDetails(level.id);
+          });
+          var cancel = button("保留加星卡", "", function () { self.closeModal(); });
+          self.openModal("道具补星", window.ZhiyuStarboost.warning, [confirm, cancel], "道具补星");
+        });
+        boostButton.disabled = !boostEligibility.ok;
+        boostButton.title = boostEligibility.message;
+        details.appendChild(boostButton);
+      }
       details.appendChild(button("进入情报站", "zg-primary", function () { self.showIntel(null, level.id); }));
       details.appendChild(button(progressState.draft ? "继续试炼" : "开始试炼", "", function () { self.showTrial(level.id); }));
     }
@@ -1077,6 +1106,7 @@
     if (result.doubleApplied) summary.appendChild(element("span", "zg-double-badge", "双倍核心已生效"));
     summary.appendChild(element("span", "zg-reward", "本次金币 +" + result.earned));
     summary.appendChild(element("span", "zg-best", "历史最佳：" + result.best.correct + " / 10 · 原始 " + result.best.stars + " 星"));
+    window.ZhiyuStarboost.appendResult(summary, result);
     screen.appendChild(summary);
     screen.appendChild(element("h3", "zg-review-title", "卷后解析"));
     var review = element("div", "zg-review-list");
@@ -1210,6 +1240,7 @@
     var best = this.state && this.getProgress(this.state.levelId).best;
     var bestText = best && best.attempts ? "历史最佳 " + best.correct + " / 10 · 原始 " + best.stars + " 星" : "尚未建立试炼记录";
     panel.appendChild(element("p", "zg-archive-best", bestText));
+    if (best && best.attempts) window.ZhiyuStarboost.appendArchive(panel, best);
     var levelList = element("div", "zg-archive-levels");
     levelList.setAttribute("aria-label", "各节点远征状态");
     if (this.state) {
@@ -1298,6 +1329,10 @@
     this.screen.appendChild(screen);
   };
 
+  Game.prototype.showLabs = function () {
+    window.ZhiyuLabs.showHub(this);
+  };
+
   Game.prototype.showMap = function (notice) {
     this.closeModal(false);
     if (!this.state) {
@@ -1314,6 +1349,7 @@
     topbar.appendChild(element("div", "zg-brand-small", "智域守望 // 曙光港区 · 系统中枢"));
     var actions = element("div", "zg-topbar-actions");
     actions.appendChild(button("补给站", "", function () { self.showShop(); }));
+    actions.appendChild(button("实验室", "", function () { self.showLabs(); }));
     actions.appendChild(button("冒险档案", "", function () { self.showArchive(); }));
     actions.appendChild(button("返回主菜单", "", function () { self.showMenu(); }));
     topbar.appendChild(actions);
@@ -1358,6 +1394,7 @@
       var stateLabel = element("span", "zg-node-state", stateLabels[state]);
       stateLabel.setAttribute("aria-hidden", "true");
       node.appendChild(stateLabel);
+      window.ZhiyuStarboost.appendNode(node, self.getProgress(levelId).best);
       field.appendChild(node);
     });
     screen.appendChild(field);

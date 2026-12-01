@@ -41,6 +41,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
 }
+.zg-lab-panels > .zg-lab-panel:only-child {
+  grid-column: 1 / -1;
+}
 .zg-lab-panel {
   min-width: 0;
   padding: 20px 22px;
@@ -74,8 +77,8 @@
   font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 17px;
   line-height: 1.75;
-  white-space: pre;
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .zg-lab-strings {
   margin: 0;

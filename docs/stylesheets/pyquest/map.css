@@ -1,0 +1,384 @@
+/* ============================================================
+ * map.css — 地图：卷动视口、程序化 SVG 大陆、关卡节点叠层、化身、
+ *             关卡面板与对照章节弹窗
+ * 坐标：大陆 2560×4320（PyQuestCampaign.WORLD）；节点由 map.js 投影到舞台坐标后
+ *       用 transform 定位，这里只管外观。所有规则挂在 .pq-root 下。
+ * ============================================================ */
+
+/* ---------- 地图区域与工具条 ---------- */
+.pq-map {
+  overflow: hidden;
+  background: #8fcbd6;
+}
+.pq-map__bar {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+}
+.pq-map__bar .pq-btn {
+  background: rgba(243, 231, 201, 0.92);
+  border-color: var(--pq-gold-line);
+  color: var(--pq-ink);
+  box-shadow: 0 4px 12px rgba(43, 29, 14, 0.14);
+}
+.pq-map__bar .pq-btn[aria-pressed="true"] {
+  background: var(--pq-forest);
+  border-color: var(--pq-forest);
+  color: #fff8e8;
+}
+
+/* ---------- 视口：拖拽 / 滚轮卷动；touch-action:none 让指针事件接管触摸 ---------- */
+.pq-map__viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pq-map.is-dragging .pq-map__viewport {
+  cursor: grabbing;
+}
+.pq-map__world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2560px;
+  height: 4320px;
+  transform-origin: 0 0;
+}
+.pq-map__continent {
+  display: block;
+  width: 2560px;
+  height: 4320px;
+}
+.pq-map__label text {
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+.pq-cloud {
+  animation: pq-cloud-drift 46s ease-in-out infinite alternate;
+}
+@keyframes pq-cloud-drift {
+  from { transform: translateX(-36px); }
+  to { transform: translateX(36px); }
+}
+
+/* ---------- 关卡节点叠层（HTML，不随大陆缩放） ---------- */
+.pq-map__nodes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pq-map__nodes > * {
+  pointer-events: auto;
+}
+.pq-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 8px;
+  border: 2px solid var(--pq-accent);
+  border-radius: 16px;
+  background: rgba(243, 231, 201, 0.94);
+  color: var(--pq-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(43, 29, 14, 0.22);
+  transition: box-shadow 0.15s ease, background 0.15s ease;
+  will-change: transform;
+}
+.pq-node:hover {
+  background: #fff;
+  box-shadow: 0 10px 26px rgba(43, 29, 14, 0.3);
+}
+.pq-node__badge {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--pq-accent);
+  color: #fff8e8;
+  border: 2px solid var(--pq-ink);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+.pq-node__icon,
+.pq-node__lock {
+  width: 28px;
+  height: 28px;
+}
+.pq-node__lock {
+  display: none;
+}
+.pq-node__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.pq-node__region {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--pq-accent);
+}
+.pq-node__title {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pq-node__stars {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 2px;
+}
+.pq-node__star {
+  width: 15px;
+  height: 15px;
+  color: rgba(43, 29, 14, 0.28);
+}
+.pq-node__star[data-pq-star="on"] {
+  color: var(--pq-gold);
+  fill: var(--pq-gold);
+}
+.pq-node__hint {
+  font-size: 12px;
+  color: var(--pq-ink-soft);
+}
+
+/* 四态 */
+.pq-node.is-locked {
+  border-style: dashed;
+  border-color: rgba(43, 29, 14, 0.4);
+  background: rgba(243, 231, 201, 0.8);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.pq-node.is-locked:hover {
+  background: rgba(243, 231, 201, 0.8);
+  box-shadow: none;
+}
+.pq-node.is-locked .pq-node__badge {
+  background: rgba(43, 29, 14, 0.12);
+  color: var(--pq-ink-soft);
+  border-color: rgba(43, 29, 14, 0.4);
+  box-shadow: none;
+}
+.pq-node.is-locked .pq-node__icon {
+  display: none;
+}
+.pq-node.is-locked .pq-node__lock {
+  display: block;
+}
+.pq-node.is-locked .pq-node__title {
+  color: var(--pq-ink-soft);
+}
+.pq-node.is-available .pq-node__badge {
+  animation: pq-node-pulse 1.8s ease-in-out infinite;
+}
+@keyframes pq-node-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(227, 163, 59, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.35); }
+  50% { box-shadow: 0 0 0 12px rgba(227, 163, 59, 0), inset 0 2px 0 rgba(255, 255, 255, 0.35); }
+}
+.pq-node.is-cleared {
+  background: #fff;
+}
+.pq-node.is-mastered {
+  border-color: var(--pq-gold);
+  box-shadow: 0 0 0 3px rgba(227, 163, 59, 0.35), 0 8px 20px rgba(43, 29, 14, 0.22);
+}
+
+/* 远景（总览 / 进图动画前半段）：节点收成徽章、化身缩小，避免互相遮挡 */
+.pq-map.is-far .pq-node {
+  padding: 4px;
+  border-radius: 50%;
+  gap: 0;
+}
+.pq-map.is-far .pq-node__body {
+  display: none;
+}
+.pq-map.is-far .pq-node__badge {
+  width: 34px;
+  height: 34px;
+}
+.pq-map.is-far .pq-node__icon,
+.pq-map.is-far .pq-node__lock {
+  width: 22px;
+  height: 22px;
+}
+.pq-map.is-far .pq-avatar,
+.pq-map.is-far .pq-avatar__body {
+  width: 28px;
+  height: 38px;
+}
+
+/* ---------- 化身：停在前沿关卡下方 ---------- */
+.pq-avatar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 48px;
+  height: 64px;
+  pointer-events: none !important;
+  will-change: transform;
+}
+.pq-avatar__body {
+  display: block;
+  width: 48px;
+  height: 64px;
+  animation: pq-avatar-bob 2.4s ease-in-out infinite;
+}
+@keyframes pq-avatar-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+/* ---------- 状态提示（锁定关提示 / 总览播报） ---------- */
+.pq-map__status {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 6;
+  transform: translateX(-50%);
+  max-width: 80%;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(43, 29, 14, 0.86);
+  color: var(--pq-parchment);
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.pq-map__status:empty {
+  display: none;
+}
+
+/* ---------- 关卡面板（Core.openModal 弹窗） ---------- */
+.pq-modal--level {
+  width: min(680px, 100%);
+  border-color: var(--pq-accent, var(--pq-gold));
+}
+.pq-level__eyebrow {
+  color: var(--pq-accent);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.pq-root p.pq-level__summary {
+  color: var(--pq-ink-soft);
+}
+.pq-level__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.pq-level__stars {
+  display: inline-flex;
+  gap: 2px;
+}
+.pq-level__stars .pq-node__star {
+  width: 20px;
+  height: 20px;
+}
+.pq-level__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+.pq-level__action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.4);
+}
+.pq-level__action-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pq-root .pq-level__action-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+.pq-root .pq-level__hint {
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-level__crossrefs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.pq-root .pq-level__secondary {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 对照章节：游戏内弹层里的经典播放器 ---------- */
+.pq-modal--deck {
+  width: min(1100px, 100%);
+}
+.pq-deck__frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 12px;
+  background: #1a1410;
+}
+.pq-root p.pq-deck__note {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 窄屏（≤700px：舞台 100%×100%） ---------- */
+@media (max-width: 700px) {
+  .pq-map__bar {
+    top: 10px;
+    left: 10px;
+    flex-wrap: wrap;
+  }
+  .pq-node {
+    padding: 6px 10px 6px 6px;
+    gap: 8px;
+  }
+  .pq-node__badge {
+    width: 40px;
+    height: 40px;
+  }
+  .pq-node__title {
+    font-size: 13px;
+  }
+  .pq-map__status {
+    bottom: 56px;
+  }
+  .pq-level__actions {
+    grid-template-columns: 1fr;
+  }
+  .pq-modal--level,
+  .pq-modal--deck {
+    padding: 18px 16px 16px;
+  }
+}

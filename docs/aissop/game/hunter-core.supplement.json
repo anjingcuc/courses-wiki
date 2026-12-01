@@ -1,0 +1,96 @@
+{
+  "levelId": "hunter-core",
+  "questions": [
+    {
+      "id": "analysis-hklm-scope",
+      "q": "注册表五个根节点中，存储“硬件、计算机所有用户的配置数据信息”的是？",
+      "opts": [
+        "HKEY_LOCAL_MACHINE",
+        "HKEY_CURRENT_USER",
+        "HKEY_CURRENT_CONFIG",
+        "HKEY_CLASSES_ROOT"
+      ],
+      "a": 0,
+      "explain": "“五个根节点”一节：HKEY_LOCAL_MACHINE 存硬件与计算机所有用户的配置数据；HKEY_CURRENT_USER 存当前用户配置；HKEY_CURRENT_CONFIG 存当前硬件配置；HKEY_CLASSES_ROOT 存文件扩展名对应的默认打开程序。",
+      "intelRef": "registry-intro"
+    },
+    {
+      "id": "analysis-regedit-open",
+      "q": "原正文给出的注册表编辑器打开方式是？",
+      "opts": [
+        "快捷键 Win + R 打开运行窗口，输入 regedit，并在弹出的 UAC 对话框中选择允许",
+        "在任务管理器的“文件”菜单中选择“新建任务”后输入 msconfig",
+        "在命令行中执行 tasklist /regedit",
+        "右键任意文件夹选择“属性”后切换到“注册表”选项卡"
+      ],
+      "a": 0,
+      "explain": "“打开方式”一节：快捷键 Win + R 打开运行窗口，输入 regedit 并在弹出的 UAC 对话框中选择允许。注册表是系统全局设置与每个用户设置信息的存储仓库，修改前应先备份。",
+      "intelRef": "registry-intro"
+    },
+    {
+      "id": "analysis-run-key-permission",
+      "q": "排查自启动时，HKEY_CURRENT_USER 的 Run 键与 HKEY_LOCAL_MACHINE 的 Run 键有何区别？",
+      "opts": [
+        "HKCU 的 Run 只影响当前用户且写入无需管理员权限；HKLM 的 Run 影响所有用户，写入涉及提权",
+        "两者完全等价，只是路径写法不同",
+        "HKCU 的 Run 影响所有用户；HKLM 的 Run 只影响当前用户",
+        "两个 Run 键都与自启动无关"
+      ],
+      "a": 0,
+      "explain": "“注册表-当前用户启动”与“注册表-所有用户启动”两节：HKCU Run 不需要管理员权限即可写入，是恶意代码最常用的落点；HKLM Run 面向所有用户，病毒会借提权写入。排查时两处都要检查。",
+      "intelRef": "autorun-hkcu"
+    },
+    {
+      "id": "analysis-appinit-path",
+      "q": "AppInit_DLLs 自启动位置位于注册表的哪个路径下？",
+      "opts": [
+        "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Windows\\AppInit_DLLs",
+        "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ShellExecuteHooks",
+        "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options"
+      ],
+      "a": 0,
+      "explain": "“注册表-AppInit_DLLs”一节：该值位于 HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Windows 下，所有加载 User32.dll 的进程都会加载其中列出的 DLL，因此被恶意代码用作全局注入点；其余三个选项分别是 HKCU Run、ExplorerHook 与 IFEO。",
+      "intelRef": "autorun-appinit"
+    },
+    {
+      "id": "analysis-system-path",
+      "q": "恶意软件利用“系统路径”实现自动加载的典型做法是？",
+      "opts": [
+        "在 Windows / System32 / Temp 目录中替换或伪装成系统文件",
+        "删除注册表五个根节点",
+        "把自身写入 Office 文档的宏中",
+        "修改显示器的分辨率"
+      ],
+      "a": 0,
+      "explain": "“系统路径”一节：恶意软件在 Windows / System32 / Temp 目录替换或伪装成系统文件来实现自动加载；“其他”一节还提到设置为系统文件、隐藏文件或利用系统漏洞。",
+      "intelRef": "autorun-path"
+    },
+    {
+      "id": "analysis-pchunter-kernel",
+      "q": "原正文指出 PC Hunter 工具最大的特点是？",
+      "opts": [
+        "采用了很多内核级的方法和手段，使检测和清除效果得到提升",
+        "只能在 32 位的 Windows XP 上运行",
+        "只负责查杀宏病毒，不显示隐藏进程",
+        "需要联网上传样本后才能给出结果"
+      ],
+      "a": 0,
+      "explain": "“PC Hunter”一节：其最大特点是采用很多内核级的方法和手段，使检测和清除效果得到提升；可显示所有隐藏进程、隐藏文件、隐藏端口、隐藏服务，并能直接删除已加载的驱动文件和受保护的注册表。",
+      "intelRef": "pchunter"
+    },
+    {
+      "id": "analysis-experiment-compare",
+      "q": "综合实验要求分别在非管理员与管理员权限下运行同一样本，对比并记录其在哪些方面的行为？",
+      "opts": [
+        "进程、注册表、文件",
+        "显示器、音箱、打印机",
+        "CPU 温度、风扇转速、电压",
+        "浏览器书签、桌面壁纸、输入法"
+      ],
+      "a": 0,
+      "explain": "“综合实验 恶意代码分析”行动须知：先在非管理员权限下运行并保存 Process Monitor 捕获的过程，再以管理员权限运行，对比两次执行在进程、注册表、文件等方面的行为；该实验必须在虚拟机中进行，游戏不提供真实样本。",
+      "intelRef": "analysis-action"
+    }
+  ]
+}

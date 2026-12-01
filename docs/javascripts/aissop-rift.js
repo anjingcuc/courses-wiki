@@ -636,6 +636,8 @@
     var showNodeDetails = Game.prototype.showNodeDetails;
     Game.prototype.showNodeDetails = function (levelId) {
       var result = showNodeDetails.apply(this, arguments);
+      /* 旧世界档案没有试炼也没有裂隙：不为它生成关卡记录或裂隙入口。 */
+      if (window.ZhiyuCampaign.get(levelId).kind === "archive") return result;
       appendNodeActions(this, levelId);
       return result;
     };

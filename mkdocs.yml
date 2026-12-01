@@ -157,6 +157,9 @@ extra_javascript:
   - javascripts/aissop-starboost.js
   - javascripts/aissop-drop.js
   - javascripts/aissop-labs.js
+  - javascripts/aissop-lab-signatures.js
+  - javascripts/aissop-lab-pipeline.js
+  - javascripts/aissop-lab-network.js
   - javascripts/aissop-analysis-labs.js
   - javascripts/aissop-anomaly.js
   - javascripts/aissop-game.js

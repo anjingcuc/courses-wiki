@@ -20,6 +20,10 @@
  * PyQuestAchievements.claim(state, id) → { ok, reason, message, coins }
  *   已解锁且未领取 → achievements.claimed.push(id) + PyQuestCore.grantCoins(档位金币)，只发一次；
  *   reason ∈ "" | "unknown" | "locked" | "claimed"，失败一律不改档
+ * PyQuestAchievements.compassState(state) → { owned, candidates:string[] }（仍未解锁且未揭示的隐藏成就）
+ * PyQuestAchievements.useCompass(game) → { ok, reason, message, id?, name?, hint? }
+ *   消耗一张迷雾罗盘（PyQuestEconomy.consume），用 PyQuestCore.randInt 在候选里抽一条揭示线索（stats.hints[id]=true）；
+ *   reason ∈ "" | "unknown" | "empty" | "none"，失败不消耗
  *
  * 状态模块 'achievements'（GDD §13 的 achievements.claimed + 本模块的 stats / queue）
  *   achievements.claimed  string[]   已领取的成就 id（导入时必须是当前已满足 id 的子集，否则拒绝）
@@ -286,38 +290,67 @@
       seen[id] = true;
       if (ids.indexOf(id) < 0) throw invalid("「" + a.name + "」声称已领取，但当前进度尚未达成");
     });
-    // 旧档案没有 stats / queue：ensureState 会补；这里只在「出现了」时要求形状合法
-    var stats = value.achievements.stats === undefined ? {} : value.achievements.stats;
+    // 旧档案没有 stats / queue：ensureState 会补；只在「出现了」时要求形状合法
+    if (value.achievements.stats !== undefined) validateStats(value.achievements.stats, value);
+    if (value.achievements.queue !== undefined) {
+      if (!Array.isArray(value.achievements.queue)) throw invalid("通知队列非法");
+      value.achievements.queue.forEach(function (id) {
+        if (!byId(id)) throw invalid("通知队列含未知成就：" + id);
+        if (ids.indexOf(id) < 0) throw invalid("通知队列里的成就尚未达成：" + id);
+      });
+    }
+  }
+
+  function validateStats(stats, value) {
     if (!isPlainObject(stats)) throw invalid("统计记录非法");
     Object.keys(stats).forEach(function (key) {
-      if (["drops", "comeback", "speedRun", "easterEgg", "lastUnlock", "hints"].indexOf(key) < 0) throw invalid("统计含未知字段：" + key);
+      if (STAT_KEYS.indexOf(key) < 0) throw invalid("统计含未知字段：" + key);
     });
     if (!isUint(stats.drops)) throw invalid("掉落次数必须是非负整数");
     if (!isPlainObject(stats.comeback) || !isPlainObject(stats.speedRun) || !isPlainObject(stats.hints)) throw invalid("统计记录非法");
-    Object.keys(stats.comeback || {}).forEach(function (id) {
+    Object.keys(stats.comeback).forEach(function (id) {
       if (WEEKS.indexOf(id) < 0) throw invalid("逆风翻盘记录含未知关卡：" + id);
       if (stats.comeback[id] !== 1 && stats.comeback[id] !== 2) throw invalid("逆风翻盘记录非法：" + id);
       if (stats.comeback[id] === 2 && !(bestOf(value, id) && bestOf(value, id).stars === 3)) throw invalid("「逆风翻盘」声称已达成，但 " + id + " 并非 3 星");
     });
-    Object.keys(stats.speedRun || {}).forEach(function (id) {
+    Object.keys(stats.speedRun).forEach(function (id) {
       if (WEEKS.indexOf(id) < 0) throw invalid("速通记录含未知关卡：" + id);
       if (stats.speedRun[id] !== true) throw invalid("速通记录非法：" + id);
       if (!riftDone(value, id)) throw invalid("「速通者」声称已达成，但 " + id + " 没有裂隙完成记录");
     });
-    if (stats.easterEgg !== undefined && typeof stats.easterEgg !== "boolean") throw invalid("彩蛋标记非法");
-    if (stats.lastUnlock !== undefined && stats.lastUnlock !== "" && !byId(stats.lastUnlock)) throw invalid("最近解锁的成就未知：" + stats.lastUnlock);
-    Object.keys(stats.hints || {}).forEach(function (id) {
+    if (typeof stats.easterEgg !== "boolean") throw invalid("彩蛋标记非法");
+    if (stats.lastUnlock !== "" && !byId(stats.lastUnlock)) throw invalid("最近解锁的成就未知：" + stats.lastUnlock);
+    Object.keys(stats.hints).forEach(function (id) {
       var a = byId(id);
       if (!a || !a.hidden) throw invalid("线索指向的不是隐藏成就：" + id);
       if (stats.hints[id] !== true) throw invalid("线索记录非法：" + id);
     });
-    if (value.achievements.queue !== undefined && !Array.isArray(value.achievements.queue)) throw invalid("通知队列非法");
-    (value.achievements.queue || []).forEach(function (id) {
-      if (!byId(id)) throw invalid("通知队列含未知成就：" + id);
-      if (ids.indexOf(id) < 0) throw invalid("通知队列里的成就尚未达成：" + id);
-    });
   }
+  var STAT_KEYS = ["drops", "comeback", "speedRun", "easterEgg", "lastUnlock", "hints"];
   Core.registerStateModule({ name: "achievements", ensureState: ensureState, validateArchive: validateArchive });
+
+  // 迷雾罗盘（GDD §10）：消耗一张，按档案种子在「仍未解锁且未揭示」的隐藏成就里抽一条揭示线索
+  function compassState(state) {
+    var hints = statsOf(state).hints || {};
+    return {
+      owned: Economy.countOf(state, "compass"),
+      candidates: LIST.filter(function (a) { return a.hidden && !hints[a.id] && !a.test(state); }).map(function (a) { return a.id; }),
+    };
+  }
+  function useCompass(game) {
+    var state = game && game.state;
+    if (!state || typeof state !== "object") return { ok: false, reason: "unknown", message: "没有冒险档案" };
+    var cs = compassState(state);
+    if (cs.owned <= 0) return { ok: false, reason: "empty", message: "没有迷雾罗盘（可在集市购买）" };
+    if (!cs.candidates.length) return { ok: false, reason: "none", message: "没有可揭示的隐藏成就线索" };
+    Core.ensureArchiveShape(state);
+    var id = cs.candidates[Core.randInt(state, cs.candidates.length)];
+    if (!Economy.consume(state, "compass", 1)) return { ok: false, reason: "empty", message: "没有迷雾罗盘（可在集市购买）" };
+    state.achievements.stats.hints[id] = true;
+    Core.saveArchive(state);
+    var a = byId(id);
+    return { ok: true, reason: "", id: id, name: a.name, hint: a.cond, message: "迷雾罗盘指向：「" + a.name + "」— " + a.cond };
+  }
 
   /* ============================================================
    * 荣耀殿堂
@@ -360,6 +393,11 @@
       li.appendChild(body);
       body.appendChild(name);
       body.appendChild(cond);
+      if (hinted) {
+        line.appendChild(Core.element("span", "pq-hall__tag is-hint", "迷雾罗盘线索"));
+        body.appendChild(line);
+        li.classList.add("is-hinted");
+      }
       return li;
     }
     name.textContent = a.name;
@@ -417,6 +455,42 @@
     summary.setAttribute("data-pq-hall-summary", "");
     head.appendChild(summary);
     section.appendChild(head);
+
+    // 迷雾罗盘：持有且还有未揭示的隐藏成就才可用；禁用时旁注说明原因（aria-describedby）
+    var compassBar = Core.element("div", "pq-hall__bar");
+    var useCompassBtn = Core.button("使用迷雾罗盘", "pq-btn pq-btn--sm pq-hall__compass");
+    useCompassBtn.setAttribute("data-pq-compass", "");
+    var compassIcon = icon("compass", "pq-hall__compass-icon");
+    if (compassIcon) useCompassBtn.prepend(compassIcon);
+    var compassNote = Core.element("span", "pq-hall__compass-note");
+    compassNote.id = "pq-hall-compass-note";
+    compassNote.setAttribute("data-pq-compass-count", "");
+    useCompassBtn.setAttribute("aria-describedby", "pq-hall-compass-note");
+    function describeCompass() {
+      var c = compassState(game.state);
+      compassNote.textContent = c.owned > 0
+        ? "持有 " + c.owned + (c.candidates.length ? " · 随机揭示一条隐藏成就的线索" : " · 没有可揭示的隐藏成就线索")
+        : "没有迷雾罗盘（可在集市购买）";
+      useCompassBtn.disabled = c.owned <= 0 || !c.candidates.length;
+    }
+    describeCompass();
+    useCompassBtn.addEventListener("click", function () {
+      var verdict = useCompass(game);
+      if (!verdict.ok) { alert.textContent = verdict.message; return; }
+      game.showHall(returnTo); // 整屏重绘：线索出现在隐藏组里
+      var screen = game.screen.querySelector("[data-pq-hall]");
+      var revealed = screen && screen.querySelector("[data-pq-ach='" + verdict.id + "']");
+      var statusNode = screen && screen.querySelector("[data-pq-status]");
+      if (statusNode) statusNode.textContent = verdict.message;
+      if (revealed) {
+        revealed.setAttribute("tabindex", "-1");
+        revealed.focus();
+        revealed.scrollIntoView({ block: "nearest" });
+      }
+    });
+    compassBar.appendChild(useCompassBtn);
+    compassBar.appendChild(compassNote);
+    section.appendChild(compassBar);
 
     var status = Core.element("div", "pq-status");
     status.setAttribute("role", "status");
@@ -699,6 +773,8 @@
     unlocked: unlocked,
     title: title,
     claim: claim,
+    compassState: compassState,
+    useCompass: useCompass,
     sync: sync,
     pump: pump,
     dismiss: dismiss,

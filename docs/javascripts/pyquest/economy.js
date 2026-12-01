@@ -43,9 +43,9 @@
  * PyQuestEconomy.CATALOG —— 数组，每项 { id, name, price, cap, summary, effectNote, assisted?, available, skin? }
  *   solve-card 解题卡 90/9（assisted:true，使用即记协助通关）· star-boost 加星卡 200/9 ·
  *   double-coin 双倍金币卡 120/9 · hourglass 时间沙漏 60/9 · shield 护盾 70/9 ·
- *   scroll 知识卷轴 40/9 · compass 迷雾罗盘 80/9 · skin-<key> 皮肤（PyQuestArt.skinKeys 去掉 default，
- *   价格见 SKIN_PRICES，各 1）。available:false 的留在货架「即将开放」：#55 已把 hourglass / shield 翻开
- *   （效果在 rift.js），#58 把 compass 翻成 available:true 即可开卖（效果在荣耀殿堂实现）。
+ *   scroll 知识卷轴 40/9 · compass 迷雾罗盘 80/9（#58 开卖，效果在荣耀殿堂）· skin-<key> 皮肤（PyQuestArt.skinKeys 去掉 default，
+ *   价格见 SKIN_PRICES，各 1）。available:false 的留在货架「即将开放」：#55 已把 hourglass / shield 翻开，
+ *   #58 把 compass 翻成 available:true（迷雾罗盘由此进入掉落池）。
  *   皮肤条目在首次读取时才组装：art.js 排在本文件之后加载，模块执行时 PyQuestArt 还不存在。
  * PyQuestEconomy.itemById(id) → 目录项或 null      PyQuestEconomy.skinKeyOf(itemOrId) → 皮肤键或 ""
  * PyQuestEconomy.countOf(state, id) → 持有数（皮肤按 skins 数组计 0/1）
@@ -198,7 +198,7 @@
    * 道具目录（GDD §10）
    * ============================================================ */
 
-  // 七种消耗品；available:false 的留在货架，由 #58 翻开（compass）
+  // 七种消耗品（全部开卖）
   var ITEM_DEFS = [
     { id: "solve-card", name: "解题卡", price: 90, cap: 9, assisted: true, available: true,
       summary: "试炼中排除当前题的两个错误选项",
@@ -218,7 +218,7 @@
     { id: "scroll", name: "知识卷轴", price: 40, cap: 9, available: true,
       summary: "实验室当前任务提示一次",
       effectNote: "在实验室任务页点「知识卷轴」揭示一次提示，随后消耗。" },
-    { id: "compass", name: "迷雾罗盘", price: 80, cap: 9, available: false,
+    { id: "compass", name: "迷雾罗盘", price: 80, cap: 9, available: true,
       summary: "揭示一条隐藏成就线索",
       effectNote: "在荣耀殿堂使用，揭示一条隐藏成就的线索。" },
   ];

@@ -172,8 +172,15 @@
 .pq-hall__tag.is-claimed {
   color: var(--pq-ink-soft);
 }
+.pq-hall__tag.is-hint {
+  color: var(--pq-river);
+}
 .pq-hall__item > .pq-hall__claim {
   flex: none;
+}
+.pq-hall__compass-icon {
+  width: 18px;
+  height: 18px;
 }
 
 /* ---------- 地图角落的小蟒（彩蛋）：低调但可聚焦，3px 金色焦点环来自 .pq-root :focus-visible ---------- */

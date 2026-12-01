@@ -450,3 +450,123 @@ def test_unlock_notices_appear_one_at_a_time_and_survive_a_reload(pyquest_page: 
 
 def page_status_region(page: Page):
     return page.locator(f"{GAME} [data-pq-notice-host][role='status']")
+
+
+# ---------------------------------------------------------------- 导入：声称未满足的成就即拒绝
+
+
+def test_import_rejects_claimed_but_unsatisfied_achievements_and_malformed_stats(pyquest_page: Page, pyquest_url: str) -> None:
+    """validateArchive：achievements.claimed 必须是当前已满足 id 的子集（声称未满足 / 未知 / 重复 → 拒绝）；
+    stats 形状不对（负数、翻盘 2 却非 3 星、速通却没有裂隙完成、线索指向非隐藏成就、未知字段）与 queue 含未达成 id → 拒绝；
+    旧档案没有 stats / queue 照常合法。真实导入路径：坏档案弹 role=alert 且进度不变。"""
+    open_game(pyquest_page, pyquest_url)
+    levels = {"w01": cleared(8), "w02": {**cleared(8), "rift": {"completed": True, "completions": 1, "bestCorrect": 5, "draft": None}}}
+    stats = {"drops": 2, "comeback": {"w02": 1}, "speedRun": {"w02": True}, "easterEgg": False, "lastUnlock": "first-step", "hints": {"collector": True}}
+    good = base_archive(levels, achievements={"claimed": ["first-step"], "stats": stats, "queue": []})
+    assert validate_in_browser(pyquest_page, good) == "ok"
+    legacy = base_archive(levels, achievements={"claimed": []})
+    assert validate_in_browser(pyquest_page, legacy) == "ok", "旧档案没有 stats / queue：合法"
+
+    def ach(**override):
+        return base_archive(levels, achievements={"claimed": [], "stats": dict(stats), "queue": [], **override})
+
+    def verdict(archive: dict) -> str:
+        return validate_in_browser(pyquest_page, archive)
+
+    assert "「群星归位」声称已领取，但当前进度尚未达成" in verdict(ach(claimed=["all-stars"]))
+    assert "「nope」不是已定义的成就" in verdict(ach(claimed=["nope"]))
+    assert "「启程」重复出现在领取记录中" in verdict(ach(claimed=["first-step", "first-step"]))
+    assert "掉落次数必须是非负整数" in verdict(ach(stats={**stats, "drops": -1}))
+    assert "「逆风翻盘」声称已达成，但 w01 并非 3 星" in verdict(ach(stats={**stats, "comeback": {"w01": 2}}))
+    assert "「速通者」声称已达成，但 w01 没有裂隙完成记录" in verdict(ach(stats={**stats, "speedRun": {"w01": True}}))
+    assert "线索指向的不是隐藏成就：first-step" in verdict(ach(stats={**stats, "hints": {"first-step": True}}))
+    assert "统计含未知字段：boosted" in verdict(ach(stats={**stats, "boosted": 1}))
+    assert "通知队列里的成就尚未达成：all-stars" in verdict(ach(queue=["all-stars"]))
+    assert "最近解锁的成就未知：nope" in verdict(ach(stats={**stats, "lastUnlock": "nope"}))
+    three_star = base_archive({**levels, "w02": {**cleared(10, perfect=True), "rift": levels["w02"]["rift"]}},
+                              achievements={"claimed": [], "stats": {**stats, "comeback": {"w02": 2}, "lastUnlock": "comeback"}, "queue": []})
+    assert verdict(three_star) == "ok", "W02 1★→3★ 翻盘记录合法"
+
+    # 真实导入：坏档案被拒、进度不变
+    load_archive(pyquest_page, pyquest_url, base_archive(levels, coins=100))
+    before = read_archive(pyquest_page)
+    pyquest_page.get_by_role("region", name="地图", exact=True).get_by_role("button", name="返回主菜单", exact=True).click()
+    pyquest_page.get_by_role("button", name="冒险档案", exact=True).click()
+    alert = pyquest_page.get_by_role("alert")
+    bad = ach(claimed=["all-stars"], coins=999)
+    pyquest_page.locator("#pq-import-input").set_input_files({"name": "pyquest-archive-v1.json", "mimeType": "application/json", "buffer": json.dumps(bad).encode("utf-8")})
+    expect(alert).to_contain_text("声称已领取，但当前进度尚未达成")
+    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    assert read_archive(pyquest_page)["coins"] == 100 and read_archive(pyquest_page)["achievements"] == before["achievements"]
+
+
+# ---------------------------------------------------------------- 迷雾罗盘：上架、揭示线索、消耗
+
+
+class Rng:
+    """archive.rngState 的 xorshift32（与 core.js 同一条序列，独立实现）：预言罗盘选中哪一条。"""
+
+    def __init__(self, seed: int) -> None:
+        self.state = (seed & 0xFFFFFFFF) or 0x9E3779B9
+
+    def random(self) -> float:
+        x = self.state
+        x = (x ^ ((x << 13) & 0xFFFFFFFF)) & 0xFFFFFFFF
+        x ^= x >> 17
+        x = (x ^ ((x << 5) & 0xFFFFFFFF)) & 0xFFFFFFFF
+        self.state = x
+        return x / 4294967296
+
+
+HIDDEN_IDS = [a[0] for a in GDD_ACHIEVEMENTS if a[2] == "隐藏"]
+HIDDEN_NAMES = {a[0]: a[1] for a in GDD_ACHIEVEMENTS if a[2] == "隐藏"}
+
+
+def test_compass_is_buyable_reveals_a_hidden_hint_and_is_consumed(pyquest_page: Page, pyquest_url: str) -> None:
+    """集市：迷雾罗盘 80 金币已开卖（卡片 data-pq-available=true、有购买按钮）→ 购买扣 80、持有 1。
+    殿堂：「使用迷雾罗盘」可用 → 点一下：消耗一张、按档案种子随机揭示一条仍未解锁的隐藏成就线索（rngState 前进），
+    隐藏组里该条从「？？？ · 继续探索」变成真实名称 + 条件（仍未解锁），stats.hints 落盘；
+    没有罗盘时按钮 disabled 并说明；4 条都揭示过后也 disabled 且不消耗。"""
+    seed = 1831565813
+    load_archive(pyquest_page, pyquest_url, base_archive({}, coins=1000, rngState=seed))
+    pyquest_page.get_by_role("region", name="地图", exact=True).get_by_role("button", name="集市", exact=True).click()
+    card = pyquest_page.locator("[data-pq-item='compass']")
+    expect(card).to_have_attribute("data-pq-available", "true")
+    card.locator("[data-pq-buy]").click()
+    expect(pyquest_page.locator(f"{GAME} [data-pq-coin-value]")).to_have_text("920")
+    assert read_archive(pyquest_page)["inventory"] == {"compass": 1}
+
+    pyquest_page.get_by_role("region", name="集市", exact=True).get_by_role("button", name="返回地图", exact=True).click()
+    region = open_hall_from_map(pyquest_page)
+    use = region.get_by_role("button", name="使用迷雾罗盘", exact=True)
+    expect(use).to_be_enabled()
+    expect(use).to_have_accessible_description(re.compile(r"持有 1"))
+    for achievement_id in HIDDEN_IDS:
+        expect(item(pyquest_page, achievement_id).locator(".pq-hall__name")).to_have_text("？？？")
+
+    rng = Rng(seed)
+    order = HIDDEN_IDS[:]
+    revealed = []
+    for round_index in range(4):
+        if round_index:
+            pyquest_page.evaluate("() => { PyQuestEconomy.addItem(PyQuestGame.active.state, 'compass', 1); PyQuestGame.active.showHall('map'); }")
+        expected_id = order[int(rng.random() * len(order))]
+        region.get_by_role("button", name="使用迷雾罗盘", exact=True).click()
+        revealed.append(expected_id)
+        order.remove(expected_id)
+        archive = read_archive(pyquest_page)
+        assert archive["achievements"]["stats"]["hints"] == {a: True for a in revealed}
+        assert archive["inventory"].get("compass", 0) == 0, "每次消耗一张"
+        assert archive["rngState"] == rng.state, "随机数来自 PyQuestCore.random（档案种子）"
+        expect(item(pyquest_page, expected_id).locator(".pq-hall__name")).to_have_text(HIDDEN_NAMES[expected_id])
+        expect(item(pyquest_page, expected_id)).to_have_attribute("data-pq-state", "locked"), "揭示线索不等于解锁"
+        expect(region.locator("[data-pq-status]")).to_contain_text("迷雾罗盘指向：「" + HIDDEN_NAMES[expected_id] + "」")
+    for achievement_id in HIDDEN_IDS:
+        expect(item(pyquest_page, achievement_id)).to_contain_text(HIDDEN_NAMES[achievement_id])
+    use = region.get_by_role("button", name="使用迷雾罗盘", exact=True)
+    expect(use).to_be_disabled()
+    expect(use).to_have_accessible_description(re.compile(r"没有迷雾罗盘"))
+    pyquest_page.evaluate("() => { PyQuestEconomy.addItem(PyQuestGame.active.state, 'compass', 1); PyQuestGame.active.showHall('map'); }")
+    expect(region.get_by_role("button", name="使用迷雾罗盘", exact=True)).to_be_disabled()
+    expect(region.get_by_role("button", name="使用迷雾罗盘", exact=True)).to_have_accessible_description(re.compile(r"没有可揭示"))
+    assert read_archive(pyquest_page)["inventory"]["compass"] == 1, "没有可揭示的线索时不消耗"

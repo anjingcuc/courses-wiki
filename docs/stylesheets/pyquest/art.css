@@ -1,0 +1,45 @@
+/* ============================================================
+ * art.css — 美术资产：贴纸图标尺寸、星形亮 / 灭状态、展示字体 .pq-display
+ * 资产来自 docs/pyquest/assets/（由 PyQuestArt 门面引用）；所有规则挂在 .pq-root 下。
+ * ============================================================ */
+
+/* ---------- 贴纸图标（PyQuestArt.icon）：随字号缩放的行内块 ---------- */
+.pq-icon {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.125em;
+  overflow: visible; /* 高光与描边略超出 24 格也能完整显示 */
+}
+.pq-btn .pq-icon {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+}
+.pq-root .pq-coins .pq-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* 关卡星：star 贴纸 = 墨线轮廓 + currentColor 身体 + 内高光；灭 = 只剩 currentColor 线稿（map.css 给 color） */
+.pq-node__star[data-pq-star="off"] [data-pq-part="body"] {
+  fill: none;
+  stroke: currentColor;
+}
+.pq-node__star[data-pq-star="off"] [data-pq-part="highlight"] {
+  display: none;
+}
+
+/* ---------- 展示字体：只挂在标题 / 地区名上（GDD §14），正文不换字体 ----------
+ * 字体文件缺失时 @font-face 不生效，自动回退到系统展示字体栈。 */
+@font-face {
+  font-family: "PQ Display";
+  src: url("../../pyquest/assets/fonts/pq-display.woff2") format("woff2");
+  font-weight: 400 900; /* 单一字重的展示体：声明覆盖范围，避免浏览器合成粗体 */
+  font-display: swap;
+}
+.pq-root .pq-display,
+.pq-root .pq-map__label text.pq-display {
+  font-family: "PQ Display", "Microsoft YaHei", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+}

@@ -31,7 +31,9 @@
  *   课程旅程首次完成 +20，由 levels[levelId].journey.rewarded 守门（只发一次）。
  * PyQuestEconomy.grantLabScene(state, labId, sceneId) → 实发金币
  *   实验室任务首次完成 +50，由 labs[labId].rewarded 列表守门（每场景一次）。
- *   完整的「新任务 +15 / 重复 0」与 labs 状态模块归 #51，这里只保证幂等。
+ *   只对 labs 状态模块（#51）已注册、且 scenes[sceneId].done === true 的场景发放，否则返回 0 不改档
+ *   （模块的 validateArchive 会拒绝「未知实验室 / 未知场景 / 未完成却发奖」）。#51 自己的
+ *   PyQuestLabs.completeScene 已内置同样的 +50；这个助手留给其他调用方复用同一规则。
  *
  * 两个 grant* 都先 ensureArchiveShape 再写字段；没有档案对象时返回 0。
  * ============================================================ */
@@ -149,11 +151,12 @@
   function grantLabScene(state, labId, sceneId) {
     if (!state || typeof state !== "object") return 0;
     if (typeof labId !== "string" || !labId || typeof sceneId !== "string" || !sceneId) return 0;
-    Core.ensureArchiveShape(state);
+    Core.ensureArchiveShape(state); // labs 状态模块（#51）在这里把已注册实验室 / 场景补齐
     var lab = state.labs[labId];
-    if (!lab || typeof lab !== "object") lab = state.labs[labId] = { scenes: {}, rewarded: [] };
+    if (!lab || typeof lab !== "object") return 0; // 未注册的实验室：不发（否则档案校验会判「未知实验室」）
+    var record = lab.scenes && lab.scenes[sceneId];
+    if (!record || record.done !== true) return 0; // 模块校验要求场景已完成才允许记入 rewarded
     if (!Array.isArray(lab.rewarded)) lab.rewarded = [];
-    if (!lab.scenes || typeof lab.scenes !== "object") lab.scenes = {};
     if (lab.rewarded.indexOf(sceneId) >= 0) return 0;
     lab.rewarded.push(sceneId);
     return Core.grantCoins(state, RULES.labScene);

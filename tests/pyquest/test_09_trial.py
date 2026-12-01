@@ -280,20 +280,34 @@ def test_economy_settle_trial_follows_gdd_star_and_coin_rules(pyquest_page: Page
 
 
 def test_economy_journey_and_lab_helpers_grant_once(pyquest_page: Page, pyquest_url: str) -> None:
-    """grantJourney +20 一次（guarded by journey.rewarded）；grantLabScene +50 每场景一次（rewarded 列表）；档案仍合法。"""
+    """grantJourney +20 一次（guarded by journey.rewarded）；grantLabScene 只对 labs 状态模块已注册且已完成的场景
+    +50 一次，未完成 / 未知场景 / 未知实验室一律 0 且不改档；档案仍合法。"""
     open_game(pyquest_page, pyquest_url)
     result = pyquest_page.evaluate(
         """() => {
             const s = PyQuestCore.ensureArchiveShape(PyQuestCore.createArchive());
             const out = [PyQuestEconomy.grantJourney(s, 'w03'), PyQuestEconomy.grantJourney(s, 'w03'), s.coins];
-            out.push(PyQuestEconomy.grantLabScene(s, 'm2', 'objects-1'), PyQuestEconomy.grantLabScene(s, 'm2', 'objects-1'),
-                     PyQuestEconomy.grantLabScene(s, 'm2', 'objects-2'), s.coins, s.levels.w03.journey.rewarded, s.labs.m2);
+            // 从真实注册表挑一个已注册场景（#51 lab-wrapped 注册的场景）
+            let labId = null, sceneId = null;
+            for (const [id, lab] of Object.entries(s.labs)) { const first = Object.keys(lab.scenes)[0]; if (first) { labId = id; sceneId = first; break; } }
+            out.push(labId, sceneId, Object.keys(s.labs[labId].scenes).length);
+            out.push(PyQuestEconomy.grantLabScene(s, labId, sceneId), s.coins, s.labs[labId].rewarded.slice()); // 未完成：不发
+            const record = s.labs[labId].scenes[sceneId]; record.done = true; record.attempts = 1;
+            out.push(PyQuestEconomy.grantLabScene(s, labId, sceneId), PyQuestEconomy.grantLabScene(s, labId, sceneId), s.coins);
+            out.push(PyQuestEconomy.grantLabScene(s, labId, 'not-a-scene'), PyQuestEconomy.grantLabScene(s, 'm9', sceneId), s.coins);
+            out.push(s.levels.w03.journey.rewarded, s.labs[labId].rewarded);
             let valid; try { PyQuestCore.validateArchive(JSON.parse(JSON.stringify(s))); valid = 'ok'; } catch (e) { valid = e.message; }
             out.push(valid);
             return out;
         }"""
     )
-    assert result == [20, 0, 20, 50, 0, 50, 120, True, {"scenes": {}, "rewarded": ["objects-1", "objects-2"]}, "ok"]
+    assert result[:3] == [20, 0, 20], "旅程 +20 一次"
+    lab_id, scene_id, scene_count = result[3], result[4], result[5]
+    assert lab_id and scene_id and scene_count >= 1, "labs 状态模块必须已注册带场景的实验室"
+    assert result[6:9] == [0, 20, []], "场景未完成：不发、不改档"
+    assert result[9:12] == [50, 0, 70], "完成后 +50 一次，重复 0"
+    assert result[12:15] == [0, 0, 70], "未知场景 / 未知实验室不发"
+    assert result[15:17] == [True, [scene_id]] and result[17] == "ok"
 
 
 # ---------------------------------------------------------------- PyQuestQuestions（题源适配器）

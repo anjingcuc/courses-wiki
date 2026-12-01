@@ -37,6 +37,8 @@
     "javascripts/pyquest/audio.js",
     "javascripts/pyquest/campaign.js",
     "javascripts/pyquest/map.js",
+    "javascripts/pyquest/labs.js",
+    "javascripts/pyquest/lab-wrapped.js",
   ];
 
   function assetUrl(path) { return siteRoot + path + "?v=" + VER; }

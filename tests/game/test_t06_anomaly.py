@@ -148,8 +148,10 @@ def overlaps(a: dict, b: dict) -> bool:
 @pytest.mark.parametrize(("extra_completed", "level_index", "unlocked_nodes", "expected_level"), [
     (0, 0, 2, "terminal-rift"),
     (0, 1, 2, "zero-gate"),
+    # 最右一列（数据维修带）紧邻右侧详情面板，是入口最容易被遮挡的位置。
+    (2, 3, 4, "data-repair"),
     (3, 4, 5, "pipeline-foundry"),
-    # 管线铸厂通关后自动化工坊支线也已解锁，已解锁区域按节点顺序含支线共 8 个。
+    # 管线铸厂通关后自动化工坊支线也已解锁，已解锁区域按节点顺序含支线共 8 个；旧世界档案未全通主线不算已解锁。
     (5, 6, 8, "boot-gate"),
 ])
 def test_map_entry_is_keyboard_operable_and_clear_of_nodes_and_details(
@@ -164,7 +166,10 @@ def test_map_entry_is_keyboard_operable_and_clear_of_nodes_and_details(
 
     entry = anomaly_entry(game_page)
     expect(entry).to_have_attribute("data-anomaly-level", expected_level)
-    level_name = {"terminal-rift": "终端裂谷", "zero-gate": "零号城门", "pipeline-foundry": "管线铸厂", "boot-gate": "引导之门"}[expected_level]
+    # 异常只会落在当前已解锁（非锁定）的节点上；主线未全通时旧世界档案完全隐藏，自然不在候选区域内。
+    assert game_page.locator(f"[data-level-id='{expected_level}']").get_attribute("data-state") != "locked"
+    expect(game_page.locator("[data-level-id='old-world-archive']")).to_have_count(0)
+    level_name = {"terminal-rift": "终端裂谷", "zero-gate": "零号城门", "data-repair": "数据维修带", "pipeline-foundry": "管线铸厂", "boot-gate": "引导之门"}[expected_level]
     expect(entry).to_have_accessible_name(f"异常信号 · {KIND_NAMES[0]} · {level_name}")
 
     for width, height in ((1366, 768), (1920, 1080)):

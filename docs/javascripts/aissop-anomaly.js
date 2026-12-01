@@ -82,8 +82,15 @@
     return value;
   }
 
+  /* 与主入口的节点解锁规则同形：顺序解锁、支线按 unlockAfter、旧世界档案需全部主线完成。 */
   function isUnlocked(state, levelId) {
     var level = window.ZhiyuCampaign.get(levelId);
+    if (level.unlockAfterAllMainline) {
+      return window.ZhiyuCampaign.order.every(function (mainlineId) {
+        var best = window.ZhiyuEconomy.getLevel(state, mainlineId).best;
+        return !!(best && best.attempts > 0);
+      });
+    }
     var previousId = level.unlockAfter || window.ZhiyuCampaign.previous(levelId);
     if (!previousId) return true;
     var previous = window.ZhiyuEconomy.getLevel(state, previousId).best;

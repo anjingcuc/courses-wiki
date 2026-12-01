@@ -220,20 +220,25 @@
   50% { transform: rotate(5deg); }
 }
 
-/* ---------- 解锁通知：挂在弹窗宿主里（不随舞台缩放、不随屏幕清空），一次只有一条 ---------- */
+/* ---------- 解锁通知：挂在弹窗宿主里（不随舞台缩放、不随屏幕清空），一次只有一条 ----------
+   卡片本身不吃指针事件：任何屏幕上都不会挡住底下的按钮；只有「知道啦」可点。
+   位置：横向居中、压在标题栏中段（LOGO / 金币在左、设置 / 全屏在右，中段是空的）—— 各屏幕的按钮都在
+   左上（返回 / 工具条）、右侧（任务面板 / 返回）或底部（操作区），顶栏中段是唯一稳定的空位 */
 .pq-notice-host {
   position: absolute;
-  top: calc(var(--pq-titlebar-h) + 12px);
-  right: 16px;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 15;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  width: max-content;
   max-width: min(440px, calc(100% - 32px));
   pointer-events: none;
 }
 .pq-notice {
-  pointer-events: auto;
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -267,6 +272,7 @@
 }
 .pq-notice > .pq-notice__close {
   flex: none;
+  pointer-events: auto;
 }
 @keyframes pq-notice-in {
   from { opacity: 0; transform: translateY(-8px); }
@@ -291,9 +297,13 @@
     right: 14px;
     bottom: 14px;
   }
+  /* 窄屏顶栏之下就是换行后的工具条按钮：通知压在标题栏上（标题栏右侧只有设置 / 全屏），「知道啦」不碰工具条 */
   .pq-notice-host {
+    top: 4px;
     left: 12px;
     right: 12px;
+    width: auto;
+    transform: none;
     max-width: none;
   }
 }

@@ -148,8 +148,8 @@ SPY_SFX = """(() => {
 
 
 def feedback_sfx(page: Page) -> list[str]:
-    """业务反馈音效（去掉 .pq-root 内按钮的自动 click）。"""
-    return [name for name in page.evaluate("window.__pqSfx") if name != "click"]
+    """场景反馈音效（去掉 .pq-root 内按钮的自动 click，以及 #58 首个任务完成时成就通知的 achievement）。"""
+    return [name for name in page.evaluate("window.__pqSfx") if name not in ("click", "achievement")]
 
 
 def active_is(page: Page, selector: str) -> bool:

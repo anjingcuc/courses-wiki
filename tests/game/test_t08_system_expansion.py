@@ -468,7 +468,10 @@ def test_side_draft_inventory_and_rift_fields_survive_archive_roundtrip(game_pag
     exported_bytes = Path(download_info.value.path()).read_bytes()
     exported = json.loads(exported_bytes)
     assert exported["levels"]["automation-workshop"]["draft"] is not None
-    assert exported["inventory"] == archive["inventory"]
+    # 归一化会补齐全部品类；导出必须保留导入的每个品类，且新增品类结构完整。
+    for item, count in archive["inventory"].items():
+        assert exported["inventory"][item] == count
+    assert exported["inventory"]["timeChip"] == {"I": 0, "II": 0, "III": 0}
     assert exported["levels"]["pipeline-foundry"]["rift"]["completed"] is True
     assert exported["levels"]["automation-workshop"]["rift"]["completed"] is False
 

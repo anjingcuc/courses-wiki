@@ -45,6 +45,7 @@
   function ensureArchiveShape(state) {
     window.ZhiyuEconomy.ensureState(state);
     if (window.ZhiyuRift) window.ZhiyuRift.ensureState(state);
+    window.ZhiyuLabs.ensureState(state);
     return window.ZhiyuStarboost.ensureState(state);
   }
 
@@ -152,6 +153,7 @@
       });
     }
     if (window.ZhiyuRift) window.ZhiyuRift.validateArchive(value);
+    window.ZhiyuLabs.validateArchive(value);
     return value;
   }
 
@@ -1291,6 +1293,10 @@
     this.screen.appendChild(screen);
   };
 
+  Game.prototype.showLabs = function () {
+    window.ZhiyuLabs.showHub(this);
+  };
+
   Game.prototype.showMap = function (notice) {
     this.closeModal(false);
     if (!this.state) {
@@ -1307,6 +1313,7 @@
     topbar.appendChild(element("div", "zg-brand-small", "智域守望 // 曙光港区 · 系统中枢"));
     var actions = element("div", "zg-topbar-actions");
     actions.appendChild(button("补给站", "", function () { self.showShop(); }));
+    actions.appendChild(button("实验室", "", function () { self.showLabs(); }));
     actions.appendChild(button("冒险档案", "", function () { self.showArchive(); }));
     actions.appendChild(button("返回主菜单", "", function () { self.showMenu(); }));
     topbar.appendChild(actions);

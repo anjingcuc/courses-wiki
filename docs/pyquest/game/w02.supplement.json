@@ -1,0 +1,161 @@
+{
+  "week": "w02",
+  "questions": [
+    {
+      "id": "w02-s01",
+      "q": "给 Zcode 这类 AI 编程工具配「后台模型」时，Base URL 的作用是？",
+      "opts": [
+        "存放 API Key 的文件路径",
+        "指明模型服务所在的服务器地址",
+        "决定回答的随机程度",
+        "指定要用的模型名字"
+      ],
+      "a": 1,
+      "explain": "三样东西各有分工——Base URL 定位服务器（校内是 openai.cuc.edu.cn），API Key 证明身份，模型 ID 指定用哪个模型。把 Base URL 当成模型名或密钥路径，是初学者最常混淆的地方。",
+      "source": "w02#3"
+    },
+    {
+      "id": "w02-s02",
+      "q": "老师说「所有包管理器背后是同一个架构」。执行 `pip install requests` 时，正确的流程是？",
+      "opts": [
+        "先查索引服务器 → 到文件服务器找文件 → 下载 → 检查依赖 → 递归 → 本地安装",
+        "直接从索引服务器下载包本体 → 检查依赖",
+        "先编译本机所有依赖 → 再查索引",
+        "先装依赖 → 再查索引 → 最后下载"
+      ],
+      "a": 0,
+      "explain": "索引服务器像书的目录（轻、快），文件服务器存真正的包（大、可 CDN 加速）；pip、npm、apt 走的都是这条链。理解了架构，换语言换系统都不再陌生——这是「学思想而非背命令」的第一个例子。",
+      "source": "w02#4"
+    },
+    {
+      "id": "w02-s03",
+      "q": "下列哪一组全部属于「操作系统层」的包管理器？",
+      "opts": [
+        "pip、cargo、npm",
+        "winget、brew、apt",
+        "pip、pnpm、yum",
+        "npm、brew、cargo"
+      ],
+      "a": 1,
+      "explain": "课程把包管理器分两层——操作系统层的 winget（Windows）/ brew（Mac）/ apt·yum（Linux）负责整机软件，编程语言层的 pip / npm·pnpm / cargo 只管各自语言的库。混进一个 pip 或 cargo，就不是纯操作系统层了。",
+      "source": "w02#4"
+    },
+    {
+      "id": "w02-s04",
+      "q": "相比 Anaconda，老师推荐课堂用 Miniconda 的主要理由是？",
+      "opts": [
+        "Miniconda 自带 500 个科学计算包",
+        "Miniconda 是用 Rust 写的，所以更快",
+        "Miniconda 精简（约 90M，只含 Python + conda + 少量默认包），Anaconda 900M+ 太重",
+        "Miniconda 不需要安装 Python"
+      ],
+      "a": 2,
+      "explain": "Anaconda 把 500 个科学计算包全塞进来，900M+ 太重；Miniconda 只带 Python、conda 与少量默认包。用 Rust 写、更快的是 UV，别把两者的特点混在一起。",
+      "source": "w02#5"
+    },
+    {
+      "id": "w02-s05",
+      "q": "关于 UV，下列说法正确的是？",
+      "opts": [
+        "UV 是 Python 官方安装包的新版本号",
+        "UV 的虚拟环境默认堆在 C 盘用户目录下",
+        "UV 不能和 Miniconda 同时安装",
+        "UV 用 Rust 编写、速度更快，虚拟环境默认放在项目文件夹里"
+      ],
+      "a": 3,
+      "explain": "UV 是新一代包管理器：Rust 编写、更快，虚拟环境放在项目文件夹里；「默认堆在 C 盘用户目录下」说的是 conda。老师的建议是 Miniconda 和 UV 都装上，两者并不冲突。",
+      "source": "w02#5"
+    },
+    {
+      "id": "w02-s06",
+      "q": "在项目目录里执行 `uv run main.py`，发生的是？",
+      "opts": [
+        "UV 忽略虚拟环境，用系统 Python 运行",
+        "UV 帮你激活（或同步）项目虚拟环境，再在其中执行 main.py",
+        "UV 把 main.py 编译成 exe",
+        "UV 只检查语法，不运行"
+      ],
+      "a": 1,
+      "explain": "课件给出的两种跑法是等价的——`uv run main.py` 由 UV 帮你激活虚拟环境再执行；或手动 `.venv\\Scripts\\activate` 后再 `python main.py`。认为 uv run 绕过了虚拟环境，正好把它的作用想反了。",
+      "source": "w02#6"
+    },
+    {
+      "id": "w02-s07",
+      "q": "老师说新建的虚拟环境「很干净」，课程对它的描述是？",
+      "opts": [
+        "只有 Python + pip + 你自己装的库",
+        "自带 Anaconda 的全部科学计算包",
+        "预装了常用爬虫框架",
+        "什么都没有，连 Python 也没有"
+      ],
+      "a": 0,
+      "explain": "干净意味着「我对这个环境有把握」——里面只有 Python、pip 和你显式安装的库，排查依赖问题时不会受无关包的干扰。它并不是空壳，解释器本身就在其中。",
+      "source": "w02#6"
+    },
+    {
+      "id": "w02-s08",
+      "q": "老师建议项目文件夹用英文名（如 `python-course`），原因是？",
+      "opts": [
+        "Python 不允许中文路径",
+        "英文名运行速度更快",
+        "中文路径在很多工具里会有莫名其妙的坑",
+        "Git 不支持中文目录"
+      ],
+      "a": 2,
+      "explain": "这不是硬性禁止，而是经验之谈：不少工具对中文路径处理不好，会冒出难以定位的问题；用英文名是从源头避开这类坑，Python 与 Git 本身都支持中文。",
+      "source": "w02#7"
+    },
+    {
+      "id": "w02-s09",
+      "q": "在 `C:\\Users\\me` 下执行 `python hello.py`，报错 `can't open file 'hello.py': [Errno 2] No such file or directory`。最可能的原因与修法是？",
+      "opts": [
+        "Python 没安装好；重装 Python",
+        "hello.py 不在当前目录；先 cd 到文件所在目录再运行",
+        "文件名太短；改名为 hello_world.py",
+        "缺少 pip；先 pip install hello"
+      ],
+      "a": 1,
+      "explain": "「文件找不到」是三个最常见报错之首，多半是目录没切换。排错第一步先看自己在哪个目录（cd / dir）；报错最后一行其实已经把原因告诉了你。",
+      "source": "w02#8"
+    },
+    {
+      "id": "w02-s10",
+      "q": "输入 python 后提示「不是内部或外部命令」，这类「命令未找到」通常对应的问题是？",
+      "opts": [
+        "目录不对",
+        "缩进错误",
+        "网络不通",
+        "PATH 问题——系统找不到这个命令对应的程序"
+      ],
+      "a": 3,
+      "explain": "课程归纳的三类高频报错各有对症：文件找不到→目录不对；命令未找到→PATH 没配好；缩进错误→代码块层级不对。命令级找不到，先想 PATH 而不是重装。",
+      "source": "w02#8"
+    },
+    {
+      "id": "w02-s11",
+      "q": "用 Git 把作业提交到 GitLab 的基本顺序是？",
+      "opts": [
+        "clone（首次）→ 修改 → commit → push",
+        "push → commit → clone",
+        "commit → clone → push",
+        "push → clone → commit"
+      ],
+      "a": 0,
+      "explain": "clone 把远程仓库拉到本地（首次才需要），之后每次改动先 commit 到本地仓库，再 push 到远程；顺序反了，远端什么都不会更新。",
+      "source": "w02#7"
+    },
+    {
+      "id": "w02-s12",
+      "q": "在「编译 vs 解释」演示中，Python「保存即可运行、不用先编译」的原因是？",
+      "opts": [
+        "Python 不需要任何翻译，CPU 直接读源码",
+        "Python 的编辑器在保存时偷偷生成了 exe",
+        "Python 由解释器在运行时把源码翻译成字节码并执行，省去了手动编译链接的步骤",
+        "Python 代码运行前会自动变成 C 代码"
+      ],
+      "a": 2,
+      "explain": "翻译并没有消失，只是不需要你手动做——解释器运行时把源码转为字节码、在 PVM 上执行，`__pycache__` 里的 .pyc 正是它的痕迹；C 则要经过预处理→编译→汇编→链接四步。",
+      "source": "w02#9"
+    }
+  ]
+}

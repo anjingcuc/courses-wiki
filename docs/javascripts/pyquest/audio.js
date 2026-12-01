@@ -352,13 +352,32 @@
   /* ---------- 调度：每 200ms 看一眼垫底与地区层要不要发新事件 ---------- */
 
   function tick() {
-    if (!ctx) return;
+    if (!ctx || api.isPaused) return;
     var now = ctx.currentTime;
     if (bed) bed.tick(now);
     if (layer && layer.tick) layer.tick(now);
   }
-  function startScheduler() { if (!scheduler) scheduler = window.setInterval(tick, 200); }
+  // 暂停期间不起调度器：上下文时间冻结，否则会在恢复瞬间把积压的事件一次性放出来
+  function startScheduler() { if (!scheduler && !api.isPaused) scheduler = window.setInterval(tick, 200); }
   function stopScheduler() { if (scheduler) { window.clearInterval(scheduler); scheduler = 0; } }
+
+  /* ---------- 暂停 / 恢复：用户与页面可见性两个来源叠加 ---------- */
+
+  function updatePaused() {
+    var paused = userPaused || autoPaused;
+    if (paused === api.isPaused) return;
+    api.isPaused = paused;
+    if (!ctx) return;
+    stopScheduler();
+    if (paused) { var s = ctx.suspend(); if (s && s.catch) s.catch(noop); }
+    else {
+      var r = ctx.resume(); if (r && r.catch) r.catch(noop);
+      if (api.music) startScheduler();
+    }
+  }
+  function pause() { userPaused = true; updatePaused(); }
+  function resume() { userPaused = false; updatePaused(); }
+  function onVisibility() { autoPaused = document.hidden; updatePaused(); }
 
   /* ---------- 音乐 / 音效开关 ---------- */
 
@@ -403,7 +422,8 @@
     brownBuffer = makeNoise("brown");
     api.started = true;
     api.active = true;
-    if (ctx.state === "suspended") { var p = ctx.resume(); if (p && p.catch) p.catch(noop); }
+    if (api.isPaused) { var s = ctx.suspend(); if (s && s.catch) s.catch(noop); }
+    else if (ctx.state === "suspended") { var p = ctx.resume(); if (p && p.catch) p.catch(noop); }
     applyMusic();
   }
 
@@ -437,6 +457,7 @@
     if (!game || !game.root || root === game.root) return;
     root = game.root;
     root.addEventListener("click", onClick, true); // 捕获：在按钮自己的处理器之前 init
+    document.addEventListener("visibilitychange", onVisibility);
   }
 
   function onMenuShown(game) {
@@ -453,8 +474,8 @@
   api.setAmbient = setAmbient;
   api.setSfx = setSfx;
   api.setMusic = setMusic;
-  api.pause = noop;
-  api.resume = noop;
+  api.pause = pause;
+  api.resume = resume;
   api.destroy = noop;
   window.PyQuestAudio = api;
 })();

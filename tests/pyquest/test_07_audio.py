@@ -205,3 +205,47 @@ def test_every_sfx_and_region_layer_runs_cleanly(pyquest_page: Page, pyquest_url
     pyquest_page.evaluate("window.PyQuestAudio.setMusic(true)")
     pyquest_page.wait_for_timeout(400)  # 让垫底与地区层建起来；夹具收尾时断言控制台无错误
     assert pyquest_page.evaluate("window.__pqAudioNodes") > settled, "重开音乐后建垫底与当前地区层"
+
+
+VISIBILITY = """hidden => {
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+    document.dispatchEvent(new Event("visibilitychange"));
+}"""
+
+
+def test_pause_resume_and_visibility_change_flip_is_paused(pyquest_page: Page, pyquest_url: str) -> None:
+    """pause()/resume() 翻转 isPaused；页面隐藏自动暂停、可见自动恢复；用户显式 pause 时不因页面可见而恢复；暂停中 play() 不建声源。"""
+    pyquest_page.add_init_script(INSTRUMENT_AUDIO)
+    open_game(pyquest_page, pyquest_url)
+    pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
+    pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
+    assert audio(pyquest_page, "isPaused") is False
+
+    audio(pyquest_page, "pause()")
+    assert audio(pyquest_page, "isPaused") is True
+    audio(pyquest_page, "resume()")
+    assert audio(pyquest_page, "isPaused") is False
+
+    # 页面隐藏 → 暂停；可见 → 恢复（不断言 context.state，只看自己的标志）
+    pyquest_page.evaluate(VISIBILITY, True)
+    assert audio(pyquest_page, "isPaused") is True
+    pyquest_page.evaluate(VISIBILITY, False)
+    assert audio(pyquest_page, "isPaused") is False
+
+    # 用户显式暂停优先：页面重新可见也不恢复
+    audio(pyquest_page, "pause()")
+    pyquest_page.evaluate(VISIBILITY, True)
+    pyquest_page.evaluate(VISIBILITY, False)
+    assert audio(pyquest_page, "isPaused") is True
+    audio(pyquest_page, "resume()")
+    assert audio(pyquest_page, "isPaused") is False
+
+    # 暂停期间 play() 静默：不建任何声源；恢复后照常
+    audio(pyquest_page, "pause()")
+    before = pyquest_page.evaluate("window.__pqAudioNodes")
+    pyquest_page.evaluate("window.PyQuestAudio.play('coin')")
+    assert pyquest_page.evaluate("window.__pqAudioNodes") == before
+    audio(pyquest_page, "resume()")
+    pyquest_page.evaluate("window.PyQuestAudio.play('coin')")
+    assert pyquest_page.evaluate("window.__pqAudioNodes") > before
+    assert audio(pyquest_page, "active") is True

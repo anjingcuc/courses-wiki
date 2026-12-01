@@ -146,4 +146,5 @@ extra_javascript:
   - javascripts/pyv2-loader.js
   - javascripts/aissop-campaign.js
   - javascripts/aissop-intel.js
+  - javascripts/aissop-economy.js
   - javascripts/aissop-game.js

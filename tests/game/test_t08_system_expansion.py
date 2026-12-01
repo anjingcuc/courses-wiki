@@ -139,6 +139,7 @@ def test_three_trials_merge_thirty_unique_questions_and_unlock_side_without_bloc
     # 先走镜像浮岛，证明自动化工坊不是第四章的主线前置条件。
     game_page.get_by_role("button", name="镜像浮岛", exact=True).click()
     game_page.get_by_role("button", name="开始试炼", exact=True).click()
+    expect(game_page.get_by_role("group", name="当前题目", exact=True)).to_be_visible()
     mirror_answers, mirror_supplement = system_answer_key("mirror-isle")
     mirror_draft = game_page.evaluate(
         "JSON.parse(localStorage.getItem('zhiyu-watch:archive:v1')).levels['mirror-isle'].draft"
@@ -150,6 +151,7 @@ def test_three_trials_merge_thirty_unique_questions_and_unlock_side_without_bloc
 
     game_page.get_by_role("button", name="自动化工坊", exact=True).click()
     game_page.get_by_role("button", name="开始试炼", exact=True).click()
+    expect(game_page.get_by_role("group", name="当前题目", exact=True)).to_be_visible()
     workshop_answers, workshop_supplement = system_answer_key("automation-workshop")
     workshop_draft = game_page.evaluate(
         "JSON.parse(localStorage.getItem('zhiyu-watch:archive:v1')).levels['automation-workshop'].draft"

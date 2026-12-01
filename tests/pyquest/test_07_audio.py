@@ -84,3 +84,58 @@ def test_silent_until_first_gesture_then_bed_follows_archive(pyquest_page: Page,
     assert audio(pyquest_page, "started") is True
     assert audio(pyquest_page, "region") is None
     assert pyquest_page.evaluate("window.__pqAudioContexts") == 1
+
+
+def test_settings_toggles_are_live_persist_and_export(pyquest_page: Page, pyquest_url: str) -> None:
+    """设置里的音效 / 音乐开关立即可用（键盘可操作）、立即生效、随档案持久化并出现在导出文件里；标题栏弹窗路径同样生效。"""
+    open_game(pyquest_page, pyquest_url)
+    pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
+    pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    menu_button(pyquest_page, "设置").click()
+    screen = pyquest_page.get_by_role("region", name="设置", exact=True)
+    sfx = screen.get_by_role("checkbox", name="音效", exact=True)
+    music = screen.get_by_role("checkbox", name="音乐", exact=True)
+    for box in (sfx, music):
+        expect(box).to_be_checked()
+        expect(box).not_to_be_disabled()
+
+    # 鼠标关音乐：立即生效并写入档案
+    music.uncheck()
+    assert audio(pyquest_page, "music") is False
+    assert archive_in_browser(pyquest_page)["settings"]["music"] is False
+    # 键盘关音效：空格切换焦点处的开关
+    sfx.focus()
+    pyquest_page.keyboard.press("Space")
+    expect(sfx).not_to_be_checked()
+    assert audio(pyquest_page, "sfx") is False
+    assert archive_in_browser(pyquest_page)["settings"]["sfx"] is False
+
+    # 刷新后保持；首次手势前状态就已与档案一致（模块加载后由挂载时的菜单钩子同步）
+    pyquest_page.reload()
+    pyquest_page.wait_for_load_state("networkidle")
+    expect(pyquest_page.get_by_role("region", name="主菜单", exact=True)).to_be_visible()
+    assert archive_in_browser(pyquest_page)["settings"] == {"reducedMotion": False, "sfx": False, "music": False}
+    assert audio(pyquest_page, "started") is False
+    assert audio(pyquest_page, "sfx") is False and audio(pyquest_page, "music") is False
+
+    # 导出的档案带着设置
+    pyquest_page.get_by_role("button", name="继续游戏", exact=True).click()
+    pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
+    assert audio(pyquest_page, "sfx") is False and audio(pyquest_page, "music") is False, "init 后仍按档案：都关着"
+    pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    pyquest_page.get_by_role("button", name="冒险档案", exact=True).click()
+    with pyquest_page.expect_download() as download_info:
+        pyquest_page.get_by_role("button", name="导出档案", exact=True).click()
+    exported = json.loads(Path(download_info.value.path()).read_bytes())
+    assert exported["settings"]["sfx"] is False and exported["settings"]["music"] is False
+
+    # 标题栏 ⚙ 以弹窗打开设置：里面的开关同样生效
+    pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    trigger = pyquest_page.locator(f"{GAME} [data-pq-settings]")
+    trigger.click()
+    dialog = pyquest_page.get_by_role("dialog", name="设置", exact=True)
+    dialog.get_by_role("checkbox", name="音乐", exact=True).check()
+    assert audio(pyquest_page, "music") is True
+    assert archive_in_browser(pyquest_page)["settings"]["music"] is True
+    pyquest_page.keyboard.press("Escape")
+    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)

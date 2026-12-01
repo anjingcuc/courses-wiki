@@ -285,7 +285,7 @@ def menu_button(page: Page, name: str):
 
 
 def test_reduced_motion_setting_persists_and_suppresses_animation(pyquest_page: Page, pyquest_url: str) -> None:
-    """设置只有动效减弱一个开关（音效/音乐为禁用占位）；随档案持久化并杀掉过渡；系统偏好同样生效。"""
+    """动效减弱开关随档案持久化并杀掉过渡；音效 / 音乐同为可用开关（行为见 test_07_audio）；系统偏好同样生效。"""
     open_game(pyquest_page, pyquest_url)
     root = pyquest_page.locator(GAME)
     expect(root).not_to_have_class(re.compile(r"pq-reduced-motion"))
@@ -296,10 +296,10 @@ def test_reduced_motion_setting_persists_and_suppresses_animation(pyquest_page: 
     expect(screen).to_be_visible()
     toggle = screen.get_by_role("checkbox", name="动效减弱", exact=True)
     expect(toggle).not_to_be_checked()
-    for placeholder in ("音效", "音乐"):
-        box = screen.get_by_role("checkbox", name=placeholder, exact=True)
+    for name in ("音效", "音乐"):
+        box = screen.get_by_role("checkbox", name=name, exact=True)
         expect(box).to_be_checked()
-        expect(box).to_be_disabled()
+        expect(box).not_to_be_disabled()
 
     button = screen.get_by_role("button", name="完成", exact=True)
     assert button.evaluate("el => getComputedStyle(el).transitionDuration") != "0s"

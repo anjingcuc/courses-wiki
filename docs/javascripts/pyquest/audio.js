@@ -82,15 +82,16 @@
 
   /* ---------- 档案里的设置（唯一事实源） ---------- */
 
-  function effectiveSettings() {
-    var game = window.PyQuestGame && window.PyQuestGame.active;
+  function effectiveSettings(game) {
+    // 钩子回调拿到的 game 才是可靠的：首次挂载时 PyQuestGame.active 要等 mount() 返回后才赋值
+    game = game || (window.PyQuestGame && window.PyQuestGame.active);
     if (game && game.state && game.state.settings) return game.state.settings;
     if (game && game.guestSettings) return game.guestSettings;
     return {};
   }
 
-  function syncSettings() {
-    var s = effectiveSettings();
+  function syncSettings(game) {
+    var s = effectiveSettings(game);
     setSfx(s.sfx !== false);
     setMusic(s.music !== false);
   }
@@ -251,7 +252,7 @@
 
   function onMenuShown(game) {
     attach(game);
-    syncSettings();
+    syncSettings(game);
     setAmbient(null); // 菜单只有垫底
   }
 

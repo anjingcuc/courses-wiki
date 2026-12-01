@@ -658,9 +658,9 @@
     pump(owner);
     return true;
   }
-  // Esc 关通知：有弹窗时让给弹窗（弹窗自己处理 Esc）
+  // Esc 关通知：弹窗与试炼 / 裂隙等屏幕自己消费 Esc（preventDefault），这里只接没人要的那一下
   document.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape" || !toast) return;
+    if (event.key !== "Escape" || !toast || event.defaultPrevented) return;
     if (document.querySelector(".pq-modal-backdrop")) return;
     if (dismiss(null)) event.preventDefault();
   });

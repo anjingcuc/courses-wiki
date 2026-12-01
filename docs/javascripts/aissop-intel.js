@@ -6,6 +6,8 @@
   var jsRoot = currentScript ? new URL("./", currentScript.src).href : "/courses-wiki/javascripts/";
   var siteRoot = new URL("../", jsRoot).href;
   var activeChapterRoot = new URL("aissop/cli-to-agent/", siteRoot).href;
+  /* 行动须知中不得接入的真实样本附件（按关卡配置的正则匹配 href）；命中时只保留文字说明，不生成链接、不探测。 */
+  var blockedAttachmentPattern = null;
 
   function levelConfig(levelId) {
     return window.ZhiyuCampaign.get(levelId || "terminal-rift");
@@ -13,6 +15,20 @@
 
   function chapterRoot(levelId) {
     return new URL(levelConfig(levelId).chapterPath, siteRoot).href;
+  }
+
+  function isBlockedAttachment(href) {
+    /* 规则按关卡配置，专用于真实样本压缩包：无论本地路径还是校内外链，都只保留文字说明。 */
+    if (!blockedAttachmentPattern || !href) return false;
+    return blockedAttachmentPattern.test(href);
+  }
+
+  function blockedSampleStatus() {
+    var status = document.createElement("span");
+    status.className = "zg-signal-blocked zg-resource-status";
+    status.setAttribute("role", "status");
+    status.textContent = "样本附件未接入 · 游戏不提供真实恶意样本";
+    return status;
   }
 
   function hashText(text) {
@@ -71,6 +87,11 @@
   }
 
   function appendLink(container, label, href, probeAttachment) {
+    if (probeAttachment && isBlockedAttachment(href)) {
+      container.appendChild(document.createTextNode(label + " "));
+      container.appendChild(blockedSampleStatus());
+      return null;
+    }
     var link = document.createElement("a");
     link.textContent = label;
     link.href = href;
@@ -92,6 +113,8 @@
   function inlineNodes(text) {
     text = text.replace(/学习成本/g, "上手成本").replace(/课件/g, "原始资料").replace(/刷题/g, "重复挑战").replace(/学习/g, "探索").replace(/\\\$/g, "$");
     text = text.replace(/<(?:b|strong)\b[^>]*>([\s\S]*?)<\/(?:b|strong)>/gi, "**$1**");
+    /* reveal 讲稿里的 <p>/<span>/<div>/<font> 只是排版容器：去掉标签只留文字，样式属性不进入界面。 */
+    text = text.replace(/<\/?(?:p|span|div|font)\b[^>]*>/gi, "").replace(/&nbsp;/gi, " ");
     var container = document.createDocumentFragment();
     var pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|<br\s*\/?>|<sup\b[^>]*>[^<]*<\/sup>|<https?:\/\/[^>\s]+>)/gi;
     var cursor = 0;
@@ -510,7 +533,9 @@
   function load(levelId) {
     var config = levelConfig(levelId);
     activeChapterRoot = chapterRoot(config.id);
-    var requests = [fetch(activeChapterRoot + "slide.txt", { cache: "no-cache" })];
+    blockedAttachmentPattern = config.actionBlockedAttachments ? new RegExp(config.actionBlockedAttachments, "i") : null;
+    /* 旧慕课资料的讲稿是 slide.xml，其余章节为 slide.txt；两者都是各章唯一的正文事实源。 */
+    var requests = [fetch(activeChapterRoot + (config.slideSource || "slide.txt"), { cache: "no-cache" })];
     if ((config.actionHeadings || []).length) requests.push(fetch(activeChapterRoot, { cache: "no-cache" }));
     return Promise.all(requests).then(function (responses) {
       if (responses.some(function (response) { return !response.ok; })) throw new Error("情报源响应异常");
@@ -567,6 +592,16 @@
       if (/新建一个用户/.test(text)) return "user-commands";
       if (/进程列表/.test(text)) return "tasklist";
       if (/Process Explorer/.test(text)) return "process-explorer";
+    }
+    if (config.id === "plague-zone") {
+      if (/APT/.test(text)) return "malware-stages";
+      if (/宏病毒/.test(text)) return "malware-types";
+      if (/寄生方式/.test(text)) return "malware-classification";
+    }
+    if (config.id === "hunter-core") {
+      if (/五个根节点|当前用户.*配置/.test(text)) return "registry-intro";
+      if (/自启动|Run/.test(text)) return "autorun-hkcu";
+      if (/虚拟机/.test(text)) return "analysis-action";
     }
     return config.originalReference;
   }

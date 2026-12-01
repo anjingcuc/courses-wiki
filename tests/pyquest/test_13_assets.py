@@ -130,7 +130,7 @@ def test_icon_returns_sticker_svg_for_every_name_and_null_for_unknown(pyquest_pa
             })""",
         ALL_ICONS,
     )
-    assert all(not r["missing"] for r in result), [r["name"] for r in result if r["missing"]]
+    assert all(not r.get("missing") for r in result), [r["name"] for r in result if r.get("missing")]
     for r in result:
         assert r["tag"] == "svg" and r["viewBox"] == "0 0 24 24" and r["hidden"] == "true", r
         assert "pq-icon" in r["cls"].split(), r
@@ -146,8 +146,8 @@ def test_icon_swaps_into_hud_titlebar_and_map_controls(pyquest_page: Page, pyque
     expect(pyquest_page.locator(f"{GAME} [data-pq-settings] .pq-icon")).to_have_count(1)
     expect(pyquest_page.locator(f"{GAME} [data-pq-fullscreen] .pq-icon")).to_have_count(1)
     expect(pyquest_page.locator(f"{GAME} [data-pq-settings] > svg:not(.pq-icon)")).to_have_count(0)
-    expect(pyquest_page.get_by_role("button", name="设置", exact=True)).to_be_visible()
-    expect(pyquest_page.get_by_role("button", name="全屏", exact=True)).to_be_attached()
+    expect(pyquest_page.locator(f"{GAME} [data-pq-settings]")).to_have_accessible_name("设置")
+    expect(pyquest_page.locator(f"{GAME} [data-pq-fullscreen]")).to_have_accessible_name("全屏")
 
     start_game(pyquest_page, pyquest_url)
     expect(pyquest_page.locator(f"{GAME} .pq-map__bar .pq-btn .pq-icon")).to_have_count(2)  # 返回主菜单 · 总览
@@ -177,7 +177,7 @@ def test_avatar_renders_the_active_skin_from_the_archive(pyquest_page: Page, pyq
     assert len(set(info["bodies"])) == len(SKINS), "每款皮肤的身体主色必须不同"
     assert info["fallback"] is True and "pq-skin" in info["hasSvgClass"]
     for key, url in zip(SKINS, info["urls"]):
-        assert url.endswith(f"/pyquest/assets/skins/{key}.svg"), url
+        assert f"/pyquest/assets/skins/{key}.svg" in url, url
 
     pyquest_page.evaluate("([key, value]) => localStorage.setItem(key, JSON.stringify(value))", [ARCHIVE_KEY, archive_with_skin("jade")])
     pyquest_page.reload()

@@ -489,6 +489,7 @@ def test_repeated_entries_via_instant_navigation_leak_no_contexts_and_load_three
     page = pyquest_page
     page.add_init_script(INSTRUMENT_WEBGL)
     page.set_default_navigation_timeout(30_000)
+    page.set_default_timeout(30_000)  # 后退 / 前进的 popstate 与异步销毁在负载下可能慢：条件等待本身不变，只给足预算
     # 不等 networkidle：Material 页面的外围资源（字体 / GitHub API）可能长时间挂着，
     # 这里只需要即时导航就绪（document$ 由 Material 的脚本建立）
     page.goto(f"{pyquest_server}python/introduction/")

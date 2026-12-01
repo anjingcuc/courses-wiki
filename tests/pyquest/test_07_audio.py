@@ -204,7 +204,7 @@ def test_every_sfx_and_region_layer_runs_cleanly(pyquest_page: Page, pyquest_url
     assert audio(pyquest_page, "music") is False and audio(pyquest_page, "region") == "tower"
     assert pyquest_page.evaluate("window.__pqAudioNodes") == settled, "音乐关着时不得为地区层建声源"
     pyquest_page.evaluate("window.PyQuestAudio.setMusic(true)")
-    pyquest_page.wait_for_timeout(400)  # 让垫底与地区层建起来；夹具收尾时断言控制台无错误
+    pyquest_page.wait_for_function("n => window.__pqAudioNodes > n", arg=settled)  # 垫底与当前地区层的声源建起来（夹具收尾时断言控制台无错误）
     assert pyquest_page.evaluate("window.__pqAudioNodes") > settled, "重开音乐后建垫底与当前地区层"
 
 
@@ -258,8 +258,9 @@ def test_modals_play_open_and_close_automatically(pyquest_page: Page, pyquest_ur
     open_game(pyquest_page, pyquest_url)
     pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
     pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
+    nodes = pyquest_page.evaluate("window.__pqAudioNodes")
     pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
-    pyquest_page.wait_for_timeout(50)  # 让点击音效的节点计数落定
+    pyquest_page.wait_for_function("n => window.__pqAudioNodes > n", arg=nodes)  # 这次点击的音效声源已落定，不会混进下面的计数
 
     before = pyquest_page.evaluate("window.__pqAudioNodes")
     pyquest_page.locator(f"{GAME} [data-pq-settings]").click()  # 一次点击 = click + open
@@ -285,8 +286,9 @@ def test_instant_navigation_destroys_audio_and_return_reinitialises_cleanly(pyqu
     pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
     pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
     pyquest_page.evaluate("window.PyQuestAudio.setAmbient('lair')")
+    nodes = pyquest_page.evaluate("window.__pqAudioNodes")
     pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
-    pyquest_page.wait_for_timeout(50)
+    pyquest_page.wait_for_function("n => window.__pqAudioNodes > n", arg=nodes)  # 点击音效落定
     # 记下「点 ⚙ 开弹窗」建多少声源，返回后必须一样（监听 / 观察者不得翻倍）
     base = pyquest_page.evaluate("window.__pqAudioNodes")
     pyquest_page.locator(f"{GAME} [data-pq-settings]").click()
@@ -312,8 +314,9 @@ def test_instant_navigation_destroys_audio_and_return_reinitialises_cleanly(pyqu
     pyquest_page.wait_for_function("window.PyQuestAudio.started === true")
     assert pyquest_page.evaluate("window.__pqAudioContexts") == 2, "返回后重新建一个上下文"
     assert audio(pyquest_page, "region") == "camp", "返回地图后地区层重新挂上（#47：前沿 W01 在启程营地）"
+    nodes = pyquest_page.evaluate("window.__pqAudioNodes")
     pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
-    pyquest_page.wait_for_timeout(50)
+    pyquest_page.wait_for_function("n => window.__pqAudioNodes > n", arg=nodes)  # 点击音效落定
     base = pyquest_page.evaluate("window.__pqAudioNodes")
     pyquest_page.locator(f"{GAME} [data-pq-settings]").click()
     expect(pyquest_page.get_by_role("dialog", name="设置", exact=True)).to_be_visible()

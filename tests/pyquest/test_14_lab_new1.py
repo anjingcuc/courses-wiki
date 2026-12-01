@@ -200,7 +200,7 @@ def test_registry_and_hub_list_three_new_scenes_with_unlock_rule(pyquest_page: P
     expect(m0_card.get_by_role("button", name="进入提问工坊", exact=True)).to_be_visible()
     m5_card = hub.locator("[data-pq-lab='lab-m5']")
     expect(m5_card).to_have_attribute("data-pq-lab-state", "locked")
-    expect(m5_card).to_have_attribute("data-pq-lab-scenes", "1")
+    expect(m5_card).to_have_attribute("data-pq-lab-scenes", "2")  # RAG 检索台（#59）+ 人肉走一遍 ReAct
     expect(m5_card).to_contain_text("完成 W08 试炼后开放")
     policy_free(hub.inner_text())
     m0_card.get_by_role("button", name="进入提问工坊", exact=True).click()
@@ -214,7 +214,7 @@ def test_registry_and_hub_list_three_new_scenes_with_unlock_rule(pyquest_page: P
     hub = open_hub(pyquest_page)
     m5_card = hub.locator("[data-pq-lab='lab-m5']")
     expect(m5_card).to_have_attribute("data-pq-lab-state", "open")
-    expect(m5_card).to_contain_text("0 / 1")
+    expect(m5_card).to_contain_text("0 / 2")
     expect(m5_card.get_by_role("button", name="进入魔导工坊", exact=True)).to_be_visible()
     hub.get_by_role("button", name="返回地图", exact=True).click()
     page_map = pyquest_page.get_by_role("region", name="地图", exact=True)
@@ -224,7 +224,7 @@ def test_registry_and_hub_list_three_new_scenes_with_unlock_rule(pyquest_page: P
     labs_btn = panel.locator("[data-pq-action='labs']")
     expect(labs_btn).to_be_enabled()
     expect(panel.locator("#pq-action-hint-labs")).to_contain_text("魔导工坊")
-    expect(panel.locator("#pq-action-hint-labs")).to_contain_text("0 / 1")
+    expect(panel.locator("#pq-action-hint-labs")).to_contain_text("0 / 2")
 
 
 # ---------------------------------------------------------------- ① 好问题三要素拼装：三条规则判定
@@ -637,7 +637,7 @@ def test_react_walkthrough_walks_four_steps_and_guards_the_loop(pyquest_page: Pa
     expect(scene.locator("[data-pq-explanation]")).to_be_visible()
     expect(scene.locator("[data-pq-explanation]")).to_contain_text("一个循环 + 工具字典 + Function Calling")
     expect(submit).to_have_count(0)
-    expect(scene.get_by_role("button", name="下一场景", exact=True)).to_have_count(0), "魔导工坊目前只有这一个场景"
+    expect(scene.get_by_role("button", name="下一场景", exact=True)).to_have_count(0), "ReAct 是魔导工坊的最后一个场景（RAG 检索台排在它前面，见 #59）"
     assert coin_value(pyquest_page) == 1290, "1240 + 50"
     assert feedback_sfx(pyquest_page) == ["correct", "coin"]
     labs = archive_in_browser(pyquest_page)["labs"]["lab-m5"]
@@ -649,7 +649,7 @@ def test_react_walkthrough_walks_four_steps_and_guards_the_loop(pyquest_page: Pa
     # 再做一次：step 1 重新开始，一路选对 +0
     scene.get_by_role("button", name="返回实验室", exact=True).click()
     lab = pyquest_page.get_by_role("region", name="魔导工坊", exact=True)
-    expect(lab.locator(".pq-lab__progress")).to_contain_text("1 / 1")
+    expect(lab.locator(".pq-lab__progress")).to_contain_text("1 / 2")
     pyquest_page.evaluate("window.__pqSfx.length = 0")
     lab.locator("[data-pq-scene='m5-react-walkthrough']").get_by_role("button", name="再做一次", exact=True).click()
     scene = pyquest_page.get_by_role("region", name=REACT[2], exact=True)

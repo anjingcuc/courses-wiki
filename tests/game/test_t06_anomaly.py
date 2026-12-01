@@ -188,7 +188,9 @@ def test_map_entry_is_keyboard_operable_and_clear_of_nodes_and_details(
         game_page.keyboard.press("Tab")
         expect(entry).to_be_focused()
         assert entry.evaluate("el => el.matches(':focus-visible')")
-        assert entry.evaluate("el => getComputedStyle(el).outlineWidth") == "3px"
+        # 焦点环宽度按 CSS 像素读取：headed 模式在带显示缩放的桌面上会把 3px 换算成 2.4px 之类的小数，
+        # 判据保持为“存在非零焦点环”，而不是某个机器相关的字面值。
+        assert entry.evaluate("el => parseFloat(getComputedStyle(el).outlineWidth)") >= 1
         game_page.screenshot(path=f"test-results/t06-map-entry-{width}.png", full_page=True)
 
     game_page.keyboard.press("Enter")

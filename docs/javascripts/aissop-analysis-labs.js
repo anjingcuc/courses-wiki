@@ -1,4 +1,5 @@
-/* 《智域守望》进程异常侦查站与恶意代码静态分析台：全部数据为虚构静态模拟，不读取宿主进程，不运行任何真实样本。 */
+/* 《智域守望》进程异常侦查站与恶意代码静态分析台：全部数据为虚构静态模拟，不读取宿主进程，不运行任何真实样本。
+   两站通过 ZhiyuLabs.register() 统一接缝接入枢纽：草稿写入 drafts[sceneId]，校验、奖励与恢复复用共享枢纽，不再另行打补丁。 */
 (function () {
   "use strict";
 
@@ -18,7 +19,7 @@
         ]
       },
       submitLabel: "提交侦查结论",
-      successLead: "侦查正确 · 场景完成 · ",
+      successLead: "侦查正确 · 场景完成",
       failLead: "侦查未通过",
       scenes: [
         {
@@ -218,7 +219,7 @@
         ]
       },
       submitLabel: "提交分析结论",
-      successLead: "分析正确 · 场景完成 · ",
+      successLead: "分析正确 · 场景完成",
       failLead: "分析未通过",
       scenes: [
         {
@@ -386,105 +387,22 @@
       ]
     }
   ];
+  var Labs = window.ZhiyuLabs;
+  var element = Labs.element;
+  var button = Labs.button;
 
-  function element(tag, className, text) {
-    var node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
+  function isPlainObject(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
   }
 
-  function button(label, className, handler) {
-    var node = element("button", className || "", label);
-    node.type = "button";
-    if (handler) node.addEventListener("click", handler);
-    return node;
-  }
-
-  function sceneById(sceneId) {
-    var found = null;
-    LABS.some(function (lab) {
-      lab.scenes.some(function (scene) {
-        if (scene.id === sceneId) {
-          found = { lab: lab, scene: scene };
-          return true;
-        }
-        return false;
-      });
-      return !!found;
-    });
-    return found;
-  }
-
-  function freshLab() {
-    return { completedScenes: [], bestResults: {}, attempts: {}, rewardClaimed: false, draft: null };
-  }
-
-  function getLab(state, labId) {
-    if (!state.labs || typeof state.labs !== "object" || Array.isArray(state.labs)) state.labs = {};
-    if (!state.labs[labId] || typeof state.labs[labId] !== "object" || Array.isArray(state.labs[labId])) {
-      state.labs[labId] = freshLab();
-    }
-    var lab = state.labs[labId];
-    if (!Array.isArray(lab.completedScenes)) lab.completedScenes = [];
-    if (!lab.bestResults || typeof lab.bestResults !== "object" || Array.isArray(lab.bestResults)) lab.bestResults = {};
-    if (!lab.attempts || typeof lab.attempts !== "object" || Array.isArray(lab.attempts)) lab.attempts = {};
-    if (typeof lab.rewardClaimed !== "boolean") lab.rewardClaimed = lab.completedScenes.length > 0;
-    if (lab.draft !== null && lab.draft !== undefined && (typeof lab.draft !== "object" || Array.isArray(lab.draft))) lab.draft = null;
-    if (lab.draft === undefined) lab.draft = null;
-    return lab;
-  }
-
-  function ensureState(state) {
-    if (!state) return state;
-    LABS.forEach(function (lab) { getLab(state, lab.id); });
-    return state;
-  }
-
-  function validateArchive(value) {
-    function require(condition, message) {
-      if (!condition) throw new Error(message || "实验档案结构无效，未修改当前进度。");
-    }
-    if (!value || value.labs === undefined) return;
-    require(value.labs && typeof value.labs === "object" && !Array.isArray(value.labs));
-    LABS.forEach(function (labDefinition) {
-      var lab = value.labs[labDefinition.id];
-      if (lab === undefined) return;
-      require(lab && typeof lab === "object" && !Array.isArray(lab));
-      var ownsScene = function (sceneId) {
-        return labDefinition.scenes.some(function (scene) { return scene.id === sceneId; });
-      };
-      require(Array.isArray(lab.completedScenes));
-      lab.completedScenes.forEach(function (sceneId) {
-        require(typeof sceneId === "string" && ownsScene(sceneId), "实验场景 ID 无效，未修改当前进度。");
-      });
-      require(new Set(lab.completedScenes).size === lab.completedScenes.length, "实验场景进度重复，未修改当前进度。");
-      require(lab.bestResults && typeof lab.bestResults === "object" && !Array.isArray(lab.bestResults));
-      Object.keys(lab.bestResults).forEach(function (sceneId) {
-        require(ownsScene(sceneId), "实验场景 ID 无效，未修改当前进度。");
-        require(lab.completedScenes.indexOf(sceneId) >= 0, "实验最佳结果与完成进度不一致，未修改当前进度。");
-        require(Number.isInteger(lab.bestResults[sceneId]) && lab.bestResults[sceneId] >= 1, "实验最佳结果无效，未修改当前进度。");
-      });
-      require(lab.attempts && typeof lab.attempts === "object" && !Array.isArray(lab.attempts));
-      Object.keys(lab.attempts).forEach(function (sceneId) {
-        require(ownsScene(sceneId), "实验场景 ID 无效，未修改当前进度。");
-        require(Number.isInteger(lab.attempts[sceneId]) && lab.attempts[sceneId] >= 0, "实验尝试计数无效，未修改当前进度。");
-      });
-      require(typeof lab.rewardClaimed === "boolean", "实验奖励状态无效，未修改当前进度。");
-      require(lab.rewardClaimed === (lab.completedScenes.length > 0), "实验奖励状态与场景进度不一致，未修改当前进度。");
-      require(lab.draft === null || (lab.draft && typeof lab.draft === "object" && !Array.isArray(lab.draft)), "实验草稿结构无效，未修改当前进度。");
-      if (lab.draft !== null) validateDraft(lab.draft, labDefinition.scenes, lab.completedScenes);
-    });
-  }
-
-  function validateDraft(draft, scenes, completedScenes) {
+  /* 草稿按场景 ID 存入枢纽的 drafts[sceneId]：{ selection: { stepId: [choiceId…] } }；步骤、选项与行为链长度都必须真实存在。 */
+  function validateDraft(scene, draft, record) {
     function require(condition, message) {
       if (!condition) throw new Error(message || "实验草稿无效，未修改当前进度。");
     }
-    var scene = scenes.filter(function (item) { return item.id === draft.sceneId; })[0];
-    require(scene, "实验草稿指向的场景无效，未修改当前进度。");
-    require(completedScenes.indexOf(draft.sceneId) < 0, "实验草稿指向已完成场景，未修改当前进度。");
-    require(draft.selection && typeof draft.selection === "object" && !Array.isArray(draft.selection), "实验草稿选择结构无效，未修改当前进度。");
+    require(isPlainObject(draft), "实验草稿结构无效，未修改当前进度。");
+    require(isPlainObject(draft.selection), "实验草稿选择结构无效，未修改当前进度。");
+    if (record) require(record.completedScenes.indexOf(scene.id) < 0, "实验草稿指向已完成场景，未修改当前进度。");
     Object.keys(draft.selection).forEach(function (stepId) {
       var step = scene.steps.filter(function (item) { return item.id === stepId; })[0];
       require(step, "实验草稿步骤无效，未修改当前进度。");
@@ -495,87 +413,6 @@
         require(step.chain ? !!step.chain.events[id] : step.choices.some(function (choice) { return choice.id === id; }), "实验草稿选择无效，未修改当前进度。");
       });
       if (step.chain) require(ids.length === step.chain.order.length, "实验草稿行为链不完整，未修改当前进度。");
-    });
-  }
-
-  function saveDraft(game, labId, sceneId, selection) {
-    var lab = getLab(game.state, labId);
-    var copy = {};
-    Object.keys(selection).forEach(function (stepId) {
-      if (selection[stepId] && selection[stepId].length) copy[stepId] = selection[stepId].slice();
-    });
-    lab.draft = { sceneId: sceneId, selection: copy };
-    game.save();
-  }
-
-  function recordAttempt(game, labId, sceneId) {
-    var lab = getLab(game.state, labId);
-    lab.attempts[sceneId] = (lab.attempts[sceneId] || 0) + 1;
-    game.save();
-    return lab.attempts[sceneId];
-  }
-
-  function completeScene(game, labId, sceneId, attempts) {
-    var lab = getLab(game.state, labId);
-    var alreadyCompleted = lab.completedScenes.indexOf(sceneId) >= 0;
-    var earned = 0;
-    if (!alreadyCompleted) {
-      earned = lab.rewardClaimed ? 15 : 50;
-      lab.rewardClaimed = true;
-      lab.completedScenes.push(sceneId);
-    }
-    lab.bestResults[sceneId] = lab.bestResults[sceneId] ? Math.min(lab.bestResults[sceneId], attempts) : attempts;
-    lab.attempts[sceneId] = 0;
-    lab.draft = null;
-    game.state.coins = (game.state.coins || 0) + earned;
-    /* 金币、完成集合、最佳结果与草稿清空在同一个现有冒险档案保存事务中落盘。 */
-    game.save();
-    return { earned: earned, alreadyCompleted: alreadyCompleted };
-  }
-
-  function rewardText(result) {
-    if (result.alreadyCompleted) return "重复完成 +0 金币";
-    return result.earned === 50 ? "实验首通 +50 金币（已包含首个场景）" : "新场景首通 +15 金币";
-  }
-
-  function topbar(game, subtitle, backHandler) {
-    var bar = element("header", "zg-topbar");
-    bar.appendChild(element("div", "zg-brand-small", "智域守望 // " + subtitle));
-    bar.appendChild(button("返回实验室", "", backHandler));
-    return bar;
-  }
-
-  function sceneCard(game, labDefinition) {
-    var lab = getLab(game.state, labDefinition.id);
-    var card = element("article", "zg-lab-card zg-analysis-card");
-    card.setAttribute("data-lab-id", labDefinition.id);
-    var cardHeading = element("div", "zg-lab-card-heading");
-    cardHeading.appendChild(element("h3", "", labDefinition.name));
-    cardHeading.appendChild(element("strong", "zg-lab-progress", lab.completedScenes.length + " / " + labDefinition.scenes.length));
-    card.appendChild(cardHeading);
-    card.appendChild(element("p", "", labDefinition.description));
-    var sceneList = element("div", "zg-lab-scene-list");
-    labDefinition.scenes.forEach(function (scene, index) {
-      var completed = lab.completedScenes.indexOf(scene.id) >= 0;
-      var active = !completed && !!lab.draft && lab.draft.sceneId === scene.id;
-      var sceneButton = button("", "zg-lab-scene", function () { showScene(game, scene.id); });
-      sceneButton.setAttribute("data-scene-id", scene.id);
-      sceneButton.appendChild(element("span", "zg-lab-scene-number", "场景 " + (index + 1)));
-      sceneButton.appendChild(element("strong", "", scene.title));
-      var status = element("span", completed ? "zg-lab-complete" : (active ? "zg-lab-active" : "zg-lab-incomplete"), completed ? "已完成" : (active ? "进行中" : "未完成"));
-      sceneButton.appendChild(status);
-      sceneList.appendChild(sceneButton);
-    });
-    card.appendChild(sceneList);
-    return card;
-  }
-
-  function appendHubCards(game) {
-    var hub = game.screen.querySelector(".zg-lab-hub");
-    if (!hub) return;
-    ensureState(game.state);
-    LABS.forEach(function (labDefinition) {
-      if (!hub.querySelector("[data-lab-id='" + labDefinition.id + "']")) hub.appendChild(sceneCard(game, labDefinition));
     });
   }
 
@@ -725,139 +562,70 @@
     return fieldset;
   }
 
-  function showScene(game, sceneId) {
-    var found = sceneById(sceneId);
-    if (!found) {
-      game.showLabs();
-      return;
-    }
-    var labDefinition = found.lab;
-    var scene = found.scene;
-    game.closeModal(false);
-    game.clearScreen();
-    var lab = getLab(game.state, labDefinition.id);
-    var alreadyCompleted = lab.completedScenes.indexOf(scene.id) >= 0;
-    var draft = !alreadyCompleted && lab.draft && lab.draft.sceneId === scene.id ? lab.draft : null;
-    var screen = element("section", "zg-screen zg-labs zg-lab-scene-screen zg-analysis-scene");
-    screen.setAttribute("role", "region");
-    screen.setAttribute("aria-label", labDefinition.name);
-    screen.setAttribute("data-active-scene", scene.id);
-    screen.appendChild(topbar(game, labDefinition.name, function () { game.showLabs(); }));
-    var heading = element("div", "zg-lab-heading");
-    heading.appendChild(element("h2", "", scene.title));
-    var balance = element("strong", "zg-lab-balance", "金币：" + game.state.coins);
-    heading.appendChild(balance);
-    screen.appendChild(heading);
-    screen.appendChild(buildNotice(labDefinition.notice));
-    var challenge = element("article", "zg-lab-challenge");
-    challenge.appendChild(element("span", "zg-eyebrow", alreadyCompleted ? "已完成场景 · 可重复演练" : (draft ? "继续上次分析 · 已恢复本机草稿" : "模拟事件待侦查")));
-    challenge.appendChild(element("p", "zg-analysis-brief", scene.brief));
-    challenge.appendChild(buildPanels(scene));
-    var selection = {};
-    var controls = [];
-    var settled = false;
-    var onChange = function () { saveDraft(game, labDefinition.id, scene.id, selection); };
-    scene.steps.forEach(function (step) {
-      var initial = draft && draft.selection[step.id] ? draft.selection[step.id] : [];
-      challenge.appendChild(buildStep(step, selection, controls, initial, onChange));
-    });
-    var feedback = element("p", "zg-lab-feedback", "");
-    var explanation = element("p", "zg-lab-explanation", "");
-    var submit = button(labDefinition.submitLabel, "zg-primary", function () {
-      if (settled) return;
-      var anySelection = scene.steps.some(function (step) { return selection[step.id] && selection[step.id].length; });
-      if (!anySelection) {
-        feedback.className = "zg-lab-feedback is-wrong";
-        feedback.setAttribute("role", "alert");
-        feedback.textContent = "尚未选择任何结论：请先在依据选项中做出判断，再提交。";
-        return;
-      }
-      var attempts = recordAttempt(game, labDefinition.id, scene.id);
-      var wrongSteps = scene.steps.filter(function (step) { return !stepCorrect(step, selection[step.id]); });
-      if (wrongSteps.length) {
-        feedback.className = "zg-lab-feedback is-wrong";
-        feedback.setAttribute("role", "alert");
-        feedback.textContent = labDefinition.failLead + "：" + wrongSteps.map(function (step) { return step.wrong; }).join(" ");
-        explanation.textContent = "结论未成立，本次不发放金币；核对模拟数据后可重新选择再提交。";
-        return;
-      }
-      settled = true;
-      var result = completeScene(game, labDefinition.id, scene.id, attempts);
-      controls.forEach(function (disable) { disable(); });
-      submit.disabled = true;
-      feedback.className = "zg-lab-feedback is-correct";
-      feedback.setAttribute("role", "status");
-      feedback.textContent = labDefinition.successLead + rewardText(result);
-      explanation.textContent = scene.explanation;
-      balance.textContent = "金币：" + game.state.coins;
-    });
-    var actions = element("div", "zg-lab-actions");
-    actions.appendChild(submit);
-    challenge.appendChild(actions);
-    challenge.appendChild(feedback);
-    challenge.appendChild(explanation);
-    screen.appendChild(challenge);
-    game.screen.appendChild(screen);
-  }
-
-  function resume(game) {
-    if (!game.state) return false;
-    ensureState(game.state);
-    var found = null;
-    LABS.some(function (labDefinition) {
-      var lab = getLab(game.state, labDefinition.id);
-      if (lab.draft && lab.completedScenes.indexOf(lab.draft.sceneId) < 0) {
-        found = lab.draft.sceneId;
-        return true;
-      }
-      return false;
-    });
-    if (!found) return false;
-    showScene(game, found);
-    return true;
-  }
-
-  function install() {
-    var labs = window.ZhiyuLabs;
-    var ensure = labs.ensureState;
-    labs.ensureState = function (state) {
-      ensure.apply(this, arguments);
-      return ensureState(state);
-    };
-    var validate = labs.validateArchive;
-    labs.validateArchive = function (value) {
-      validate.apply(this, arguments);
-      return validateArchive(value);
-    };
-    var showHub = labs.showHub;
-    labs.showHub = function (game) {
-      var result = showHub.apply(this, arguments);
-      appendHubCards(game);
-      return result;
-    };
-    if (window.ZhiyuRift && window.ZhiyuRift.resume) {
-      var riftResume = window.ZhiyuRift.resume;
-      window.ZhiyuRift.resume = function (game) {
-        if (riftResume.apply(this, arguments)) return true;
-        /* 与主菜单「继续远征」的普通试炼草稿扫描保持同一范围（nodeOrder 含支线），否则支线试炼草稿会被实验草稿抢先。 */
-        var trialDraft = [game.state.levelId].concat(window.ZhiyuCampaign.nodeOrder).some(function (levelId) {
-          /* 旧世界档案没有试炼：跳过它，避免为它生成关卡记录。 */
-          return levelId && window.ZhiyuCampaign.has(levelId) &&
-            window.ZhiyuCampaign.get(levelId).kind !== "archive" && !!game.getProgress(levelId).draft;
+  /* 与其他实验相同的注册接缝：枢纽卡片、场景顺序、草稿、奖励与「继续远征」恢复都由共享枢纽统一处理。 */
+  function registerAnalysisLab(definition) {
+    var lab = {
+      id: definition.id,
+      title: definition.name,
+      eyebrow: "虚构静态数据 · 安全模拟",
+      summary: definition.description,
+      scenes: definition.scenes,
+      validateDraft: validateDraft,
+      showScene: function (game, scene) {
+        var frame = Labs.sceneFrame(game, lab, scene);
+        frame.screen.classList.add("zg-analysis-scene");
+        var record = Labs.getLab(game.state, lab.id);
+        var alreadyCompleted = record.completedScenes.indexOf(scene.id) >= 0;
+        var draft = !alreadyCompleted && isPlainObject(record.drafts[scene.id]) ? record.drafts[scene.id] : null;
+        var challenge = frame.challenge;
+        challenge.querySelector(".zg-eyebrow").textContent = alreadyCompleted ? "已完成场景 · 可重复演练" : (draft ? "继续上次分析 · 已恢复本机草稿" : "模拟事件待侦查");
+        /* 安全声明先于挑战内容出现在 DOM 中：读者先看到模拟/警告，再看到数据与依据。 */
+        frame.screen.appendChild(buildNotice(definition.notice));
+        challenge.appendChild(element("p", "zg-analysis-brief", scene.brief));
+        challenge.appendChild(buildPanels(scene));
+        var selection = {};
+        var controls = [];
+        var settled = false;
+        var onChange = function () {
+          var copy = {};
+          Object.keys(selection).forEach(function (stepId) {
+            if (selection[stepId] && selection[stepId].length) copy[stepId] = selection[stepId].slice();
+          });
+          /* 全部取消选择时清掉草稿，枢纽不再把该场景标为进行中。 */
+          Labs.saveDraft(game, lab.id, scene.id, Object.keys(copy).length ? { selection: copy } : null);
+        };
+        scene.steps.forEach(function (step) {
+          var initial = draft && draft.selection && draft.selection[step.id] ? draft.selection[step.id] : [];
+          challenge.appendChild(buildStep(step, selection, controls, initial, onChange));
         });
-        if (trialDraft) return false;
-        return resume(game);
-      };
-    }
+        var submit = button(definition.submitLabel, "zg-primary", function () {
+          if (settled) return;
+          var anySelection = scene.steps.some(function (step) { return selection[step.id] && selection[step.id].length; });
+          if (!anySelection) {
+            frame.fail("尚未选择任何结论：请先在依据选项中做出判断，再提交。", "");
+            return;
+          }
+          var attempts = Labs.recordAttempt(game, lab.id, scene.id);
+          var wrongSteps = scene.steps.filter(function (step) { return !stepCorrect(step, selection[step.id]); });
+          if (wrongSteps.length) {
+            frame.fail(definition.failLead + "：" + wrongSteps.map(function (step) { return step.wrong; }).join(" "), "结论未成立，本次不发放金币；核对模拟数据后可重新选择再提交。");
+            return;
+          }
+          settled = true;
+          var result = Labs.completeScene(game, lab.id, scene.id, attempts);
+          controls.forEach(function (disable) { disable(); });
+          submit.disabled = true;
+          frame.pass(result, definition.successLead);
+          frame.explanation.textContent = scene.explanation;
+        });
+        var actions = element("div", "zg-lab-actions");
+        actions.appendChild(submit);
+        challenge.appendChild(actions);
+        frame.finish();
+      }
+    };
+    Labs.register(lab);
   }
 
-  window.ZhiyuAnalysisLabs = {
-    labIds: LABS.map(function (lab) { return lab.id; }),
-    ensureState: ensureState,
-    validateArchive: validateArchive,
-    showScene: showScene,
-    resume: resume,
-    install: install
-  };
-  if (window.ZhiyuLabs) install();
+  LABS.forEach(registerAnalysisLab);
 }());

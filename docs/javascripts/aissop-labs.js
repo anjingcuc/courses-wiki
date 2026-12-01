@@ -151,7 +151,7 @@
         Object.keys(record.drafts).forEach(function (sceneId) {
           var scene = sceneById(lab, sceneId);
           require(!!scene, "实验场景 ID 无效，未修改当前进度。");
-          if (typeof lab.validateDraft === "function") lab.validateDraft(scene, record.drafts[sceneId]);
+          if (typeof lab.validateDraft === "function") lab.validateDraft(scene, record.drafts[sceneId], record);
           else require(record.drafts[sceneId] === null, "实验草稿结构无效，未修改当前进度。");
         });
       }
@@ -180,6 +180,11 @@
     delete lab.drafts[sceneId];
     game.state.coins = (game.state.coins || 0) + earned;
     game.save();
+    /* 金币反馈与音效只在实际入账时触发；重复完成保持安静。 */
+    if (earned > 0) {
+      if (typeof game.showCoinFeedback === "function") game.showCoinFeedback(earned);
+      if (window.ZhiyuAudio) window.ZhiyuAudio.play("coin");
+    }
     return { earned: earned, alreadyCompleted: alreadyCompleted };
   }
 
@@ -241,6 +246,40 @@
       screen.appendChild(card);
     });
     game.screen.appendChild(screen);
+    /* Esc 回到地图并把焦点交还给顶栏「实验室」；从场景 Esc 返回时焦点落回该场景按钮。 */
+    if (typeof game.setEscape === "function") {
+      game.setEscape(function () {
+        game.showMap();
+        game.queueFocus(function () {
+          var entry = this.screen.querySelectorAll(".zg-topbar-actions button");
+          for (var index = 0; index < entry.length; index += 1) {
+            if (entry[index].textContent === "实验室") return entry[index];
+          }
+          return null;
+        });
+      });
+    }
+  }
+
+  /* 「继续远征」的第三顺位：按注册顺序与枢纽展示顺序遍历全部实验草稿，恢复第一个未完成场景的草稿。 */
+  function resume(game) {
+    if (!game || !game.state) return false;
+    ensureState(game.state);
+    var found = null;
+    LABS.some(function (lab) {
+      var record = getLab(game.state, lab.id);
+      record.sceneOrder.some(function (sceneId) {
+        if (record.completedScenes.indexOf(sceneId) < 0 && record.drafts[sceneId] !== undefined) {
+          found = { labId: lab.id, sceneId: sceneId };
+          return true;
+        }
+        return false;
+      });
+      return !!found;
+    });
+    if (!found) return false;
+    showScene(game, found.labId, found.sceneId);
+    return true;
   }
 
   function showScene(game, labId, sceneId) {
@@ -272,6 +311,15 @@
     challenge.appendChild(element("span", "zg-eyebrow", lab.eyebrow));
     var feedback = element("p", "zg-lab-feedback", "");
     var explanation = element("p", "zg-lab-explanation", "");
+    /* Esc 返回枢纽并把焦点交还给本场景按钮，键盘用户不必重新定位。 */
+    if (typeof game.setEscape === "function") {
+      game.setEscape(function () {
+        showHub(game);
+        game.queueFocus(function () {
+          return this.screen.querySelector("[data-lab-id='" + lab.id + "'] [data-scene-id='" + scene.id + "']");
+        });
+      });
+    }
     return {
       screen: screen,
       challenge: challenge,
@@ -289,12 +337,14 @@
         feedback.setAttribute("role", "status");
         feedback.textContent = message + " · " + rewardText(result);
         balance.textContent = "金币：" + game.state.coins;
+        if (window.ZhiyuAudio && !result.alreadyCompleted) window.ZhiyuAudio.play("success");
       },
       fail: function (message, hint) {
         feedback.className = "zg-lab-feedback is-wrong";
         feedback.setAttribute("role", "alert");
         feedback.textContent = message;
         explanation.textContent = hint;
+        if (window.ZhiyuAudio) window.ZhiyuAudio.play("fail");
       }
     };
   }
@@ -305,6 +355,7 @@
     validateArchive: validateArchive,
     showHub: showHub,
     showScene: showScene,
+    resume: resume,
     getLab: getLab,
     recordAttempt: recordAttempt,
     completeScene: completeScene,

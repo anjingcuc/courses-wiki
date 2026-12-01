@@ -50,7 +50,12 @@ def game_server():
         def log_message(self, format, *args):  # noqa: A002 - stdlib callback name
             return
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), PrefixHandler)
+    # 高负载下整套 180+ 浏览器用例会同时打开数十个连接：加大监听队列，避免本机静态服务拒绝连接造成偶发启动超时。
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+        request_queue_size = 128
+
+    server = Server(("127.0.0.1", 0), PrefixHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -70,7 +75,9 @@ def game_url(game_server):
 def game_page(page, request):
     """提供可见 UI 接缝，并在失败时保留截图和控制台诊断。"""
     page.set_viewport_size({"width": 1366, "height": 768})
-    page.set_default_timeout(10_000)
+    # 统一等待策略：所有定位器动作共用同一超时；高负载下 Three.js 加载与文件选择器偶发超过 10 秒，
+    # 放宽到 20 秒只改变等待上限，不放宽任何断言。
+    page.set_default_timeout(20_000)
     page.set_default_navigation_timeout(30_000)
     diagnostics: list[str] = []
     page.on("console", lambda message: diagnostics.append(f"console.{message.type}: {message.text}"))

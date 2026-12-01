@@ -324,9 +324,13 @@ def test_pipeline_partial_assembly_recovers_after_leaving_scene_and_reloading(ga
 
     game_page.reload()
     game_page.wait_for_load_state("networkidle")
+    # 实验草稿经共享枢纽恢复（T15 偿还技术债）：「继续远征」直接回到进行中的管线场景。
     game_page.get_by_role("button", name="继续远征", exact=True).click()
-    open_hub(game_page)
-    expect(game_page.get_by_role("region", name="实验室枢纽", exact=True).locator("[data-lab-id='powershell-pipeline'] [data-scene-id='ps-filter-names']")).to_contain_text("进行中")
+    expect(pipeline_scene(game_page, scene_id)).to_be_visible()
+    assert track_ids(game_page, scene_id) == ["gci-name", "select-string-log"]
+    game_page.get_by_role("button", name="返回实验室", exact=True).click()
+    hub = game_page.get_by_role("region", name="实验室枢纽", exact=True)
+    expect(hub.locator("[data-lab-id='powershell-pipeline'] [data-scene-id='ps-filter-names']")).to_contain_text("进行中")
     enter_scene(game_page, "powershell-pipeline", scene_id)
     assert track_ids(game_page, scene_id) == ["gci-name", "select-string-log"]
     click_add(game_page, scene_id, "expand-line")
@@ -445,12 +449,13 @@ def test_network_draft_recovers_and_archives_roundtrip_validates_drafts_and_scen
     expect(hub.locator("[data-lab-id='virtual-network'] [data-scene-id='net-host-only-lab']")).to_contain_text("进行中")
     game_page.reload()
     game_page.wait_for_load_state("networkidle")
+    # 「继续远征」经共享枢纽恢复网络草稿：直接回到场景，已选接入方式与拓扑原样还原。
     game_page.get_by_role("button", name="继续远征", exact=True).click()
-    open_hub(game_page)
-    enter_scene(game_page, "virtual-network", "net-host-only-lab")
+    expect(network_scene(game_page, "net-host-only-lab")).to_be_visible()
     expect(network_scene(game_page, "net-host-only-lab").get_by_role("radio", name="仅主机（Host-Only）", exact=True)).to_be_checked()
     expect(network_scene(game_page, "net-host-only-lab").locator("[data-lab-topology]")).to_contain_text("仅主机虚拟交换机")
     game_page.get_by_role("button", name="返回实验室", exact=True).click()
+    expect(game_page.get_by_role("region", name="实验室枢纽", exact=True)).to_be_visible()
 
     enter_scene(game_page, "powershell-pipeline", "ps-redirect-append")
     click_add(game_page, "ps-redirect-append", "get-content", "redirect-append")
@@ -495,8 +500,11 @@ def test_network_draft_recovers_and_archives_roundtrip_validates_drafts_and_scen
     import_archive(game_page, reordered, "reordered.json")
     game_page.get_by_role("button", name="确认导入并替换", exact=True).click()
     game_page.get_by_role("button", name="返回主菜单", exact=True).click()
+    # 乱序档案里的网络草稿被「继续远征」恢复；回到枢纽后场景顺序与导入一致。
     game_page.get_by_role("button", name="继续远征", exact=True).click()
-    open_hub(game_page)
+    expect(network_scene(game_page, "net-host-only-lab")).to_be_visible()
+    expect(network_scene(game_page, "net-host-only-lab").get_by_role("radio", name="仅主机（Host-Only）", exact=True)).to_be_checked()
+    game_page.get_by_role("button", name="返回实验室", exact=True).click()
     hub = game_page.get_by_role("region", name="实验室枢纽", exact=True)
     expect(hub).to_contain_text("金币：100")
     expect(hub.locator("[data-lab-id='powershell-pipeline'] .zg-lab-progress")).to_have_text("1 / 3")

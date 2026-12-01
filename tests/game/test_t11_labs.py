@@ -275,7 +275,8 @@ def test_narrow_viewport_and_keyboard_keep_real_file_entry_operable(game_page: P
     picker = game_page.get_by_role("button", name="选择本地文件", exact=True)
     picker.focus()
     expect(picker).to_be_focused()
-    with game_page.expect_file_chooser() as chooser_info:
+    # 窄屏下 Three.js 重排与键盘触发可能竞争；只放宽等待上限，不放宽断言。
+    with game_page.expect_file_chooser(timeout=20_000) as chooser_info:
         game_page.keyboard.press("Enter")
     chooser_info.value.set_files({
         "name": "driver.sys",

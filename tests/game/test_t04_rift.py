@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import re
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 import pytest
 
 from test_t01_expedition import answer_key, choose_answer, open_game
@@ -12,6 +13,13 @@ from test_t02_economy import answer_trial, read_archive
 
 
 pytestmark = pytest.mark.game
+
+
+def remaining_seconds(timer: Locator) -> int:
+    """读取「剩余 MM:SS」；install 模式的时钟在 reload 后按真实时间继续走，故只做边界断言。"""
+    match = re.fullmatch(r"剩余 (\d{2}):(\d{2})", timer.inner_text().strip())
+    assert match is not None
+    return int(match.group(1)) * 60 + int(match.group(2))
 
 
 def open_fresh_map(page: Page, game_url: str) -> None:
@@ -337,3 +345,75 @@ def test_abandon_does_not_complete_or_refund_chip_and_never_touches_coins_or_cor
     assert terminal["rift"]["lastResult"]["reason"] == "abandoned"
     assert terminal["rift"]["lastResult"]["dropEligible"] is False
     assert terminal["rift"]["lastResult"]["drop"] is None
+
+
+def test_reload_and_scene_switch_keep_absolute_deadline_and_rift_resume_spares_normal_draft(
+    game_page: Page,
+    game_url: str,
+) -> None:
+    """返回地图与刷新都不暂停绝对倒计时；「继续远征」优先恢复裂隙且不改普通试炼草稿。"""
+    game_page.clock.install(time="2026-01-01T00:00:00Z")
+    archive = completed_normal_archive(game_page, game_url)
+    import_archive_and_continue(game_page, archive)
+
+    # 在已解锁的下一节点留下一条普通试炼草稿（任意作答即可），验证两种恢复互不混淆。
+    game_page.get_by_role("button", name="零号城门", exact=True).click()
+    game_page.get_by_role("button", name="开始试炼", exact=True).click()
+    expect(game_page.get_by_role("region", name="零号城门试炼", exact=True)).to_be_visible()
+    game_page.get_by_role("group", name="当前题目", exact=True).get_by_role("radio").first.check()
+    normal_answers = read_archive(game_page)["levels"]["zero-gate"]["draft"]["answers"]
+    assert len(normal_answers) == 1
+    game_page.get_by_role("button", name="返回地图", exact=True).click()
+
+    enter_terminal_rift_setup(game_page)
+    game_page.get_by_role("button", name="启动裂隙", exact=True).click()
+    timer = game_page.get_by_role("status", name="裂隙倒计时", exact=True)
+    expect(timer).to_contain_text("02:00")
+    rift_draft = read_archive(game_page)["levels"]["terminal-rift"]["rift"]["draft"]
+    assert rift_draft["deadline"] - rift_draft["startedAt"] == 120_000
+
+    # 切换场景：返回地图期间倒计时继续走，重入后既不重置也不重建草稿。
+    game_page.clock.run_for(30_000)
+    game_page.get_by_role("button", name="返回地图", exact=True).click()
+    game_page.clock.run_for(10_000)
+    open_terminal_details(game_page)
+    game_page.get_by_role("button", name="继续裂隙模式", exact=True).click()
+    expect(timer).to_be_visible()
+    assert 0 < remaining_seconds(timer) <= 80
+    after_scene_switch = read_archive(game_page)["levels"]["terminal-rift"]["rift"]["draft"]
+    assert after_scene_switch["id"] == rift_draft["id"]
+    assert after_scene_switch["deadline"] == rift_draft["deadline"]
+
+    # 刷新：主菜单「继续远征」恢复裂隙而非普通试炼草稿，绝对截止时间原样保留且未暂停。
+    game_page.reload()
+    game_page.wait_for_load_state("networkidle")
+    game_page.get_by_role("button", name="继续远征", exact=True).click()
+    expect(game_page.get_by_role("region", name="终端裂谷裂隙模式", exact=True)).to_be_visible()
+    expect(timer).to_be_visible()
+    assert 0 < remaining_seconds(timer) <= 80
+    resumed = read_archive(game_page)
+    assert resumed["levels"]["terminal-rift"]["rift"]["draft"]["deadline"] == rift_draft["deadline"]
+    assert resumed["levels"]["zero-gate"]["draft"]["answers"] == normal_answers
+
+    # 若刷新曾暂停或顺延倒计时，推进 80 秒不会越过截止；此处必须以超时结算收尾。
+    game_page.clock.run_for(80_000)
+    result = game_page.get_by_role("region", name="裂隙结算", exact=True)
+    expect(result).to_be_visible()
+    expect(result).to_contain_text("信号中断 · 裂隙未完成")
+    expect(result).to_contain_text("已作答 0 / 10")
+    settled = read_archive(game_page)
+    terminal = settled["levels"]["terminal-rift"]
+    assert terminal["rift"]["draft"] is None
+    assert terminal["rift"]["attempts"] == 1
+    assert terminal["rift"]["completed"] is False
+    assert terminal["rift"]["lastResult"]["reason"] == "timeout"
+    assert settled["coins"] == archive["coins"]
+    assert settled["doubleCorePending"] is True
+    assert settled["levels"]["zero-gate"]["draft"]["answers"] == normal_answers
+
+    # 裂隙结清后，「继续远征」才轮到普通试炼草稿。
+    game_page.reload()
+    game_page.wait_for_load_state("networkidle")
+    game_page.get_by_role("button", name="继续远征", exact=True).click()
+    expect(game_page.get_by_role("region", name="零号城门试炼", exact=True)).to_be_visible()
+    expect(game_page.get_by_role("status", name="试炼进度", exact=True)).to_contain_text("已作答 1 / 10")

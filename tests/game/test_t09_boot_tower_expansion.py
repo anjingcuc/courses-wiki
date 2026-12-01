@@ -65,6 +65,9 @@ def new_answer_key(level_id: str) -> tuple[dict[str, str], set[str]]:
 
 def seed_completed_mainline(page: Page, game_url: str, level_ids: tuple[str, ...]) -> None:
     """用浏览器存档把既有主线节点标记为已完成，避免每个用例重玩六关。"""
+    page.goto(game_url)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("localStorage.clear()")
     open_fresh_map(page, game_url)
     archive = page.evaluate("JSON.parse(localStorage.getItem('zhiyu-watch:archive:v1'))")
     for index, level_id in enumerate(level_ids):
@@ -185,6 +188,7 @@ def test_boot_gate_and_process_tower_trials_merge_original_and_new_questions_the
     expect(details).to_contain_text("原始星级尚未建立，可直接进入试炼")
     game_page.get_by_role("button", name="开始试炼", exact=True).click()
     expect(game_page.get_by_role("region", name="进程高塔试炼", exact=True)).to_be_visible()
+    expect(game_page.get_by_role("status", name="试炼进度", exact=True)).to_contain_text("1 / 10")
     tower_answers, tower_supplement = new_answer_key("process-tower")
     tower_draft = game_page.evaluate(
         "JSON.parse(localStorage.getItem('zhiyu-watch:archive:v1')).levels['process-tower'].draft"
@@ -423,6 +427,23 @@ def test_new_intel_completion_records_content_ids_and_pays_once_per_level(
         assert reloaded["levels"][level_id]["intel"]["visited"] == completed["levels"][level_id]["intel"]["visited"]
 
 
+ALL_NODES = PREDECESSORS + ("boot-gate", "process-tower", "automation-workshop")
+
+
+def assert_detail_panel_does_not_cover(page: Page, level_id: str, label: str) -> None:
+    """节点详情面板（含裂隙入口后更高）不得盖住被选中的节点本身。"""
+    node_box = page.locator(f"[data-level-id='{level_id}']").bounding_box()
+    detail_box = page.get_by_role("complementary", name="节点详情", exact=True).bounding_box()
+    assert node_box and detail_box
+    overlaps = not (
+        node_box["x"] + node_box["width"] <= detail_box["x"]
+        or detail_box["x"] + detail_box["width"] <= node_box["x"]
+        or node_box["y"] + node_box["height"] <= detail_box["y"]
+        or detail_box["y"] + detail_box["height"] <= node_box["y"]
+    )
+    assert not overlaps, f"节点详情面板盖住了 {level_id}（{label}）"
+
+
 def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
     game_page: Page,
     game_url: str,
@@ -442,10 +463,10 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
     ]
     assert markers == ["05", "06"]
 
+    # 锁定态：九处节点在两种桌面视口都完整露出，且选中后不被详情面板遮挡。
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})
-        details = game_page.get_by_role("complementary", name="节点详情", exact=True)
-        for level_id in ("boot-gate", "process-tower"):
+        for level_id in ALL_NODES:
             node = game_page.locator(f"[data-level-id='{level_id}']")
             node.click()
             expect(node).to_be_visible()
@@ -454,16 +475,25 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
             assert box["x"] >= 0 and box["y"] >= 0
             assert box["x"] + box["width"] <= width
             assert box["y"] + box["height"] <= height
-            # 节点详情面板不得盖住被选中的节点本身。
-            detail_box = details.bounding_box()
-            assert detail_box is not None
-            overlaps = not (
-                box["x"] + box["width"] <= detail_box["x"]
-                or detail_box["x"] + detail_box["width"] <= box["x"]
-                or box["y"] + box["height"] <= detail_box["y"]
-                or detail_box["y"] + detail_box["height"] <= box["y"]
-            )
-            assert not overlaps, f"节点详情面板盖住了 {level_id}（{width}×{height}）"
+            assert_detail_panel_does_not_cover(game_page, level_id, f"锁定态 {width}×{height}")
+
+    # 解锁态面板更高（含情报站、试炼与裂隙入口三枚按钮），同样不得遮挡新节点。
+    seed_completed_mainline(game_page, game_url, PREDECESSORS + ("boot-gate",))
+    game_page.set_viewport_size({"width": 1920, "height": 1080})
+    for level_id in ("boot-gate", "process-tower"):
+        game_page.locator(f"[data-level-id='{level_id}']").click()
+        expect(game_page.get_by_role("complementary", name="节点详情", exact=True)).to_contain_text(
+            "进入裂隙模式" if level_id == "boot-gate" else "裂隙模式（完成普通试炼后开放）"
+        )
+        assert_detail_panel_does_not_cover(game_page, level_id, "解锁态 1920×1080")
+    # 地图上的历史最高一行在锁定态不出现，解锁后不得被顶排节点盖住。
+    best_line = game_page.locator(".zg-map-best")
+    expect(best_line).to_contain_text("历史最高")
+    best_box = best_line.bounding_box()
+    for level_id in ("terminal-rift", "zero-gate", "core-district"):
+        node_box = game_page.locator(f"[data-level-id='{level_id}']").bounding_box()
+        assert node_box["y"] >= best_box["y"] + best_box["height"], f"{level_id} 盖住了历史最高一行"
+    game_page.locator("[data-level-id='process-tower']").click()
     game_page.screenshot(path="test-results/t09-system-map-1920.png", full_page=True)
 
     game_page.evaluate("localStorage.clear()")
@@ -484,21 +514,12 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
     for level_id in ("boot-gate", "process-tower"):
         expect(game_page.locator(f"[data-level-id='{level_id}']")).to_be_visible()
     game_page.get_by_role("button", name="引导之门", exact=True).click()
-    details = game_page.get_by_role("complementary", name="节点详情", exact=True)
-    expect(details).to_contain_text("完成镜像浮岛试炼后开放")
-    # 节点详情面板不得盖住被选中的节点本身。
+    expect(game_page.get_by_role("complementary", name="节点详情", exact=True)).to_contain_text(
+        "完成镜像浮岛试炼后开放"
+    )
     for level_id in ("boot-gate", "process-tower", "pipeline-foundry"):
         game_page.locator(f"[data-level-id='{level_id}']").click()
-        node_box = game_page.locator(f"[data-level-id='{level_id}']").bounding_box()
-        detail_box = details.bounding_box()
-        assert node_box and detail_box
-        overlaps = not (
-            node_box["x"] + node_box["width"] <= detail_box["x"]
-            or detail_box["x"] + detail_box["width"] <= node_box["x"]
-            or node_box["y"] + node_box["height"] <= detail_box["y"]
-            or detail_box["y"] + detail_box["height"] <= node_box["y"]
-        )
-        assert not overlaps, f"节点详情面板盖住了 {level_id}"
+        assert_detail_panel_does_not_cover(game_page, level_id, "SVG 1366×768")
     game_page.locator("[data-level-id='boot-gate']").click()
     game_page.screenshot(path="test-results/t09-system-svg-1366.png", full_page=True)
 
@@ -669,13 +690,12 @@ def test_instant_navigation_reentry_does_not_stack_games(game_page: Page, game_u
     expect(game_page.locator(".zg-frame")).to_have_count(0)
 
 
-@pytest.mark.parametrize("target_name, level_id", [("引导之门", "boot-gate"), ("进程高塔", "process-tower")])
+@pytest.mark.parametrize("target_name", ["引导之门", "进程高塔"])
 def test_new_chapters_have_no_unexpected_broken_resources(
     game_page: Page,
     game_url: str,
     game_server: str,
     target_name: str,
-    level_id: str,
 ) -> None:
     """逐页加载 05/06 正文资源；同源 4xx/5xx 与失败请求均为 0，本地 LFS 幽灵附件的 404 只允许降级。"""
     broken: list[str] = []

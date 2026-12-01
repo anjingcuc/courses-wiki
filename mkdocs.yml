@@ -147,6 +147,7 @@ extra_css:
   - stylesheets/aissop-labs.css
   - stylesheets/aissop-analysis-labs.css
   - stylesheets/aissop-anomaly.css
+  - stylesheets/aissop-achievements.css
 
 extra_javascript:
   - javascripts/pyv2-loader.js
@@ -162,4 +163,5 @@ extra_javascript:
   - javascripts/aissop-lab-network.js
   - javascripts/aissop-analysis-labs.js
   - javascripts/aissop-anomaly.js
+  - javascripts/aissop-achievements.js
   - javascripts/aissop-game.js

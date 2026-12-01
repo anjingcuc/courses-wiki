@@ -4,13 +4,14 @@
  * 入口：关卡面板（map.js）里 button[data-pq-action="rift"] 由本文件在
  *   PyQuestCore.hooks.after('showLevelPanel', fn) 里启用并接管：该关有试炼记录
  *   （levels[id].trial.best.attempts > 0）才开放；点击 = ctx.close() + PyQuestRift.start(game, id)。
- *   面板里的徽记 span.pq-rift-badge[data-pq-rift="done"]；地图节点 button.pq-node[data-pq-rift="done"]
- *   与角标 span.pq-node__rift 由 map.js 的 refresh 维护（样式在本工单的 rift.css）。
+ *   面板里的徽记 span.pq-rift-badge[data-pq-rift="done"]；地图节点 button.pq-node 的裂隙角标由 map.js 的 refresh 维护：
+ *   data-pq-rift="available"（试炼有记录、裂隙未完成：线稿「裂隙可挑战」）| "done"（实心「裂隙徽记」），locked 无属性
+ *   （PyQuestMap.riftStateOf；样式在本工单的 rift.css）。
  *
  * 流程
  *   start(game, id)   section.pq-screen.pq-rift[role=region][aria-label=裂隙][data-pq-rift=<id>][data-pq-rift-stage=prep]
  *                     开始前准备页：规则、徽记状态、可选 时间沙漏（点击即消耗 +30 秒，放弃不退）、
- *                     可选 护盾装备（aria-pressed 开关；只在抵挡时消耗）；题池就绪后「开始挑战」可用。
+ *                     可选 启用护盾（aria-pressed 开关；只在抵挡时消耗）；题池就绪后「开始挑战」可用。
  *   begin()           data-pq-rift-stage=play：与上次试炼同一组 10 题（trial.lastOrder；与题池对不上则重抽），
  *                     题序与选项序按档案种子重洗；一屏一题、选择即锁定；顶部 span[role=timer][data-pq-rift-timer]
  *                     绝对 deadline 倒计时（250 ms 一跳，最后 10 秒每秒 tick 音效，动效减弱时只是文字变色）；
@@ -283,10 +284,10 @@
       ? "已消耗 1 个时间沙漏；开始后放弃不退还"
       : hourglasses > 0 ? "点击立即消耗 1 个，限时 +" + HOURGLASS_SECONDS + " 秒；放弃不退还" : "没有时间沙漏（可在集市购买）";
     refs.shieldBtn.setAttribute("aria-pressed", session.shieldArmed ? "true" : "false");
-    refs.shieldBtn.querySelector(".pq-rift__item-text").textContent = session.shieldArmed ? "已装备护盾" : "装备护盾（剩余 " + shields + "）";
+    refs.shieldBtn.querySelector(".pq-rift__item-text").textContent = session.shieldArmed ? "已启用护盾" : "启用护盾（剩余 " + shields + "）";
     refs.shieldBtn.disabled = shields <= 0;
     refs.shieldHint.textContent = shields > 0
-      ? (session.shieldArmed ? "已装备：裂隙内抵消一次答错，只在抵挡时消耗" : "裂隙内抵消一次答错，只在抵挡时消耗；不装备不消耗")
+      ? (session.shieldArmed ? "已启用：裂隙内抵消一次答错，只在抵挡时消耗" : "裂隙内抵消一次答错，只在抵挡时消耗；不启用不消耗")
       : "没有护盾（可在集市购买）";
     var ready = session.pool.length > 0;
     refs.startBtn.disabled = !ready;
@@ -352,7 +353,7 @@
     Core.clear(el);
     var glyph = icon("shield", "pq-rift__shield-icon");
     if (glyph) { glyph.setAttribute("aria-hidden", "true"); el.appendChild(glyph); }
-    el.appendChild(document.createTextNode(session.shieldUsed ? "护盾已抵挡一次" : session.shield ? "护盾已装备 · 可抵挡 1 次答错" : "没有护盾"));
+    el.appendChild(document.createTextNode(session.shieldUsed ? "护盾已抵挡一次" : session.shield ? "护盾已启用 · 可抵挡 1 次答错" : "没有护盾"));
   }
 
   function updateProgress(session) {

@@ -18,6 +18,9 @@
  *   PyQuestMap.isUnlocked(state, id)     主线解锁：W01 恒开；W(n+1) 在 levels[W(n)].trial.best.attempts > 0 时开放
  *   PyQuestMap.stateOf(state, id)        'locked' | 'available' | 'cleared' | 'mastered'
  *   PyQuestMap.displayStars(state, id)   0–3（地图星 = best.displayStars）
+ *   PyQuestMap.riftStateOf(state, id)    'locked'（无试炼记录）| 'available'（有记录、裂隙未完成）| 'done'（已完成）
+ *                                         节点上 data-pq-rift="available"|"done"（locked 无属性）；角标 role=img：
+ *                                         available = 线稿「裂隙可挑战」，done = 实心「裂隙徽记」（样式在 rift.css）
  *   PyQuestMap.frontier(state)           第一个未通关（attempts === 0）的关卡；全部通关则为 W16
  *   PyQuestMap.view(game)                当前视口或 null
  *   PyQuestMap.focusLevel(game, id, { instant })  把视口平移到某关（试炼结束回地图时用）
@@ -545,7 +548,8 @@
     body.appendChild(hint);
     btn.appendChild(badge);
     btn.appendChild(body);
-    // 裂隙角标（#55）：levels[id].rift.completed 时由 refreshNode 以 data-pq-rift="done" 点亮（样式在 rift.css）
+    // 裂隙角标（GDD §6：裂隙可用时加角标）：refreshNode 按 riftStateOf 点亮——
+    // available（试炼有记录、裂隙未完成）= 线稿「裂隙可挑战」；done（已完成）= 实心「裂隙徽记」；locked 时隐藏
     var rift = Core.element("span", "pq-node__rift");
     rift.setAttribute("aria-hidden", "true");
     rift.appendChild(artIcon("rift", "pq-node__rift-icon", RIFT_PATH));
@@ -553,7 +557,16 @@
     return btn;
   }
 
-  function refreshNode(btn, state, stars, riftDone) {
+  // 裂隙三态：没有试炼记录 → locked；有记录但未完成 → available；completed → done
+  function riftStateOf(state, id) {
+    var record = levelsOf(state)[id];
+    var best = record && record.trial && record.trial.best;
+    if (!best || !(best.attempts > 0)) return "locked";
+    return record.rift && record.rift.completed === true ? "done" : "available";
+  }
+  var RIFT_TEXT = { available: "裂隙可挑战", done: "裂隙徽记" };
+
+  function refreshNode(btn, state, stars, riftState) {
     btn.classList.toggle("is-locked", state === "locked");
     btn.classList.toggle("is-available", state === "available");
     btn.classList.toggle("is-cleared", state === "cleared");
@@ -565,8 +578,22 @@
     var text = STATE_TEXT[state];
     hint.textContent = text;
     var level = Campaign.levelById(btn.getAttribute("data-pq-level"));
-    if (riftDone) btn.setAttribute("data-pq-rift", "done"); else btn.removeAttribute("data-pq-rift");
-    btn.setAttribute("aria-label", Campaign.weekLabel(level) + " " + level.title + "，" + text + (state === "locked" ? "" : "，" + stars + " 星") + (riftDone ? "，裂隙徽记" : ""));
+    riftState = RIFT_TEXT[riftState] ? riftState : "locked";
+    if (riftState === "locked") btn.removeAttribute("data-pq-rift"); else btn.setAttribute("data-pq-rift", riftState);
+    var rift = btn.querySelector(".pq-node__rift");
+    if (rift) {
+      // 角标是 role=img 的图形：可见时用 aria-label 说出状态，隐藏时对辅助技术隐藏
+      if (riftState === "locked") {
+        rift.setAttribute("aria-hidden", "true");
+        rift.removeAttribute("role");
+        rift.removeAttribute("aria-label");
+      } else {
+        rift.removeAttribute("aria-hidden");
+        rift.setAttribute("role", "img");
+        rift.setAttribute("aria-label", RIFT_TEXT[riftState]);
+      }
+    }
+    btn.setAttribute("aria-label", Campaign.weekLabel(level) + " " + level.title + "，" + text + (state === "locked" ? "" : "，" + stars + " 星") + (riftState === "locked" ? "" : "，" + RIFT_TEXT[riftState]));
   }
 
   /* ============================================================
@@ -759,9 +786,7 @@
     var state = this.game.state;
     var self = this;
     Campaign.LEVELS.forEach(function (level) {
-      var st = stateOf(state, level.id);
-      var record = state && state.levels && state.levels[level.id];
-      refreshNode(self.nodes[level.id], st, displayStars(state, level.id), !!(record && record.rift && record.rift.completed));
+      refreshNode(self.nodes[level.id], stateOf(state, level.id), displayStars(state, level.id), riftStateOf(state, level.id));
     });
     var front = frontier(state);
     this.avatarLevel = front.id;
@@ -1004,6 +1029,7 @@
     stateOf: stateOf,
     displayStars: displayStars,
     frontier: frontier,
+    riftStateOf: riftStateOf,
     openLevelPanel: openLevelPanel,
     buildContinentSvg: buildContinentSvg,
     view: function (game) {

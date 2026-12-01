@@ -179,7 +179,8 @@
   height: 18px;
 }
 
-/* ---------- 地图节点裂隙角标（map.js buildNode / refresh 维护） ---------- */
+/* ---------- 地图节点裂隙角标（map.js buildNode / refresh 维护） ----------
+   available = 线稿空心徽章「裂隙可挑战」（试炼有记录、裂隙未完成）；done = 实心「裂隙徽记」；locked 不显示 */
 .pq-node__rift {
   position: absolute;
   top: -9px;
@@ -195,8 +196,18 @@
   color: #6b3fa0;
   box-shadow: 0 2px 6px rgba(43, 29, 14, 0.35);
 }
-.pq-node[data-pq-rift="done"] .pq-node__rift {
+.pq-node[data-pq-rift="done"] .pq-node__rift,
+.pq-node[data-pq-rift="available"] .pq-node__rift {
   display: inline-flex;
+}
+.pq-node[data-pq-rift="available"] .pq-node__rift {
+  border-style: dashed;
+  border-color: #6b3fa0;
+  background: var(--pq-parchment);
+}
+.pq-node[data-pq-rift="available"] .pq-node__rift-icon path {
+  fill: none; /* 贴纸图标的平涂去掉，只留 2px 墨线 → 线稿 */
+  stroke: #6b3fa0;
 }
 .pq-node__rift-icon {
   width: 18px;

@@ -12,3 +12,5 @@ ENV/
 site/
 # Generated from teaching-innovation-deck/ during local/CI builds
 docs/innovation-report/
+# 《蟒蛇远征》/《智域守望》浏览器验收的失败截图与三视口基准 PNG（tests/*/conftest.py 落盘，不入库）
+test-results/

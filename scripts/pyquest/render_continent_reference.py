@@ -6,7 +6,7 @@
 模型不可用时，这张参考图本身经 Pillow 后处理即为程序化兜底底图的来源。
 
 用法（仓库根目录）：
-    uv run python docs/pyquest/assets/tools/render_continent_reference.py --out <目录>
+    uv run python scripts/pyquest/render_continent_reference.py --out <目录>
 
 输出：<目录>/continent-reference.svg（去文字、去云的独立 SVG）与 continent-reference.png（2560×4320）。
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-ROOT = Path(__file__).resolve().parents[4]  # docs/pyquest/assets/tools/ → 仓库根
+ROOT = Path(__file__).resolve().parents[2]  # scripts/pyquest/ → 仓库根
 DOCS = ROOT / "docs"
 MODULES = ["javascripts/pyquest/core.js", "javascripts/pyquest/campaign.js", "javascripts/pyquest/map.js"]
 

@@ -4,7 +4,7 @@
 PyQuestArt.skinSvg(key) 再落盘，集市 <img src=skinUrl(key)> 与地图化身内联 SVG 永远一致。
 
 用法（仓库根目录）：
-    uv run python docs/pyquest/assets/tools/export_vector_assets.py [--sheet <对照表 png>]
+    uv run python scripts/pyquest/export_vector_assets.py [--sheet <对照表 png>]
 
 输出：docs/pyquest/assets/skins/<key>.svg × 8；可选 --sheet 生成全部图标（24 / 48 px）与皮肤的对照表。
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 SKINS_DIR = DOCS / "pyquest" / "assets" / "skins"
 MODULES = ["javascripts/pyquest/core.js", "javascripts/pyquest/art.js"]

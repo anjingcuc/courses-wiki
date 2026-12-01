@@ -27,6 +27,8 @@
  *   PyQuestLabs.labForRegion(regionKey)
  *   PyQuestLabs.isUnlocked(state, lab)      解锁规则：所属地区任一关卡已解锁（PyQuestMap.isUnlocked）
  *   PyQuestLabs.progress(state, lab) → { done, total }
+ *   PyQuestLabs.isComplete(state, lab)     注册表里每个场景都完成（total > 0）；总览卡片 / 实验室屏幕头部据此亮「已全部完成」
+ *                                         徽章（[data-pq-lab-complete="true"] + [data-pq-lab-complete-badge]），关卡面板提示改说「已完成」
  *   PyQuestLabs.lockedHint(lab)             锁定提示文案（「完成 W01 试炼后开放」）
  *   PyQuestLabs.REWARD_FIRST = 50
  *
@@ -74,8 +76,8 @@
 
   var REWARD_FIRST = 50;
 
-  function isPlainObject(value) { return typeof value === "object" && value !== null && !Array.isArray(value); }
-  function isUint(value) { return typeof value === "number" && isFinite(value) && value >= 0 && Math.floor(value) === value; }
+  var isPlainObject = Core.isPlainObject;
+  var isUint = Core.isUint;
   function invalid(message) { return new Core.ValidationError("档案损坏：" + message); }
 
   /* ============================================================
@@ -158,6 +160,16 @@
       if (record && record.done === true) done++;
     });
     return { done: done, total: lab.scenes.length };
+  }
+  // 「已全部完成」= 注册表里的每个场景都完成；没有场景的实验室谈不上完成
+  function isComplete(state, lab) {
+    var prog = progress(state, lab);
+    return prog.total > 0 && prog.done === prog.total;
+  }
+  function completeBadge() {
+    var badge = Core.element("span", "pq-lab-complete", "已全部完成");
+    badge.setAttribute("data-pq-lab-complete-badge", "");
+    return badge;
   }
 
   /* ============================================================
@@ -266,14 +278,18 @@
       var unlocked = isUnlocked(state, lab);
       var prog = progress(state, lab);
       var hasScenes = lab.scenes.length > 0;
-      var card = Core.element("article", "pq-lab-card" + (unlocked ? " is-open" : " is-locked") + (hasScenes ? "" : " is-coming"));
+      var complete = isComplete(state, lab);
+      var card = Core.element("article", "pq-lab-card" + (unlocked ? " is-open" : " is-locked") + (hasScenes ? "" : " is-coming") + (complete ? " is-complete" : ""));
       card.setAttribute("role", "listitem");
       card.setAttribute("data-pq-lab", lab.id);
       card.setAttribute("data-pq-lab-state", unlocked ? "open" : "locked");
       card.setAttribute("data-pq-lab-scenes", String(lab.scenes.length));
+      // 全部场景完成 → 卡片与实验室屏幕头部都亮「已全部完成」徽章（GDD §11：实验室全完成点亮徽章）
+      if (complete) card.setAttribute("data-pq-lab-complete", "true");
       card.style.setProperty("--pq-accent", accentOf(lab));
       card.appendChild(Core.element("p", "pq-lab-card__eyebrow", lab.eyebrow));
       card.appendChild(Core.element("h3", "pq-lab-card__title", lab.title));
+      if (complete) card.appendChild(completeBadge());
       card.appendChild(Core.element("p", "pq-lab-card__summary", lab.summary));
       var meta = Core.element("p", "pq-lab-card__meta", hasScenes ? "已完成 " + prog.done + " / " + prog.total : "即将开放");
       var hint = Core.element("p", "pq-lab-card__hint");
@@ -323,6 +339,10 @@
     head.appendChild(Core.element("p", "pq-lab__summary", lab.summary));
     var prog = progress(state, lab);
     head.appendChild(Core.element("p", "pq-lab__progress", "已完成 " + prog.done + " / " + prog.total));
+    if (isComplete(state, lab)) {
+      head.setAttribute("data-pq-lab-complete", "true");
+      head.appendChild(completeBadge());
+    }
     section.appendChild(head);
 
     var unlocked = isUnlocked(state, lab);
@@ -596,7 +616,8 @@
       return;
     }
     var prog = progress(game.state, lab);
-    hint.textContent = lab.title + " · 已完成 " + prog.done + " / " + prog.total;
+    // 全部场景完成 → 提示只说「已完成」（不再报 n / n）；没完成时报进度
+    hint.textContent = lab.title + " · " + (prog.done === prog.total ? "已完成" : "已完成 " + prog.done + " / " + prog.total);
     btn.disabled = false;
     btn.textContent = prog.done === prog.total ? "再逛逛" : "进入";
     btn.addEventListener("click", function () {
@@ -618,6 +639,7 @@
     isUnlocked: isUnlocked,
     lockedHint: lockedHint,
     progress: progress,
+    isComplete: isComplete,
     showHub: showHub,
     sceneFrame: sceneFrame,
     recordAttempt: recordAttempt,

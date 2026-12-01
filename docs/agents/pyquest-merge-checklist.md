@@ -83,7 +83,7 @@ git commit                                          # 保留默认的 "Merge bra
 ```powershell
 uv sync --group dev
 uv run mkdocs build                        # 零 ERROR（既有 WARNING 为 LFS 指针 / 旧链接，与本次无关）
-uv run python sync-week-map.py --check     # 期望：OK: 4 类消费点与 week-map.json 一致，无漂移
+uv run python sync-week-map.py --check     # 期望：OK: 5 类消费点与 week-map.json 一致，无漂移（第五处 = campaign.js 的 WEEKMAP 区）
 uv run python linkcheck.py                 # 期望：只有 2 条既有误报（reveal notes-server ×2；innovation-report/ 为 CI 生成目录）
 uv run pytest                              # 全量：tests/game（game 标记）+ tests/pyquest（pyquest 标记）
 ```
@@ -109,7 +109,7 @@ uv run mkdocs build && uv run pytest tests/pyquest -m pyquest --browser chromium
 | 390×844 | `docs/agents/pyquest-screens/390x844.webp`（205 KB） | 同上（纵向重排） |
 
 - 03 号帧用真实路径触发：点地图上的小蟒 → 成就「蟒蛇彩蛋」解锁通知（顶栏中段、不吃指针事件）。06 号帧是 W01 重打后的结算页（无进度进步、不发金币），顺带带出「意外之喜」掉落通知。
-- **通知位置复核**：桌面视口通知落在标题栏中段、不遮任何面板；390px 竖屏下通知比标题栏宽，会在显示期间盖住屏幕第一行（地图工具条 / 结算页眉），可关闭、不挡点击——是否要在窄屏改到底部，请 lead 定夺。
+- **通知位置复核**：桌面视口通知落在标题栏中段、不遮任何面板；390px 竖屏下通知比标题栏宽，曾会在显示期间盖住屏幕第一行（地图工具条 / 结算页眉）——已定夺改到屏幕底部（悬在「横屏体验更佳」提示上方，achievements.css 的 ≤700px 媒体查询），拼图里的 390 宽 03 号帧为旧位置，重跑截图后更新。
 - PNG 原图（不入库）在 `test-results/screenshots/<宽>x<高>/`，由 `tests/pyquest/test_20_acceptance.py::test_viewport_screenshots_are_complete_without_horizontal_overflow` 生成；拼图用 `uv run --with pillow python tests/pyquest/contact_sheet.py`（Pillow 不进项目依赖，不动 uv.lock）。
 
 ## 5. 不要做的事

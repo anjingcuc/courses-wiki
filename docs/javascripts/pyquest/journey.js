@@ -45,7 +45,9 @@
 
   var Core = window.PyQuestCore;
   var Campaign = window.PyQuestCampaign;
+  var Questions = window.PyQuestQuestions; // 行内 `code` 渲染与题池 URL 都复用 questions.js（它在加载顺序上先于本文件）
   if (!Core || !Campaign) { console.error("[pyquest] core.js / campaign.js 未加载"); return; }
+  if (!Questions) { console.error("[pyquest] questions.js 未加载"); return; }
 
   var RATIO = 0.8;       // 看过 ≥80% 节拍
   var REWARD = 20;       // 首次完成课程旅程的进步奖励
@@ -167,19 +169,11 @@
     if (audio && typeof audio.play === "function") audio.play(name);
   }
 
-  /* ---------- 文本：textContent 为主，行内反引号 → <code> ---------- */
+  /* ---------- 文本：textContent 为主，行内反引号 → <code>（复用 questions.js 的 renderInline） ---------- */
 
-  function appendInline(parent, text) {
-    String(text == null ? "" : text).split(/(`[^`]*`)/).forEach(function (part) {
-      if (!part) return;
-      if (part.length > 1 && part.charAt(0) === "`" && part.charAt(part.length - 1) === "`") {
-        parent.appendChild(Core.element("code", "pq-inline-code", part.slice(1, -1)));
-      } else {
-        parent.appendChild(document.createTextNode(part));
-      }
-    });
-    return parent;
-  }
+  // 行内代码只认反引号对；样式类 pq-inline-code 由 journey.css 承担（试炼 / 裂隙的裸 <code> 走 trial.css）
+  var INLINE_CODE = "pq-inline-code";
+  function appendInline(parent, text) { return Questions.renderInline(parent, text, INLINE_CODE); }
 
   function paragraphs(container, text, className) {
     String(text == null ? "" : text).split("\n").forEach(function (line) {

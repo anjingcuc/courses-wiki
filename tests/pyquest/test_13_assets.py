@@ -52,7 +52,7 @@ def webp_size(path: Path) -> tuple[int, int]:
 
 
 def shipped_assets() -> list[Path]:
-    """进入构建产物的美术资产（tools/ 是生成脚本，不算资产）。"""
+    """进入构建产物的美术资产（生成脚本在 scripts/pyquest/，不属于 docs/，不会出现在这里）。"""
     return sorted(p for p in SITE_ASSETS.rglob("*") if p.is_file() and "tools" not in p.relative_to(SITE_ASSETS).parts)
 
 

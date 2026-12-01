@@ -250,6 +250,18 @@ body.pq-active .pq-root :where(h1, h2, h3, p, dl, dt, dd, nav, section) {
   .pq-rotate-hint {
     display: inline-flex;
   }
+  /* 弹窗（关卡面板 / 设置 / 课件弹层 / 试炼草稿确认…）变全屏覆盖层：遮罩固定到视口（盖过标题栏），弹窗铺满、无圆角与边框 */
+  .pq-root .pq-modal-backdrop {
+    position: fixed;
+    padding: 0;
+  }
+  .pq-root .pq-modal-backdrop .pq-modal {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
 }
 
 /* ---------- 按钮 ---------- */

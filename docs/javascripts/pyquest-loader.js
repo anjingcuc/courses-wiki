@@ -28,6 +28,7 @@
     "stylesheets/pyquest/base.css",
     "stylesheets/pyquest/menu.css",
     "stylesheets/pyquest/map.css",
+    "stylesheets/pyquest/art.css",
     "stylesheets/pyquest/map3d.css",
   ];
 
@@ -38,6 +39,7 @@
     "javascripts/pyquest/audio.js",
     "javascripts/pyquest/campaign.js",
     "javascripts/pyquest/map.js",
+    "javascripts/pyquest/art.js",
     "javascripts/pyquest/map3d.js",
   ];
 

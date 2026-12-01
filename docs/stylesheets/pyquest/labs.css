@@ -1,0 +1,457 @@
+/* ============================================================
+ * labs.css — 实验室：总览（8 张模块卡片）/ 实验室屏幕（场景列表）/ 场景屏幕
+ *             （操作区 + 侧栏：验证题、反馈、提示、解析、收尾动作）
+ * 所有元素都在 1600×900 逻辑坐标内排版，再由舞台整体缩放；
+ * 窄屏（≤700px）重排为纵向滚动列。规则只挂在 .pq-root 下。
+ * 标题/段落规则带 .pq-root + 元素名，以压过 Material 的 .md-typeset 默认排版。
+ * ============================================================ */
+
+/* ---------- 通用：屏幕标题 / eyebrow ---------- */
+.pq-labs,
+.pq-lab {
+  padding: 28px 36px;
+  gap: 18px;
+}
+.pq-root h2.pq-screen__title {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.pq-root p.pq-lab-card__eyebrow,
+.pq-root p.pq-lab__eyebrow {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--pq-accent, var(--pq-ink-soft));
+}
+
+/* ---------- 总览 ---------- */
+.pq-labs__head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 20px;
+  align-items: center;
+}
+.pq-labs__head > .pq-btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.pq-root p.pq-labs__lead {
+  font-size: 16px;
+  color: var(--pq-ink-soft);
+}
+.pq-labs__grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 18px;
+}
+.pq-lab-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px 16px;
+  border-radius: var(--pq-radius);
+  border: 1.5px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 6px 18px rgba(43, 29, 14, 0.08);
+  overflow: hidden;
+}
+.pq-lab-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 5px;
+  background: var(--pq-accent, var(--pq-forest));
+}
+.pq-root h3.pq-lab-card__title {
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.pq-root p.pq-lab-card__summary {
+  flex: 1;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--pq-ink-soft);
+}
+.pq-lab-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pq-lab-card__texts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pq-root p.pq-lab-card__meta {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--pq-forest);
+}
+.pq-root p.pq-lab-card__hint {
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-root p.pq-lab-card__hint:empty {
+  display: none;
+}
+.pq-lab-card.is-locked {
+  opacity: 0.68;
+  background: rgba(243, 231, 201, 0.35);
+}
+.pq-lab-card.is-locked::before {
+  background: var(--pq-rock);
+}
+.pq-lab-card.is-coming .pq-lab-card__meta {
+  color: var(--pq-ink-soft);
+  font-weight: 600;
+}
+
+/* ---------- 实验室屏幕：场景列表 ---------- */
+.pq-lab {
+  gap: 14px;
+}
+.pq-lab__head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 20px;
+  align-items: start;
+  padding-left: 18px;
+  border-left: 5px solid var(--pq-accent, var(--pq-forest));
+}
+.pq-lab__nav {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.pq-lab__head > .pq-lab__eyebrow,
+.pq-lab__head > h2,
+.pq-lab__head > .pq-lab__summary {
+  grid-column: 1;
+}
+.pq-root p.pq-lab__summary {
+  font-size: 16px;
+  color: var(--pq-ink-soft);
+}
+.pq-root p.pq-lab__progress {
+  grid-column: 2;
+  grid-row: 2 / span 3;
+  align-self: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--pq-forest);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pq-lab__scenes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(440px, 1fr));
+  grid-auto-rows: min-content;
+  gap: 16px;
+  align-content: start;
+}
+.pq-lab-scene {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: var(--pq-radius);
+  border: 1.5px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.5);
+}
+.pq-lab-scene__texts {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pq-root h3.pq-lab-scene__title {
+  font-size: 20px;
+  font-weight: 700;
+}
+.pq-root p.pq-lab-scene__brief {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--pq-ink-soft);
+}
+.pq-root p.pq-lab-scene__meta {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--pq-ink-soft);
+}
+.pq-lab-scene.is-done {
+  border-color: var(--pq-forest);
+}
+.pq-lab-scene.is-done .pq-lab-scene__meta {
+  color: var(--pq-forest);
+}
+.pq-lab-scene__hint {
+  padding: 0 14px;
+  border: 1.5px dashed var(--pq-gold-line);
+  border-radius: 12px;
+  background: rgba(227, 163, 59, 0.1);
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-root p.pq-lab__locked {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 场景屏幕：头 / 简报行 / 操作区 + 侧栏 ---------- */
+.pq-lab--scene {
+  padding: 18px 28px 22px;
+  gap: 12px;
+}
+.pq-lab-scene__head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 16px;
+  align-items: center;
+}
+.pq-lab-scene__head > .pq-btn {
+  grid-row: 1 / span 2;
+}
+.pq-lab-scene__head > h2,
+.pq-lab-scene__head > .pq-lab__eyebrow {
+  grid-column: 2;
+}
+.pq-lab--scene h2.pq-screen__title {
+  font-size: 26px;
+  letter-spacing: 0.03em;
+}
+.pq-lab-scene__briefrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.4);
+}
+.pq-root p.pq-lab-scene__brief {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.pq-lab-scene__scrollgroup {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.pq-lab-scene__scrollgroup .pq-btn {
+  min-height: 34px;
+  white-space: nowrap;
+}
+.pq-lab-scene__scrollnote {
+  font-size: 12px;
+  color: var(--pq-ink-soft);
+  white-space: nowrap;
+}
+.pq-lab-scene__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 440px;
+  gap: 18px;
+}
+.pq-lab-scene__challenge {
+  display: flex;
+  min-height: 0;
+  border-radius: var(--pq-radius);
+  border: 1.5px solid var(--pq-gold-line);
+  background: #fff;
+  overflow: hidden;
+}
+.pq-lab-demo {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.pq-lab-scene__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+.pq-lab-scene__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 验证题：原生 radio 组（方向键在组内移动），表单提交（Enter 也可提交） */
+.pq-lab-question {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pq-lab-question__set {
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.5);
+}
+.pq-lab-question__set legend {
+  padding: 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.pq-lab-question__set .pq-lab-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.pq-lab-question__set .pq-lab-opt:hover {
+  background: rgba(43, 29, 14, 0.05);
+}
+.pq-lab-question__set .pq-lab-opt:has(input:checked) {
+  border-color: var(--pq-forest);
+  background: rgba(47, 107, 58, 0.08);
+}
+.pq-lab-question__set .pq-lab-opt:has(input:disabled) {
+  cursor: default;
+  opacity: 0.8;
+}
+.pq-lab-question__set .pq-lab-opt input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--pq-forest);
+  cursor: inherit;
+}
+.pq-lab-question__submit {
+  width: 100%;
+}
+
+/* 反馈 / 提示 / 解析 / 收尾 */
+.pq-lab-scene__feedback {
+  min-height: 1.5em;
+  font-size: 16px;
+  font-weight: 700;
+}
+.pq-lab-scene__feedback:empty {
+  display: none;
+}
+.pq-lab-scene__feedback.is-pass {
+  color: var(--pq-forest);
+}
+.pq-lab-scene__feedback.is-fail {
+  color: var(--pq-danger);
+}
+.pq-root p.pq-lab-scene__hint {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px dashed var(--pq-gold-line);
+  background: rgba(227, 163, 59, 0.14);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pq-lab-scene__explanation {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border-left: 4px solid var(--pq-forest);
+  background: rgba(47, 107, 58, 0.08);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.pq-root h3.pq-lab-scene__explanation-title {
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pq-forest);
+}
+.pq-lab-scene__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.pq-lab-scene__actions:empty {
+  display: none;
+}
+
+/* ---------- 窄屏（≤700px）：纵向滚动列，屏幕随内容增高 ---------- */
+@media (max-width: 700px) {
+  .pq-labs,
+  .pq-lab,
+  .pq-lab--scene {
+    position: relative;
+    inset: auto;
+    min-height: 100%;
+    padding: 16px;
+  }
+  .pq-root h2.pq-screen__title {
+    font-size: 26px;
+  }
+  .pq-lab--scene h2.pq-screen__title {
+    font-size: 22px;
+  }
+  .pq-labs__grid {
+    grid-template-columns: 1fr;
+    grid-auto-rows: auto;
+  }
+  .pq-lab__head {
+    grid-template-columns: 1fr;
+  }
+  .pq-root p.pq-lab__progress {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .pq-lab__scenes {
+    grid-template-columns: 1fr;
+  }
+  .pq-lab-scene {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .pq-lab-scene__briefrow {
+    flex-direction: column;
+  }
+  .pq-lab-scene__scrollgroup {
+    align-items: flex-start;
+  }
+  .pq-lab-scene__scrollnote {
+    white-space: normal;
+  }
+  .pq-lab-scene__body {
+    grid-template-columns: 1fr;
+  }
+  .pq-lab-scene__challenge {
+    min-height: 340px;
+    height: 340px;
+  }
+  .pq-lab-scene__panel {
+    overflow: visible;
+  }
+}

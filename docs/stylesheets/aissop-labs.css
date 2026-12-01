@@ -1,0 +1,161 @@
+/* 《智域守望》实验室枢纽与文件签名鉴定所。 */
+.zg-labs {
+  overflow-y: auto;
+  padding: 34px 52px;
+  scrollbar-color: #35617b #091426;
+}
+.zg-lab-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 24px 0;
+}
+.zg-lab-heading h2,
+.zg-lab-card-heading h3 {
+  margin: 0;
+}
+.zg-lab-heading p {
+  max-width: 760px;
+  margin: 0;
+  color: #9db5d1;
+}
+.zg-lab-card {
+  padding: 28px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 18px;
+  background: rgba(8, 20, 39, 0.96);
+}
+.zg-lab-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.zg-lab-card-heading h3 {
+  color: #effdff;
+  font-size: 30px;
+}
+.zg-lab-card > p {
+  color: #a9bfd7;
+}
+.zg-lab-progress {
+  color: var(--zg-gold);
+  font-size: 26px;
+}
+.zg-lab-scene-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 24px;
+}
+.zg-root .zg-lab-scene {
+  display: grid;
+  gap: 12px;
+  min-height: 150px;
+  padding: 22px;
+  text-align: left;
+}
+.zg-lab-scene-number {
+  color: #8ca8c7;
+  font-size: 14px;
+  letter-spacing: 0.12em;
+}
+.zg-lab-scene strong {
+  font-size: 22px;
+}
+.zg-lab-incomplete {
+  color: #b7c8da;
+}
+.zg-lab-complete {
+  color: #83f4c5;
+}
+.zg-lab-balance {
+  color: var(--zg-gold);
+  font-size: 24px;
+  white-space: nowrap;
+}
+.zg-lab-challenge {
+  padding: 28px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 18px;
+  background: rgba(8, 20, 39, 0.96);
+}
+.zg-lab-challenge h3 {
+  margin: 14px 0;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.zg-lab-hex {
+  display: block;
+  padding: 20px;
+  border-left: 4px solid var(--zg-cyan);
+  border-radius: 10px;
+  color: #c7f9ff;
+  background: #030814;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 20px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.zg-lab-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 22px 0;
+}
+.zg-lab-feedback {
+  min-height: 30px;
+  font-weight: 800;
+}
+.zg-lab-feedback.is-wrong {
+  color: #ffadc0;
+}
+.zg-lab-feedback.is-correct {
+  color: #83f4c5;
+}
+.zg-lab-explanation {
+  color: #c4d8eb;
+  line-height: 1.7;
+}
+.zg-lab-inspector {
+  margin-top: 20px;
+  padding: 26px 28px;
+  border: 1px solid rgba(185, 135, 255, 0.38);
+  border-radius: 18px;
+  background: rgba(14, 17, 42, 0.96);
+}
+.zg-lab-inspector h3 {
+  margin: 0 0 10px;
+  font-size: 26px;
+}
+.zg-lab-inspector > p {
+  color: #b9cbe0;
+  line-height: 1.65;
+}
+.zg-lab-file-name {
+  margin-top: 18px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.zg-lab-file-hex:empty {
+  display: none;
+}
+.zg-lab-file-verdict.is-correct {
+  color: #83f4c5;
+}
+.zg-lab-file-verdict.is-wrong {
+  color: #ffadc0;
+}
+
+@media (max-width: 700px) {
+  .zg-lab-heading,
+  .zg-lab-card-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .zg-lab-scene-list,
+  .zg-lab-options {
+    grid-template-columns: 1fr;
+  }
+}

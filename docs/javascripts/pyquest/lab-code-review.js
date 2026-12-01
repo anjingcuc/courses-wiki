@@ -82,7 +82,7 @@
   var LINE_COUNT = LINES.length;
 
   function isLineNo(value) { return typeof value === "string" && /^[1-9]\d*$/.test(value) && Number(value) <= LINE_COUNT; }
-  function isPlainObject(value) { return typeof value === "object" && value !== null && !Array.isArray(value); }
+  var isPlainObject = Core.isPlainObject;
 
   // 草稿形状由场景自己校验：导入非法草稿即抛（labs 状态模块会调用）
   function validateDraft(scene, draft) {

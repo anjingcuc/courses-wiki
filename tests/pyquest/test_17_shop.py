@@ -193,7 +193,7 @@ def test_catalog_lists_every_gdd_item_with_fixed_price_and_cap_and_shelf(pyquest
 
 def test_economy_buy_rules_helpers_and_archive_validation(pyquest_page: Page, pyquest_url: str) -> None:
     """canBuy 的拒绝原因；buy 扣款入库、已满 / 金币不足不改档；addItem 受上限约束；consume 不产生负数；
-    armDouble 消耗一张并置标记、已装备 / 没卡时拒绝；wearSkin 只认已拥有的皮肤；applyStarBoost 四条规则
+    armDouble 消耗一张并置标记、已启用 / 没卡时拒绝；wearSkin 只认已拥有的皮肤；applyStarBoost 四条规则
     （未完成试炼 / 每关一次 / 只认原始 2 星 / 没卡）且 stars / perfect / unassistedStars 不动；
     validateArchive 拒绝 未知道具 / 负数 / 非整数 / 超上限 / 皮肤 id 进道具栏 / 皮肤重复 / 未知皮肤。"""
     open_game(pyquest_page, pyquest_url)
@@ -260,7 +260,7 @@ def test_economy_buy_rules_helpers_and_archive_validation(pyquest_page: Page, py
     assert out["skin"]["r"]["ok"] is True and out["skin"]["skins"] == ["default", "jade"] and out["skin"]["count"] == 1
     assert out["skin"]["can"]["reason"] == "full", "皮肤各 1：拥有即已满"
     assert out["wear"] == {"bad": False, "good": True, "active": "jade"}
-    assert out["arm1"] == {"r": {"ok": True, "reason": "", "message": "已装备双倍金币卡：下一次试炼结算 ×2"}, "armed": True, "left": 0}
+    assert out["arm1"] == {"r": {"ok": True, "reason": "", "message": "已启用双倍金币卡：下一次试炼结算 ×2"}, "armed": True, "left": 0}
     assert out["arm2"]["reason"] == "armed" and out["arm3"]["reason"] == "empty"
     assert out["boost"]["r"]["ok"] is True and out["boost"]["map"] == 3
     assert out["boost"]["best"] == {**TWO_STAR_BEST, "displayStars": 3, "starBoosted": True}, "只改 starBoosted / displayStars，原始成绩不动"
@@ -556,21 +556,22 @@ def hud_badge(page: Page):
 
 
 def test_double_coin_card_equipped_in_shop_shows_hud_badge_and_doubles_next_settlement(pyquest_page: Page, pyquest_url: str) -> None:
-    """1000 金币 → 买一张双倍金币卡（880）→「装备」：标题栏出现 ×2 标记、卡片显示「已装备」、卡从库存消耗、doubleArmed=true；
+    """1000 金币 → 买一张双倍金币卡（880）→「启用」：标题栏出现 ×2 标记、卡片显示「已启用」、卡从库存消耗、doubleArmed=true；
     回地图打 W01 全对：结算页 data-pq-doubled、金币 (70+60+40)×2 = 400 → 1280，标记随结算清掉；
-    再买一张装备后无进步重打（0 金币）也清掉标记。"""
+    再买一张启用后无进步重打（0 金币）也清掉标记。"""
     continue_with_archive(pyquest_page, pyquest_url, base_archive(coins=1000))
     region = open_shop_from_map(pyquest_page)
     expect(hud_badge(pyquest_page)).to_have_count(0)
     buy_button(pyquest_page, "double-coin").click()
     expect(region.locator("[data-pq-shop-balance]")).to_have_text("880")
     arm = item_card(pyquest_page, "double-coin").locator("button[data-pq-arm='double-coin']")
-    expect(arm).to_have_text("装备")
+    expect(arm).to_have_text("启用")
     arm.click()
-    expect(region.locator("[data-pq-status]")).to_contain_text("已装备")
+    expect(region.locator("[data-pq-status]")).to_contain_text("已启用")
     expect(hud_badge(pyquest_page)).to_be_visible()
     expect(hud_badge(pyquest_page)).to_have_text("×2")
-    expect(item_card(pyquest_page, "double-coin").locator(".pq-shop__tag.is-armed")).to_have_text("已装备 · 下次试炼 ×2")
+    expect(hud_badge(pyquest_page)).to_have_attribute("aria-label", "双倍金币卡已启用：下一次试炼结算金币 ×2")
+    expect(item_card(pyquest_page, "double-coin").locator(".pq-shop__tag.is-armed")).to_have_text("已启用 · 下次试炼 ×2")
     expect(item_card(pyquest_page, "double-coin").locator("[data-pq-owned]")).to_have_attribute("data-pq-owned", "0")
     archive = read_archive(pyquest_page)
     assert archive["doubleArmed"] is True and archive["inventory"] == {"double-coin": 0} and archive["coins"] == 880
@@ -587,7 +588,7 @@ def test_double_coin_card_equipped_in_shop_shows_hud_badge_and_doubles_next_sett
     archive = read_archive(pyquest_page)
     assert archive["doubleArmed"] is False and archive["coins"] == 1280
 
-    # 再装备一张后无进步重打：结算 0 金币，标记仍被消耗
+    # 再启用一张后无进步重打：结算 0 金币，标记仍被消耗
     result.get_by_role("button", name="返回地图", exact=True).click()
     open_shop_from_map(pyquest_page)
     buy_button(pyquest_page, "double-coin").click()

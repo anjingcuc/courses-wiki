@@ -1,5 +1,5 @@
 """T18 · 裂隙模式（GDD §9）：关卡面板「裂隙」在有试炼记录后开放 → 开始前可选 时间沙漏（+30 秒，放弃不退）与
-护盾装备（只在抵挡时消耗）→ 120 秒绝对倒计时（role=timer，最后 10 秒滴答音）→ 与上次试炼同一组 10 题重洗、
+护盾启用（只在抵挡时消耗）→ 120 秒绝对倒计时（role=timer，最后 10 秒滴答音）→ 与上次试炼同一组 10 题重洗、
 选择即锁定、答完才能手动提交、超时自动结算 → 「完成」= 全部作答（不论对错）：独立裂隙徽记与完成次数，
 不发金币、不改星级、不吃双倍；放弃不保存。
 
@@ -252,8 +252,9 @@ def back_to_map(page: Page) -> None:
 
 
 def test_rift_is_locked_on_a_fresh_level_and_opens_after_a_trial_attempt(pyquest_page: Page, pyquest_url: str) -> None:
-    """新档案：面板「裂隙」禁用、提示「完成试炼后开放」，PyQuestRift.start 不开屏；有试炼记录（attempts=1）后启用，
-    按钮与提示带徽记状态「未完成」；地图节点尚无 data-pq-rift 徽记。"""
+    """新档案：面板「裂隙」禁用、提示「完成试炼后开放」，PyQuestRift.start 不开屏，地图节点没有任何裂隙标记；
+    有试炼记录（attempts=1）后启用，按钮与提示带徽记状态「未完成」；地图节点亮起「可挑战」线稿角标（data-pq-rift="available"，
+    不是「done」的实心徽记）。"""
     start_game(pyquest_page, pyquest_url)
     panel = open_panel(pyquest_page, "w01")
     rift_btn = panel.locator("[data-pq-action='rift']")
@@ -264,11 +265,18 @@ def test_rift_is_locked_on_a_fresh_level_and_opens_after_a_trial_attempt(pyquest
     assert pyquest_page.evaluate("() => { PyQuestRift.start(PyQuestGame.active, 'w01'); return !!document.querySelector('[data-pq-rift]'); }") is False
     assert pyquest_page.evaluate("[PyQuestRift.isUnlocked(PyQuestGame.active.state, 'w01'), PyQuestRift.isUnlocked(PyQuestGame.active.state, 'w02')]") == [False, False]
     expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+    expect(node(pyquest_page, "w01")).not_to_have_attribute("data-pq-rift", re.compile(r"^(available|done)$"))
+    expect(node(pyquest_page, "w01").locator(".pq-node__rift")).to_be_hidden()
 
     continue_with_archive(pyquest_page, pyquest_url, base_archive({"w01": level_entry()}))
     assert pyquest_page.evaluate("PyQuestRift.isUnlocked(PyQuestGame.active.state, 'w01')") is True
-    expect(node(pyquest_page, "w01")).not_to_have_attribute("data-pq-rift", "done")
-    expect(node(pyquest_page, "w01").locator(".pq-node__rift")).to_be_hidden()
+    expect(node(pyquest_page, "w01")).to_have_attribute("data-pq-rift", "available")
+    glyph = node(pyquest_page, "w01").locator(".pq-node__rift")
+    expect(glyph).to_be_visible()
+    expect(glyph).to_have_attribute("role", "img")
+    expect(glyph).to_have_attribute("aria-label", "裂隙可挑战")
+    expect(node(pyquest_page, "w01")).to_have_attribute("aria-label", re.compile("，裂隙可挑战$"))
+    expect(node(pyquest_page, "w02"), "未打过试炼的节点没有裂隙标记").not_to_have_attribute("data-pq-rift", re.compile(r"^(available|done)$"))
     panel = open_panel(pyquest_page, "w01")
     rift_btn = panel.locator("[data-pq-action='rift']")
     expect(rift_btn).to_be_enabled()
@@ -288,7 +296,7 @@ def w01_supplement() -> list[dict]:
 
 
 def assert_untouched_by_rift(archive: dict, before: dict) -> None:
-    """裂隙不改星级、不发金币、不吃双倍：试炼记录 / 金币 / 双倍装备与开裂隙前完全一致。"""
+    """裂隙不改星级、不发金币、不吃双倍：试炼记录 / 金币 / 双倍启用标记与开裂隙前完全一致。"""
     assert archive["levels"]["w01"]["trial"] == before["levels"]["w01"]["trial"], "试炼记录（星级 / 次数 / 草稿）不变"
     assert archive["coins"] == before["coins"] and archive["doubleArmed"] == before["doubleArmed"]
     assert archive["settings"] == before["settings"]
@@ -297,8 +305,8 @@ def assert_untouched_by_rift(archive: dict, before: dict) -> None:
 def test_rift_counts_down_reshuffles_the_same_ten_questions_and_completes_without_coins_or_star_changes(pyquest_page: Page, pyquest_url: str) -> None:
     """有试炼记录的 W01（上次试炼的 10 题 = 补充题库 w01-s01…s10）：进入裂隙 → 倒计时 role=timer 从「剩余 2:00」随假时钟
     递减；裂隙里恰好是上次那 10 题（顺序与选项序重洗）；「提交」答完 10 题前禁用；全部作答后手动提交 → 「裂隙完成」、
-    徽记 +1（累计 1 次）、最佳答对 10；金币 / 星级 / 双倍装备与 HUD 不变；返回地图节点带裂隙徽记，面板显示「已完成 ×1」；
-    装备了护盾但没有答错 → 护盾不消耗。"""
+    徽记 +1（累计 1 次）、最佳答对 10；金币 / 星级 / 双倍启用标记与 HUD 不变；返回地图节点带裂隙徽记，面板显示「已完成 ×1」；
+    启用了护盾但没有答错 → 护盾不消耗。"""
     last_order = [q["id"] for q in w01_supplement()[:10]]
     archive = base_archive({"w01": level_entry(rift=None, last_order=last_order)}, inventory={"shield": 1})
     continue_with_archive(pyquest_page, pyquest_url, archive)
@@ -306,10 +314,10 @@ def test_rift_counts_down_reshuffles_the_same_ten_questions_and_completes_withou
     expect(coins_hud(pyquest_page)).to_have_text("90")
     section = enter_rift_prep(pyquest_page)
     expect(section.locator("[data-pq-rift-record]")).to_have_text("裂隙徽记 · 未完成")
-    expect(section.locator("[data-pq-item='shield']")).to_have_text("装备护盾（剩余 1）")
+    expect(section.locator("[data-pq-item='shield']")).to_have_text("启用护盾（剩余 1）")
     section.locator("[data-pq-item='shield']").click()
     expect(section.locator("[data-pq-item='shield']")).to_have_attribute("aria-pressed", "true")
-    assert read_archive(pyquest_page)["inventory"] == {"shield": 1}, "装备护盾不消耗，只在抵挡时消耗"
+    assert read_archive(pyquest_page)["inventory"] == {"shield": 1}, "启用护盾不消耗，只在抵挡时消耗"
     freeze_clock(pyquest_page)
     section.locator("[data-pq-action='start']").click()
 
@@ -445,8 +453,8 @@ def test_rift_timeout_auto_settles_partial_answers_without_completing(pyquest_pa
     assert after["drops"] == before["drops"] and after["rngState"] == before["rngState"], "未完成的裂隙不判定掉落、不推进种子"
     assert PyQuestRift_result(pyquest_page)["reason"] == "timeout"
     back_to_map(pyquest_page)
-    expect(node(pyquest_page, "w01")).not_to_have_attribute("data-pq-rift", "done")
-    expect(node(pyquest_page, "w01").locator(".pq-node__rift")).to_be_hidden()
+    expect(node(pyquest_page, "w01")).to_have_attribute("data-pq-rift", "available"), "超时未完成：仍是「可挑战」线稿角标，不是「done」徽记"
+    expect(node(pyquest_page, "w01").locator(".pq-node__rift")).to_have_attribute("aria-label", "裂隙可挑战")
 
 
 # ---------------------------------------------------------------- 时间沙漏 / 护盾 / 放弃
@@ -498,7 +506,8 @@ def test_hourglass_extends_the_deadline_and_is_consumed_even_when_abandoned(pyqu
     dialog = pyquest_page.get_by_role("dialog", name="放弃裂隙？", exact=True)
     dialog.get_by_role("button", name="放弃", exact=True).click()
     expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
-    expect(pyquest_page.locator(f"{GAME} [data-pq-rift]")).to_have_count(0)
+    expect(pyquest_page.locator(f"{GAME} section[data-pq-rift-stage]")).to_have_count(0), "裂隙屏幕已销毁"
+    expect(node(pyquest_page, "w01")).to_have_attribute("data-pq-rift", "available"), "放弃不记完成：节点仍是「可挑战」线稿角标"
     after = read_archive(pyquest_page)
     assert_untouched_by_rift(after, archive)
     assert after["inventory"] == {"hourglass": 1, "shield": 1}, "放弃不退还时间沙漏，护盾未抵挡不消耗"
@@ -517,28 +526,28 @@ def test_hourglass_extends_the_deadline_and_is_consumed_even_when_abandoned(pyqu
 
 
 def test_shield_absorbs_exactly_one_miss_counts_it_correct_and_is_consumed(pyquest_page: Page, pyquest_url: str) -> None:
-    """装备护盾后进入裂隙：第一次答错显示「护盾抵挡」、选项标为被抵挡、护盾状态变 used、库存 −1；
+    """启用护盾后进入裂隙：第一次答错显示「护盾抵挡」、选项标为被抵挡、护盾状态变 used、库存 −1；
     第二次答错就是普通答错（护盾只抵一次）；完成结算「答对 9 / 10」+「护盾抵挡 1 次」，bestCorrect = 9。"""
     archive = base_archive({"w01": level_entry()}, inventory={"shield": 1})
     continue_with_archive(pyquest_page, pyquest_url, archive)
     record_sfx(pyquest_page)
     section = enter_rift_prep(pyquest_page)
     shield = section.locator("[data-pq-item='shield']")
-    expect(shield).to_have_text("装备护盾（剩余 1）")
+    expect(shield).to_have_text("启用护盾（剩余 1）")
     expect(shield).to_have_attribute("aria-describedby", "pq-rift-shield-hint")
     expect(section.locator("#pq-rift-shield-hint")).to_contain_text("只在抵挡时消耗")
     shield.click()
-    expect(shield).to_have_text("已装备护盾")
-    assert read_archive(pyquest_page)["inventory"] == {"shield": 1}, "装备不消耗"
+    expect(shield).to_have_text("已启用护盾")
+    assert read_archive(pyquest_page)["inventory"] == {"shield": 1}, "启用不消耗"
     section.locator("[data-pq-item='shield']").click()
-    expect(shield).to_have_attribute("aria-pressed", "false"), "再点一次取消装备"
+    expect(shield).to_have_attribute("aria-pressed", "false"), "再点一次取消启用"
     shield.click()
     freeze_clock(pyquest_page)
     section.locator("[data-pq-action='start']").click()
 
     section = rift_region(pyquest_page)
     expect(section.locator("[data-pq-rift-shield]")).to_have_attribute("data-pq-rift-shield", "armed")
-    expect(section.locator("[data-pq-rift-shield]")).to_contain_text("护盾已装备")
+    expect(section.locator("[data-pq-rift-shield]")).to_contain_text("护盾已启用")
     answer(pyquest_page, False)  # 第一次答错：护盾抵挡
     feedback = section.locator("[data-pq-feedback]")
     expect(feedback).to_contain_text("护盾抵挡")

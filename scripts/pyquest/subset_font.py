@@ -7,7 +7,7 @@
 + 四个屏幕标题（地图 / 冒险档案 / 设置 / 关于）。改了地区名要同步这里并重新生成。
 
 用法（仓库根目录）：
-    uv run --with fonttools --with brotli python docs/pyquest/assets/tools/subset_font.py \
+    uv run --with fonttools --with brotli python scripts/pyquest/subset_font.py \
         --source <ZCOOLQingKeHuangYou-Regular.ttf> --out docs/pyquest/assets/fonts/pq-display.woff2
 """
 

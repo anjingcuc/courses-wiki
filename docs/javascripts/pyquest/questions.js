@@ -94,11 +94,12 @@
 
   /* ---------- 行内文本：只用 textContent；`code` → <code> ---------- */
 
-  function renderInline(parent, text) {
+  // className 可选：旅程节拍给行内代码挂 pq-inline-code（journey.css），试炼 / 裂隙用裸 <code>（trial.css 按容器选）
+  function renderInline(parent, text, className) {
     var parts = String(text === undefined || text === null ? "" : text).split("`");
     for (var i = 0; i < parts.length; i++) {
       if (!parts[i]) continue;
-      parent.appendChild(i % 2 ? Core.element("code", "", parts[i]) : document.createTextNode(parts[i]));
+      parent.appendChild(i % 2 ? Core.element("code", className || "", parts[i]) : document.createTextNode(parts[i]));
     }
     return parent;
   }

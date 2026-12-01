@@ -7,7 +7,7 @@ hide:
 
 <div class="pq-root" data-pyquest-game>
   <header class="pq-titlebar" data-pq-titlebar>
-    <span class="pq-logo" aria-label="蟒蛇远征">蟒蛇远征</span>
+    <span class="pq-logo">蟒蛇远征</span>
     <div class="pq-coins" data-pq-coins aria-live="polite" title="金币">
       <svg class="pq-coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#e3a33b" stroke="#2b1d0e" stroke-width="2"/><circle cx="12" cy="12" r="5.5" fill="none" stroke="#2b1d0e" stroke-width="2"/></svg>
       <span data-pq-coin-value>0</span>

@@ -9,8 +9,9 @@
  *     得到 <section class="pq-screen pq-<后缀>" role="region" aria-label>，再往里建 DOM；
  *     屏幕钩子（PyQuestCore.hooks.before/after("showXxx", fn)）由 this.show 自动跑。
  *   - 异步屏幕：用 var token = this.token 捕获，回调里 token !== this.token 即过期丢弃。
- *   - 标题栏金币：改完 archive.coins 后调用 game.renderHud()（它会跑 hooks.after('renderHud', fn)，
- *     与金币同栏的状态标记——如 #53 的双倍金币 ×2——在那里刷新）。
+ *   - 标题栏金币：金币只经 PyQuestCore.grantCoins / spendCoins 出入，它们会调用 PyQuestCore.onHudRefresh 登记的
+ *     刷新函数——本文件在加载时登记 game.renderHud()（它会跑 hooks.after('renderHud', fn)，与金币同栏的状态标记，
+ *     如 #53 的双倍金币 ×2，在那里刷新）。其他需要重绘标题栏的理由直接调 game.renderHud()。
  *   - 动效：archive.settings.reducedMotion 变化后调用 game.applyMotion()。
  *   - 地图：this.show("showMap", …) 已建好区域与「返回主菜单」，
  *     T03 通过 hooks.after("showMap", fn(game)) 渲染并移除 [data-pq-placeholder]。
@@ -406,9 +407,50 @@
       saveSettings();
       if (audio) audio.setMusic(checked);
     }));
+    // 皮肤（GDD §5）：列出已拥有的化身皮肤，穿戴动作走 PyQuestEconomy.wearSkin（集市同一个入口，不另写一份逻辑）；无档案时没有皮肤可换
+    if (this.state) panel.appendChild(buildSkinSection(this));
     if (!this.state) panel.appendChild(Core.element("p", "pq-settings__note", "开始游戏后，设置会随冒险档案一起保存。"));
     return panel;
   };
+
+  // 皮肤选择区：archive.skins ∪ default；穿戴中的那款 aria-pressed=true。换装后就地重建这一块并把焦点留在同一款上
+  function buildSkinSection(game) {
+    var art = window.PyQuestArt;
+    var section = Core.element("div", "pq-settings__skins");
+    section.setAttribute("role", "group");
+    section.setAttribute("aria-label", "皮肤");
+    section.setAttribute("data-pq-skin-picker", "");
+    section.appendChild(Core.element("p", "pq-settings__legend", "皮肤"));
+    section.appendChild(Core.element("p", "pq-settings__hint", "化身的装扮 · 纯装饰 · 新皮肤在集市购买"));
+    var list = Core.element("div", "pq-settings__skin-list");
+    var owned = game.state.skins.slice();
+    if (owned.indexOf("default") < 0) owned.unshift("default");
+    owned.forEach(function (key) {
+      var active = game.state.activeSkin === key;
+      var btn = Core.button("", "pq-skin-choice" + (active ? " is-active" : ""));
+      btn.setAttribute("data-pq-skin-choice", key);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      if (art && art.skinSvg) btn.appendChild(art.skinSvg(key, "pq-skin-choice__icon"));
+      var meta = art && art.skinMeta ? art.skinMeta(key) : { key: key, name: key };
+      btn.appendChild(Core.element("span", "pq-skin-choice__name", meta.name || key));
+      btn.appendChild(Core.element("span", "pq-skin-choice__state", active ? "穿戴中" : "穿戴"));
+      btn.addEventListener("click", function () { wearSkinFromSettings(game, key, section); });
+      list.appendChild(btn);
+    });
+    section.appendChild(list);
+    return section;
+  }
+
+  function wearSkinFromSettings(game, key, section) {
+    var Economy = window.PyQuestEconomy;
+    if (!Economy || typeof Economy.wearSkin !== "function" || !Economy.wearSkin(game.state, key)) return; // 未拥有的皮肤：wearSkin 拒绝，不改档
+    if (window.PyQuestAudio && typeof window.PyQuestAudio.play === "function") window.PyQuestAudio.play("unlock");
+    if (window.PyQuestMap && typeof window.PyQuestMap.refresh === "function") window.PyQuestMap.refresh(game); // 地图化身随之换装
+    var replacement = buildSkinSection(game);
+    section.replaceWith(replacement);
+    var again = replacement.querySelector('[data-pq-skin-choice="' + key + '"]');
+    if (again) again.focus();
+  }
 
   function buildSwitch(label, hint, checked, onChange) {
     var row = Core.element("div", "pq-switch");
@@ -482,4 +524,10 @@
       return this.active;
     },
   };
+
+  // 金币变动 → 标题栏刷新：依赖方向是 game.js → core.js，core.js 不能反向去摸 PyQuestGame.active，所以由这里登记
+  Core.onHudRefresh(function () {
+    var active = window.PyQuestGame && window.PyQuestGame.active;
+    if (active) active.renderHud();
+  });
 })();

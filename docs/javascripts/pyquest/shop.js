@@ -21,7 +21,7 @@
  *     button[data-pq-buy=<id>]   aria-disabled="true" + 旁注 [data-pq-reason=<id>]「金币不足」/「已满」
  *                                （不设 disabled：键盘仍能聚焦读到原因；按下只给提示，不改档）
  *     button[data-pq-wear=skin-<key>]「穿戴」（已拥有且未穿戴）→ archive.activeSkin → PyQuestMap.refresh
- *     button[data-pq-arm=double-coin]「装备」（已拥有且未装备）→ archive.doubleArmed（消耗一张）
+ *     button[data-pq-arm=double-coin]「启用」（已拥有且未启用）→ archive.doubleArmed（消耗一张）
  *   货架（available:false）：.pq-shop__soon「即将开放」，没有购买按钮
  *   [data-pq-status] role=status（购买成功）/ [data-pq-alert] role=alert（拒绝原因）
  *
@@ -55,7 +55,7 @@
   }
 
   /* ============================================================
-   * 标题栏 ×2 标记（双倍金币卡已装备）
+   * 标题栏 ×2 标记（双倍金币卡已启用）
    * ============================================================ */
 
   function renderDoubleBadge(game) {
@@ -69,7 +69,7 @@
     if (!coins || !coins.parentNode) return;
     badge = Core.element("span", "pq-hud-double", "×2");
     badge.setAttribute("data-pq-double-badge", "");
-    badge.title = "双倍金币卡已装备：下一次试炼结算金币 ×2";
+    badge.title = "双倍金币卡已启用：下一次试炼结算金币 ×2";
     badge.setAttribute("aria-label", badge.title);
     coins.parentNode.insertBefore(badge, coins.nextSibling);
   }
@@ -88,7 +88,7 @@
     if (amount) amount.textContent = String(state.coins);
   }
 
-  // 卡片的可变部分：持有数 / 购买按钮可用性 / 旁注 / 穿戴 · 装备动作
+  // 卡片的可变部分：持有数 / 购买按钮可用性 / 旁注 / 穿戴 · 启用动作
   function renderCardState(game, item, card) {
     var state = game.state;
     var owned = Economy.countOf(state, item.id);
@@ -121,9 +121,9 @@
       }
     }
     if (item.id === "double-coin" && (owned > 0 || state.doubleArmed)) {
-      if (state.doubleArmed) extra.appendChild(tag("is-armed", "已装备 · 下次试炼 ×2"));
+      if (state.doubleArmed) extra.appendChild(tag("is-armed", "已启用 · 下次试炼 ×2"));
       else {
-        var arm = Core.button("装备", "pq-btn pq-btn--sm");
+        var arm = Core.button("启用", "pq-btn pq-btn--sm");
         arm.setAttribute("data-pq-arm", item.id);
         arm.setAttribute("aria-describedby", "pq-shop-effect-" + item.id);
         arm.addEventListener("click", function () { armDouble(game, item, card); });
@@ -237,7 +237,7 @@
     section.setAttribute("data-pq-shop", "");
     var head = Core.element("header", "pq-shop__head");
     head.appendChild(Core.element("h2", "pq-screen__title pq-display", "集市"));
-    head.appendChild(Core.element("p", "pq-shop__lead", "补给站：价格固定、持有有上限；金币只能通过闯关获得，没有抽卡与折扣。"));
+    head.appendChild(Core.element("p", "pq-shop__lead", "价格固定、持有有上限；金币只能通过闯关获得，没有抽卡与折扣。"));
     head.appendChild(Core.button(returnTo === "menu" ? "返回主菜单" : "返回地图", "pq-btn pq-btn--ghost pq-btn--sm", function () {
       if (returnTo === "menu") game.showMenu(); else game.showMap();
     }));

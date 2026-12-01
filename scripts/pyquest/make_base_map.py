@@ -5,7 +5,7 @@
 大陆坐标就与 campaign.js 的节点坐标重新对齐（底图像素坐标即世界坐标）。
 
 用法（仓库根目录）：
-    uv run --with pillow python docs/pyquest/assets/tools/make_base_map.py --source <模型 png> \
+    uv run --with pillow python scripts/pyquest/make_base_map.py --source <模型 png> \
         --out docs/pyquest/assets/map/continent.webp [--debug <叠加节点坐标的检查图 png>]
 
 体积：GDD/工单要求底图 ≤ 1.5 MB；超出时逐级降低 WebP 质量直到达标。
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[2]
 WORLD = (2560, 4320)
 PAD_TOP, PAD_BOTTOM, PADDED_H = 115, 116, 4551  # 与 render_continent_reference 的补边一致
 MAX_BYTES = 1_500_000

@@ -25,6 +25,11 @@
  *   ensureState    —— 幂等补形：缺失字段补默认值，不抛错（每次读档后调用）
  *   validateArchive —— 导入即抛：非法形状 throw（建议 throw PyQuestCore.ValidationError）
  *   核心的 ensureArchiveShape / validateArchive 会按注册顺序串联所有模块。
+ *   PyQuestCore.isPlainObject(value) / PyQuestCore.isUint(value) —— 档案形状判断，全部模块共用，不要各自重写一份
+ *
+ * HUD 刷新登记
+ *   PyQuestCore.onHudRefresh(fn) → 取消函数。grantCoins / spendCoins 改完金币后调用全部已登记的 fn
+ *   （game.js 用它把标题栏刷新接进来：core.js 不能反向去摸 window.PyQuestGame.active）。
  *
  * 随机数
  *   PyQuestCore.random(archive) → [0,1) 浮点；PyQuestCore.randInt(archive, n) → 0..n-1
@@ -70,14 +75,17 @@
   function isUint(value) {
     return typeof value === "number" && isFinite(value) && value >= 0 && Math.floor(value) === value;
   }
+  // 上面两个是全部状态模块共用的档案形状判断；模块里不要各自再写一份（PyQuestCore.isUint / isPlainObject）
   function nowIso() { return new Date().toISOString(); }
 
   /* ---------- 屏幕钩子 ---------- */
 
   // showLevelPanel 由 map.js 在地图之上弹关卡面板时触发（钩子参数是上下文对象，见 map.js 头注释）；
   // showLabs / showLab 由 labs.js 装到 Game.prototype 上（实验室总览 / 实验室屏幕）；
-  // showRift / showRiftResult 是 rift.js 经 Game#show 建屏时跑的钩子名（裂隙准备 / 进行 / 结算）
-  var SCREEN_NAMES = ["showMenu", "showMap", "showArchive", "showSettings", "showAbout", "showLevelPanel", "showLabs", "showLab", "showJourney", "showShop", "showRift", "showRiftResult", "showHall"];
+  // showTrial / showResult 由 trial.js、showRift / showRiftResult 由 rift.js、showShop 由 shop.js、showHall 由 achievements.js
+  // 经 Game#show 建屏时跑（约定：方法名即钩子名）。deck-skin.js 按这张表给每个屏幕注册「离开时关掉课件弹层」，
+  // 漏登记的屏幕就不会自动关——新增屏幕必须登记。
+  var SCREEN_NAMES = ["showMenu", "showMap", "showArchive", "showSettings", "showAbout", "showLevelPanel", "showLabs", "showLab", "showJourney", "showTrial", "showResult", "showShop", "showRift", "showRiftResult", "showHall"];
 
   function createHooks() {
     var registry = { before: {}, after: {} };
@@ -305,10 +313,21 @@
 
   /* ---------- 金币唯一出入口（所有模块只通过这两个函数改 coins） ---------- */
 
+  // 金币变动后要刷新标题栏，但 core.js 不认识 Game（game.js 依赖 core.js，不能反向 reach-through window.PyQuestGame.active）：
+  // game.js 在模块加载时登记一个刷新函数；返回取消函数，行为与直接调 game.renderHud() 一致
+  var hudRefreshers = [];
+  function onHudRefresh(fn) {
+    if (typeof fn !== "function") throw new TypeError("onHudRefresh 需要函数");
+    hudRefreshers.push(fn);
+    return function off() {
+      var i = hudRefreshers.indexOf(fn);
+      if (i >= 0) hudRefreshers.splice(i, 1);
+    };
+  }
   function refreshHud() {
-    if (window.PyQuestGame && window.PyQuestGame.active && typeof window.PyQuestGame.active.renderHud === "function") {
-      window.PyQuestGame.active.renderHud();
-    }
+    hudRefreshers.slice().forEach(function (fn) {
+      try { fn(); } catch (error) { console.error("[pyquest] onHudRefresh", error); }
+    });
   }
 
   function grantCoins(state, amount) {
@@ -482,6 +501,9 @@
     hooks: hooks,
     registerStateModule: registerStateModule,
     stateModules: function () { return stateModules.slice(); },
+    isPlainObject: isPlainObject,
+    isUint: isUint,
+    onHudRefresh: onHudRefresh,
 
     random: random,
     randInt: randInt,

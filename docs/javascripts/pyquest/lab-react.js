@@ -23,7 +23,7 @@
   var Labs = window.PyQuestLabs;
   if (!Core || !Labs) { console.error("[pyquest] core.js / labs.js 未加载"); return; }
 
-  function isUint(value) { return typeof value === "number" && isFinite(value) && value >= 0 && Math.floor(value) === value; }
+  var isUint = Core.isUint;
   function bad(message) { return new Error("草稿" + message); }
   function play(name) {
     var Audio = window.PyQuestAudio;

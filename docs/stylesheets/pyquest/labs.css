@@ -86,6 +86,31 @@
   justify-content: space-between;
   gap: 12px;
 }
+/* 「已全部完成」徽章（GDD §11 实验室全完成点亮徽章）：总览卡片右上角；实验室屏幕头部在标题列下方 */
+.pq-lab-complete {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--pq-forest);
+  background: rgba(47, 107, 58, 0.12);
+  color: var(--pq-forest);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.pq-lab-card > .pq-lab-complete {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+}
+.pq-lab__head > .pq-lab-complete {
+  grid-column: 1;
+  justify-self: start;
+  margin-top: 4px;
+}
 .pq-lab-card__texts {
   display: flex;
   flex-direction: column;

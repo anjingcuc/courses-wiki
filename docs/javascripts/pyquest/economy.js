@@ -16,9 +16,10 @@
  *
  * PyQuestEconomy.settleTrial(state, levelId, { correct, total, assisted }) → 结果对象
  *   写 levels[levelId].trial.best（GDD §13）并**只调用一次** grantCoins：
- *     首次试炼（之前 attempts === 0）：20 + 5×答对（首通奖励已含各档星级，不再叠加）
- *     重打：只发进步 —— (答对 − 之前最佳答对)×5 的正差；首达 ≥2★ +30；首达 ≥3★ +60；
- *           首次完美通关 +40（1★ 直跳 3★ 两档首达都发）
+ *     基础：首次试炼（之前 attempts === 0）20 + 5×答对；重打只发进步 —— (答对 − 之前最佳答对)×5 的正差
+ *     里程碑（首通与重打都发，与「更新前的最佳」比较，首次达成即发）：
+ *       首达 ≥2★ +30；首达 ≥3★ +60（1★ 直跳 3★ 两档都发）；首次完美通关 +40
+ *       星级奖金按 stars 算，协助通关照发；完美奖金只给无协助满分
  *     state.doubleArmed 为真：整次所得 ×2，随后清掉标记（卡在结算时消耗）
  *   best 的语义是「最佳一次」：按 (星级, 答对, 无协助) 字典序比较，更好的那次替换
  *   correct/total/stars/perfect/assisted；unassistedStars 单调取最大；displayStars 重算。
@@ -85,17 +86,16 @@
 
     var firstAttempt = !(best.attempts > 0);
     var breakdown = { firstAttempt: 0, improvement: 0, twoStar: 0, threeStar: 0, perfect: 0 };
-    var earn = 0;
-    if (firstAttempt) {
-      breakdown.firstAttempt = RULES.firstAttempt + RULES.perCorrect * correct;
-      earn = breakdown.firstAttempt;
-    } else {
-      breakdown.improvement = Math.max(0, correct - (Number(best.correct) || 0)) * RULES.perCorrect;
-      if (stars >= 2 && best.stars < 2) breakdown.twoStar = RULES.twoStar;
-      if (stars >= 3 && best.stars < 3) breakdown.threeStar = RULES.threeStar;
-      if (perfect && !best.perfect) breakdown.perfect = RULES.perfect;
-      earn = breakdown.improvement + breakdown.twoStar + breakdown.threeStar + breakdown.perfect;
-    }
+    // 基础：首通 20 + 5×答对；重打只发进步差
+    if (firstAttempt) breakdown.firstAttempt = RULES.firstAttempt + RULES.perCorrect * correct;
+    else breakdown.improvement = Math.max(0, correct - (Number(best.correct) || 0)) * RULES.perCorrect;
+    // 里程碑奖金：每次结算都与「更新前的最佳」比较，首次达成就发——首通与重打一视同仁，
+    // 否则首战就拿 3★ 完美的学生永远拿不到 +60/+40，反而比先考差再进步的学生挣得少。
+    // 2★ / 3★ 按星级算（协助通关照发）；完美奖金只给无协助的满分（perfect 本身已排除 assisted）。
+    if (stars >= 2 && best.stars < 2) breakdown.twoStar = RULES.twoStar;
+    if (stars >= 3 && best.stars < 3) breakdown.threeStar = RULES.threeStar;
+    if (perfect && !best.perfect) breakdown.perfect = RULES.perfect;
+    var earn = breakdown.firstAttempt + breakdown.improvement + breakdown.twoStar + breakdown.threeStar + breakdown.perfect;
 
     var improved = rankOf(stars, correct, assisted) > rankOf(best.stars, best.correct, best.assisted);
     best.attempts = (Number(best.attempts) || 0) + 1;

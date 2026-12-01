@@ -224,9 +224,9 @@ def back_to_map(page: Page) -> None:
 
 
 def test_economy_settle_trial_follows_gdd_star_and_coin_rules(pyquest_page: Page, pyquest_url: str) -> None:
-    """starsFor：完成 1 星、≥70% 2 星、≥90% 3 星（阈值取整，7/10 是 2 星不是 3 星）；首次 20+5×答对；
-    重打只发正差 + 首达 2★/3★ + 首次完美；更差的重打不改最佳记录；双倍金币卡整次 ×2 并消耗；
-    结算后档案通过 validateArchive。"""
+    """starsFor：完成 1 星、≥70% 2 星、≥90% 3 星（阈值取整，7/10 是 2 星不是 3 星）；基础：首次 20+5×答对、重打只发正差；
+    里程碑 +30/+60/+40 首通与重打都在首次达成时发（1★ 直跳 3★ 两档都发）；更差的重打不改最佳记录；
+    协助通关照发星级奖金、不发完美奖金；双倍金币卡整次 ×2 并消耗；结算后档案通过 validateArchive。"""
     open_game(pyquest_page, pyquest_url)
     result = pyquest_page.evaluate(
         """() => {
@@ -256,26 +256,30 @@ def test_economy_settle_trial_follows_gdd_star_and_coin_rules(pyquest_page: Page
         }"""
     )
     assert result["stars"] == [3, 3, 2, 2, 1, 1, 1, 0, 3, 3, 1, 2]
+    # 首通 7/10 → 2 星：基础 20 + 5×7，加首达 2★ +30（首通与重打一视同仁）
     assert result["first"] == {
-        "coins": 55, "stars": 2, "perfect": False, "first": True, "levelId": "w01",
-        "breakdown": {"firstAttempt": 55, "improvement": 0, "twoStar": 0, "threeStar": 0, "perfect": 0},
+        "coins": 85, "stars": 2, "perfect": False, "first": True, "levelId": "w01",
+        "breakdown": {"firstAttempt": 55, "improvement": 0, "twoStar": 30, "threeStar": 0, "perfect": 0},
         "best": {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 7, "total": 10, "stars": 2, "displayStars": 2, "unassistedStars": 2, "attempts": 1},
-    }, "首通：20 + 5×7 = 55，不叠加首达星级 / 完美奖金"
+    }
     # 更差的重打：最佳记录不变、金币不变，只累计次数
     assert result["worse"] == {
-        "coins": 55, "earned": 0,
+        "coins": 85, "earned": 0,
         "best": {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 7, "total": 10, "stars": 2, "displayStars": 2, "unassistedStars": 2, "attempts": 2},
     }
-    assert result["better"]["coins"] == 170 and result["better"]["earned"] == 115
+    # 2★ 首通后重打全对：进步 (10−7)×5 + 首达 3★ +60 + 首次完美 +40
+    assert result["better"]["coins"] == 200 and result["better"]["earned"] == 115
     assert result["better"]["breakdown"] == {"firstAttempt": 0, "improvement": 15, "twoStar": 0, "threeStar": 60, "perfect": 40}
     assert result["better"]["best"] == {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 10, "total": 10, "stars": 3, "perfect": True, "displayStars": 3, "unassistedStars": 3, "attempts": 3}
-    assert result["again"] == {"coins": 170, "earned": 0, "attempts": 4}, "无进步的重打不发金币"
+    assert result["again"] == {"coins": 200, "earned": 0, "attempts": 4}, "无进步的重打不发金币"
+    # 协助通关 5/10 首通：基础 45，双倍卡整次 ×2 = 90；星级奖金按星级算、完美奖金只给无协助满分
     assert result["doubled"] == {
-        "coins": 260, "earned": 90, "doubled": True, "armed": False, "levelId": "w02",
+        "coins": 290, "earned": 90, "doubled": True, "armed": False, "levelId": "w02",
         "best": {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 5, "total": 10, "stars": 1, "displayStars": 1, "assisted": True, "attempts": 1},
     }
-    assert result["jump"]["earned"] == 40 + 30 + 60 + 40 and result["jump"]["breakdown"] == {"firstAttempt": 0, "improvement": 40, "twoStar": 30, "threeStar": 60, "perfect": 40}, "1★ 直跳 3★ 完美：进步差 + 两档首达 + 首次完美"
-    assert result["jump"]["coins"] == 260 + (20 + 2 * 5) + (40 + 30 + 60 + 40)
+    # 1★ 首通 2/10（30）后直跳 3★ 完美：进步差 40 + 两档首达 90 + 首次完美 40 = 170
+    assert result["jump"]["earned"] == 40 + 30 + 60 + 40 and result["jump"]["breakdown"] == {"firstAttempt": 0, "improvement": 40, "twoStar": 30, "threeStar": 60, "perfect": 40}
+    assert result["jump"]["coins"] == 290 + (20 + 2 * 5) + (40 + 30 + 60 + 40)
     assert result["valid"] == "ok"
 
 
@@ -361,7 +365,7 @@ def test_question_adapter_parses_quiz_json_and_builds_every_week_pool(pyquest_pa
 
 def test_w01_real_pool_all_correct_gives_three_stars_perfect_coins_and_unlocks_w02(pyquest_page: Page, pyquest_url: str) -> None:
     """新档案 W01：面板里「试炼」已启用 → 10 题全对（题干与答案取自真实题池）→ 每答对一题剩余 Bug 幻影减一 →
-    结算 3 星 + 完美通关、金币 +70（20 + 5×10）、HUD 同步；返回地图 W01 精通三星、W02 可挑战。"""
+    结算 3 星 + 完美通关、金币 +200（20 + 5×10 + 首达 3★ 60 + 首次完美 40）、HUD 同步；返回地图 W01 精通三星、W02 可挑战。"""
     start_game(pyquest_page, pyquest_url)
     record_sfx(pyquest_page)
     expect(coins_hud(pyquest_page)).to_have_text("0")
@@ -403,17 +407,18 @@ def test_w01_real_pool_all_correct_gives_three_stars_perfect_coins_and_unlocks_w
     expect(result.locator("[data-pq-stars] .pq-result__star[data-pq-star='on']")).to_have_count(3)
     expect(result.locator(".pq-result__badge.is-perfect")).to_have_text("完美通关")
     expect(result).to_contain_text("格式化了 10 只 Bug 幻影")
-    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "70")
-    expect(result.locator("[data-pq-coin-count]")).to_have_text("+70")
+    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "200")
+    expect(result.locator("[data-pq-coin-count]")).to_have_text("+200")
+    expect(result.locator(".pq-result__breakdown")).to_have_text("首次试炼 70 · 首达 2 星 +30 · 首达 3 星 +60 · 首次完美通关 +40"), "0→3★ 两档首达都发：与先 2★ 再全对的 85 + 115 = 200 同酬"
     expect(result.locator("[data-pq-drop]")).to_have_count(1), "#55 掉落的挂载点"
     expect(result.locator("[data-pq-tip]")).to_be_visible()
     expect(result.locator("[data-pq-tip]")).to_contain_text("课堂小贴士")
-    expect(coins_hud(pyquest_page)).to_have_text("70")
+    expect(coins_hud(pyquest_page)).to_have_text("200")
     assert {"correct", "star", "coin"} <= sfx_played(pyquest_page) and "wrong" not in sfx_played(pyquest_page), "音效：答对拨弦、星星琶音、金币叮"
     assert "成绩构成" not in result.inner_text() and "评分比例" not in result.inner_text()
 
     archive = read_archive(pyquest_page)
-    assert archive["coins"] == 70 and archive["levelId"] == "w01"
+    assert archive["coins"] == 200 and archive["levelId"] == "w01"
     best = archive["levels"]["w01"]["trial"]["best"]
     assert best == {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 10, "total": 10, "stars": 3, "perfect": True,
                     "displayStars": 3, "unassistedStars": 3, "attempts": 1}
@@ -426,7 +431,7 @@ def test_w01_real_pool_all_correct_gives_three_stars_perfect_coins_and_unlocks_w
     expect(node(pyquest_page, "w01")).to_have_class(re.compile(r"\bis-mastered\b"))
     expect(node(pyquest_page, "w01").locator(".pq-node__stars [data-pq-star='on']")).to_have_count(3)
     expect(node(pyquest_page, "w02")).to_have_class(re.compile(r"\bis-available\b"))
-    expect(coins_hud(pyquest_page)).to_have_text("70")
+    expect(coins_hud(pyquest_page)).to_have_text("200")
 
 
 def run_trial(page: Page, plan: list[bool]):
@@ -439,8 +444,8 @@ def run_trial(page: Page, plan: list[bool]):
 
 
 def test_three_wrong_gives_two_stars_then_replay_all_correct_pays_exact_improvement_and_bonuses(pyquest_page: Page, pyquest_url: str) -> None:
-    """首战 7/10 → 2 星、金币 55、W01 已通关两星、W02 开放；「再试一次」全对 → 进步 (10−7)×5 + 首达 3★ +60 + 首次完美 +40
-    = +115，HUD 170；第三次全对无进步 → +0；W01 精通三星。"""
+    """首战 7/10 → 2 星、金币 55 + 首达 2★ 30 = 85、W01 已通关两星、W02 开放；「再试一次」全对 → 进步 (10−7)×5 + 首达 3★ +60 + 首次完美 +40
+    = +115，HUD 200；第三次全对无进步 → +0；W01 精通三星。"""
     start_game(pyquest_page, pyquest_url)
     record_sfx(pyquest_page)
     enter_trial(pyquest_page)
@@ -450,9 +455,10 @@ def test_three_wrong_gives_two_stars_then_replay_all_correct_pays_exact_improvem
     expect(result.locator(".pq-result__badge.is-perfect")).to_have_count(0)
     expect(result).to_contain_text("3 只溜走了")
     assert "wrong" in sfx_played(pyquest_page), "答错闷响"
-    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "55")
-    expect(result.locator("[data-pq-coin-count]")).to_have_text("+55")
-    expect(coins_hud(pyquest_page)).to_have_text("55")
+    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "85")
+    expect(result.locator("[data-pq-coin-count]")).to_have_text("+85")
+    expect(result.locator(".pq-result__breakdown")).to_have_text("首次试炼 55 · 首达 2 星 +30")
+    expect(coins_hud(pyquest_page)).to_have_text("85")
     best = read_archive(pyquest_page)["levels"]["w01"]["trial"]["best"]
     assert best == {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 7, "total": 10, "stars": 2, "displayStars": 2, "unassistedStars": 2, "attempts": 1}
 
@@ -467,7 +473,7 @@ def test_three_wrong_gives_two_stars_then_replay_all_correct_pays_exact_improvem
     expect(result.locator(".pq-result__badge.is-perfect")).to_have_text("完美通关")
     expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "115")
     expect(result.locator(".pq-result__breakdown")).to_have_text("刷新最佳 +15 · 首达 3 星 +60 · 首次完美通关 +40")
-    expect(coins_hud(pyquest_page)).to_have_text("170")
+    expect(coins_hud(pyquest_page)).to_have_text("200"), "先考差再进步的学生与首战全对的学生最终同酬"
     best = read_archive(pyquest_page)["levels"]["w01"]["trial"]["best"]
     assert best == {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 10, "total": 10, "stars": 3, "perfect": True, "displayStars": 3, "unassistedStars": 3, "attempts": 2}
 
@@ -478,7 +484,7 @@ def test_three_wrong_gives_two_stars_then_replay_all_correct_pays_exact_improvem
     expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "0")
     expect(result.locator("[data-pq-coin-count]")).to_have_text("0")
     expect(result).to_contain_text("没有刷新最佳成绩")
-    expect(coins_hud(pyquest_page)).to_have_text("170")
+    expect(coins_hud(pyquest_page)).to_have_text("200")
     assert read_archive(pyquest_page)["levels"]["w01"]["trial"]["best"]["attempts"] == 3
 
     back_to_map(pyquest_page)
@@ -502,19 +508,19 @@ def test_five_wrong_gives_one_star_and_still_unlocks_next_level(pyquest_page: Pa
 
 
 def test_double_coin_card_doubles_whole_settlement_and_is_consumed_with_animated_result(pyquest_page: Page, pyquest_url: str) -> None:
-    """档案里 doubleArmed：首战全对 70×2 = +140（结算页标出双倍），标记随后清掉；不模拟动效减弱——
+    """档案里 doubleArmed：首战全对 (70 + 60 + 40)×2 = +400（结算页标出双倍），标记随后清掉；不模拟动效减弱——
     结算页按 幻影清场 → 星级 → 金币逐枚 的动画走到终值。"""
     continue_with_archive(pyquest_page, pyquest_url, base_archive(doubleArmed=True), reduced_motion=False)
     enter_trial(pyquest_page)
     result = run_trial(pyquest_page, [True] * 10)
     expect(result).to_have_attribute("data-pq-doubled", "")
-    expect(result.locator("[data-pq-coin-count]")).to_have_text("+140", timeout=10_000)
+    expect(result.locator("[data-pq-coin-count]")).to_have_text("+400", timeout=10_000)
     expect(result.locator("[data-pq-stars] .pq-result__star[data-pq-star='on']")).to_have_count(3, timeout=10_000)
     expect(result.locator("[data-pq-beat='phantoms'] .pq-bug.is-formatted")).to_have_count(10)
     expect(result.locator("[data-pq-beat='tip']")).to_have_class(re.compile(r"\bis-in\b"), timeout=10_000)
-    expect(coins_hud(pyquest_page)).to_have_text("140")
+    expect(coins_hud(pyquest_page)).to_have_text("400")
     archive = read_archive(pyquest_page)
-    assert archive["doubleArmed"] is False and archive["coins"] == 140
+    assert archive["doubleArmed"] is False and archive["coins"] == 400
     assert archive["levels"]["w01"]["trial"]["best"]["perfect"] is True
 
 
@@ -613,7 +619,8 @@ def test_aborting_the_deck_source_still_starts_the_trial_from_the_remaining_pool
 
 def test_solve_card_hides_two_wrong_options_marks_assisted_and_blocks_perfect(pyquest_page: Page, pyquest_url: str) -> None:
     """档案里有 2 张解题卡：按钮可用 → 排除两个错误项（正确项仍在）、库存 −1、草稿 assisted；两张用完后按钮禁用；
-    全对也只得 3 星 + 协助通关，不是完美通关；best.perfect=false / assisted=true / unassistedStars=0；金币仍按首通 70。"""
+    全对也只得 3 星 + 协助通关，不是完美通关；best.perfect=false / assisted=true / unassistedStars=0；
+    金币 = 首通 70 + 首达 2★ 30 + 首达 3★ 60 = 160（星级奖金照发），没有完美奖金 40。"""
     continue_with_archive(pyquest_page, pyquest_url, json.loads((FIXTURES / "archive-w01-solve-card.json").read_text(encoding="utf-8")))
     section = enter_trial(pyquest_page)
     solve = section.locator("[data-pq-item='solve-card']")
@@ -651,7 +658,8 @@ def test_solve_card_hides_two_wrong_options_marks_assisted_and_blocks_perfect(py
     expect(result).not_to_have_attribute("data-pq-perfect", "")
     expect(result).to_contain_text("协助通关")
     expect(result.locator(".pq-result__badge.is-perfect")).to_have_count(0)
-    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "70")
+    expect(result.locator("[data-pq-coins]")).to_have_attribute("data-pq-coins", "160")
+    expect(result.locator(".pq-result__breakdown")).to_have_text("首次试炼 70 · 首达 2 星 +30 · 首达 3 星 +60")
     best = read_archive(pyquest_page)["levels"]["w01"]["trial"]["best"]
     assert best == {**GDD_LEVEL_SHAPE["trial"]["best"], "correct": 10, "total": 10, "stars": 3, "perfect": False,
                     "displayStars": 3, "unassistedStars": 0, "assisted": True, "attempts": 1}
@@ -705,10 +713,10 @@ def test_keyboard_only_playthrough_from_map_to_result_with_hud_coins(pyquest_pag
     result = page.get_by_role("region", name="试炼结算", exact=True)
     expect(result).to_be_visible()
     expect(result.get_by_role("button", name="返回地图", exact=True)).to_be_focused()
-    expect(coins_hud(page)).to_have_text("70")
+    expect(coins_hud(page)).to_have_text("200")
     page.keyboard.press("Enter")
     expect(page.get_by_role("region", name="地图", exact=True)).to_be_visible()
-    expect(coins_hud(page)).to_have_text("70")
+    expect(coins_hud(page)).to_have_text("200")
 
 
 def test_narrow_viewport_stacks_options_and_result_without_horizontal_overflow(pyquest_page: Page, pyquest_url: str) -> None:

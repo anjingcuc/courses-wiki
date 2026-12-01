@@ -43,7 +43,9 @@
   }
 
   function ensureArchiveShape(state) {
-    return window.ZhiyuStarboost.ensureState(window.ZhiyuEconomy.ensureState(state));
+    window.ZhiyuEconomy.ensureState(state);
+    if (window.ZhiyuRift) window.ZhiyuRift.ensureState(state);
+    return window.ZhiyuStarboost.ensureState(state);
   }
 
   function freshArchive() {
@@ -149,6 +151,7 @@
         validateProgress(value.levels[levelId], levelId);
       });
     }
+    if (window.ZhiyuRift) window.ZhiyuRift.validateArchive(value);
     return value;
   }
 
@@ -355,7 +358,7 @@
       return (index ? "L" : "M") + point.x + " " + point.y;
     }).join(" ");
     shape("path", { d: routePath, fill: "none", stroke: "#54f4ff", "stroke-width": "5", "stroke-dasharray": "12 14", opacity: "0.55" });
-    window.ZhiyuCampaign.order.forEach(function (levelId) {
+    window.ZhiyuCampaign.nodeOrder.forEach(function (levelId) {
       var level = window.ZhiyuCampaign.get(levelId);
       var x = level.svg.x;
       var y = level.svg.y;
@@ -373,6 +376,18 @@
       } else if (level.visual === "repair") {
         shape("circle", { cx: x, cy: y, r: 29, fill: "none", stroke: color, "stroke-width": 9 });
         shape("path", { d: "M" + (x - 18) + " " + y + " H" + (x + 18) + " M" + x + " " + (y - 18) + " V" + (y + 18), stroke: "#e9fff8", "stroke-width": 5 });
+      } else if (level.visual === "foundry") {
+        shape("rect", { x: x - 38, y: y - 4, width: 76, height: 34, rx: 5, fill: color, stroke: "#fff0d5", "stroke-width": 2 });
+        shape("rect", { x: x - 28, y: y - 40, width: 13, height: 40, fill: color });
+        shape("rect", { x: x + 9, y: y - 52, width: 15, height: 52, fill: color });
+        shape("path", { d: "M" + (x - 27) + " " + (y + 12) + " H" + (x + 27), stroke: "#6b2432", "stroke-width": 6, "stroke-dasharray": "8 6" });
+      } else if (level.visual === "workshop") {
+        shape("circle", { cx: x, cy: y, r: 32, fill: "none", stroke: color, "stroke-width": 11, "stroke-dasharray": "12 6" });
+        shape("rect", { x: x - 16, y: y - 16, width: 32, height: 32, rx: 7, fill: color, stroke: "#fff0fb", "stroke-width": 2 });
+        shape("path", { d: "M" + (x - 8) + " " + y + " H" + (x + 8) + " M" + x + " " + (y - 8) + " V" + (y + 8), stroke: "#34154b", "stroke-width": 4 });
+      } else if (level.visual === "mirror") {
+        shape("path", { d: "M" + x + " " + (y - 43) + " L" + (x + 34) + " " + y + " L" + x + " " + (y + 43) + " L" + (x - 34) + " " + y + "Z", fill: color, stroke: "#e6fff8", "stroke-width": 3 });
+        shape("path", { d: "M" + (x - 18) + " " + (y + 5) + " L" + x + " " + (y - 25) + " L" + (x + 18) + " " + (y + 5), fill: "none", stroke: "#176773", "stroke-width": 5 });
       } else {
         shape("circle", { cx: x, cy: y, r: 17, fill: color, stroke: "#dfffff", "stroke-width": 3 });
         shape("path", { d: "M" + x + " " + (y - 46) + " L" + (x - 22) + " " + (y + 24) + " L" + (x + 22) + " " + (y + 24) + "Z", fill: color, opacity: "0.7" });
@@ -452,6 +467,27 @@
         core.position.y = 1.45;
         var repairBench = structure(new THREE.BoxGeometry(2.4, 0.35, 1.1), 0x536a91);
         repairBench.position.y = 0.35;
+      } else if (level.visual === "foundry") {
+        var foundryBase = structure(new THREE.BoxGeometry(2.2, 0.75, 1.45), 0xb9564c);
+        foundryBase.position.y = 0.55;
+        [-0.65, 0.6].forEach(function (offset, chimneyIndex) {
+          var chimney = structure(new THREE.CylinderGeometry(0.23, 0.3, 2.1 + chimneyIndex * 0.55, 8), 0xff9c66);
+          chimney.position.set(offset, 1.65 + chimneyIndex * 0.25, -0.15);
+        });
+        var pipe = structure(new THREE.TorusGeometry(0.68, 0.13, 8, 28), 0xffd08a);
+        pipe.position.set(0, 1.25, 0.8);
+      } else if (level.visual === "workshop") {
+        var gear = structure(new THREE.TorusGeometry(0.95, 0.22, 6, 12), 0xf472b6);
+        gear.position.y = 1.25;
+        var workshopCore = structure(new THREE.BoxGeometry(0.9, 0.9, 0.9), 0xb987ff);
+        workshopCore.position.y = 1.25;
+        workshopCore.rotation.y = Math.PI / 4;
+      } else if (level.visual === "mirror") {
+        var mirrorCore = structure(new THREE.OctahedronGeometry(1.05), 0x6ee7b7);
+        mirrorCore.position.y = 1.45;
+        var mirrorRing = structure(new THREE.TorusGeometry(1.3, 0.09, 8, 40), 0xb5ffe8);
+        mirrorRing.position.y = 1.45;
+        mirrorRing.rotation.x = Math.PI / 3;
       } else {
         var tower = structure(new THREE.ConeGeometry(radius * 0.25, radius * 1.05, 5), 0x8af9ff);
         tower.position.y = radius * 0.52;
@@ -602,7 +638,8 @@
   };
 
   Game.prototype.isUnlocked = function (levelId) {
-    var previousId = window.ZhiyuCampaign.previous(levelId);
+    var level = this.getLevel(levelId);
+    var previousId = level.unlockAfter || window.ZhiyuCampaign.previous(levelId);
     if (!previousId) return true;
     var previous = this.getProgress(previousId);
     return !!(previous.best && previous.best.attempts > 0);
@@ -617,8 +654,12 @@
   };
 
   Game.prototype.unlockText = function (levelId) {
-    var previousId = window.ZhiyuCampaign.previous(levelId);
-    return previousId ? "完成" + this.getLevel(previousId).name + "试炼后开放；任意关卡星级均可。" : "曙光港区入口已开放。";
+    var level = this.getLevel(levelId);
+    var previousId = level.unlockAfter || window.ZhiyuCampaign.previous(levelId);
+    if (!previousId) return "曙光港区入口已开放。";
+    var requirement = "完成" + this.getLevel(previousId).name + "试炼后开放；任意关卡星级均可。";
+    if (level.kind === "side") requirement += "支线不影响镜像浮岛主线。";
+    return requirement;
   };
 
   Game.prototype.showNodeDetails = function (levelId) {
@@ -638,7 +679,9 @@
     var progressState = this.getProgress(level.id);
     var details = element("aside", "zg-node-detail");
     details.setAttribute("aria-label", "节点详情");
-    details.appendChild(element("span", "zg-eyebrow", unlocked ? "当前可进入" : "节点锁定"));
+    var availability = unlocked ? "当前可进入" : "节点锁定";
+    if (level.kind === "side") availability = "支线 · " + availability;
+    details.appendChild(element("span", "zg-eyebrow", availability));
     details.appendChild(element("h3", "", level.name));
     details.appendChild(element("p", "zg-node-chapter", level.formalTitle));
     if (!unlocked) {
@@ -1160,6 +1203,30 @@
     var bestText = best && best.attempts ? "历史最佳 " + best.correct + " / 10 · 原始 " + best.stars + " 星" : "尚未建立试炼记录";
     panel.appendChild(element("p", "zg-archive-best", bestText));
     if (best && best.attempts) window.ZhiyuStarboost.appendArchive(panel, best);
+    var levelList = element("div", "zg-archive-levels");
+    levelList.setAttribute("aria-label", "各节点远征状态");
+    if (this.state) {
+      window.ZhiyuCampaign.nodeOrder.forEach(function (levelId) {
+        var level = window.ZhiyuCampaign.get(levelId);
+        var progress = this.getProgress(levelId);
+        var row = element("section", "zg-archive-level");
+        row.setAttribute("data-archive-level", levelId);
+        row.appendChild(element("h3", "", level.name + (level.kind === "side" ? " · 支线" : "")));
+        var levelBest = progress.best;
+        var levelBestText = levelBest && levelBest.attempts ?
+          "历史最佳 " + levelBest.correct + " / 10 · 原始 " + levelBest.stars + " 星" : "尚未建立试炼记录";
+        if (levelBest && levelBest.perfect) levelBestText += " · 完美通关";
+        row.appendChild(element("p", "", levelBestText));
+        var status = progress.intel && progress.intel.completed ? "情报已破译" : "情报未破译";
+        status += progress.draft ? " · 试炼草稿待续" : " · 无待续试炼";
+        status += progress.rift && progress.rift.completed ? " · 裂隙已记录" : " · 裂隙未记录";
+        row.appendChild(element("p", "zg-archive-level-status", status));
+        levelList.appendChild(row);
+      }, this);
+    } else {
+      levelList.appendChild(element("p", "", "尚未建立冒险档案，可在导入后查看各节点状态。"));
+    }
+    panel.appendChild(levelList);
     panel.appendChild(element("p", "", "金币：" + (this.state ? this.state.coins : 0) + " · 星级与金币仅用于个人远征反馈。"));
     var exportButton = button("导出冒险档案", "zg-primary", function () { self.exportArchive(); });
     exportButton.disabled = !this.state;
@@ -1199,9 +1266,10 @@
     var self = this;
     if (this.state) {
       actions.appendChild(button("继续远征", "zg-primary", function () {
+        if (window.ZhiyuRift && window.ZhiyuRift.resume(self)) return;
         var resumeId = self.state.levelId || "terminal-rift";
         if (!self.getProgress(resumeId).draft) {
-          resumeId = window.ZhiyuCampaign.order.filter(function (levelId) {
+          resumeId = window.ZhiyuCampaign.nodeOrder.filter(function (levelId) {
             return self.getProgress(levelId).draft;
           })[0] || resumeId;
         }
@@ -1232,19 +1300,19 @@
     ensureArchiveShape(this.state);
     this.clearScreen();
     var self = this;
-    var screen = element("section", "zg-screen zg-map zg-region-dawn");
+    var screen = element("section", "zg-screen zg-map zg-region-campaign");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "世界地图");
     var topbar = element("header", "zg-topbar");
-    topbar.appendChild(element("div", "zg-brand-small", "智域守望 // 曙光港区"));
+    topbar.appendChild(element("div", "zg-brand-small", "智域守望 // 曙光港区 · 系统中枢"));
     var actions = element("div", "zg-topbar-actions");
     actions.appendChild(button("补给站", "", function () { self.showShop(); }));
     actions.appendChild(button("冒险档案", "", function () { self.showArchive(); }));
     actions.appendChild(button("返回主菜单", "", function () { self.showMenu(); }));
     topbar.appendChild(actions);
     screen.appendChild(topbar);
-    screen.appendChild(element("h2", "zg-map-title", "曙光港区"));
-    screen.appendChild(element("p", "zg-map-caption", "沿终端裂谷、零号城门、核心街区与数据维修带，逐段恢复城市信号。"));
+    screen.appendChild(element("h2", "zg-map-title", "曙光港区 · 系统中枢"));
+    screen.appendChild(element("p", "zg-map-caption", "沿六处主线节点恢复城市信号；管线铸厂旁的自动化工坊为独立支线。"));
     if (notice) {
       var mapNotice = element("p", "zg-map-notice", notice);
       mapNotice.setAttribute("role", "status");
@@ -1262,7 +1330,7 @@
       }
       return false;
     });
-    window.ZhiyuCampaign.order.forEach(function (levelId) {
+    window.ZhiyuCampaign.nodeOrder.forEach(function (levelId) {
       var level = self.getLevel(levelId);
       var state = self.nodeState(levelId);
       var node = button("", "zg-node zg-node-" + level.visual + " is-" + state + (levelId === nextId ? " is-next" : ""), function () {
@@ -1274,7 +1342,7 @@
       node.setAttribute("aria-pressed", "false");
       node.style.left = level.position.left + "%";
       node.style.top = level.position.top + "%";
-      var markerText = level.id === "terminal-rift" ? "CLI" : level.chapter.replace(/[^0-9]/g, "");
+      var markerText = level.marker || (level.id === "terminal-rift" ? "CLI" : level.chapter.replace(/[^0-9]/g, ""));
       var marker = element("span", "zg-node-marker", markerText);
       marker.setAttribute("aria-hidden", "true");
       node.appendChild(marker);
@@ -1290,6 +1358,8 @@
     this.screen.appendChild(screen);
     this.mountMap(field);
   };
+
+  if (window.ZhiyuRift) window.ZhiyuRift.install(Game);
 
   function boot() {
     if (activeGame) {

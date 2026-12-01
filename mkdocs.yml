@@ -141,6 +141,7 @@ markdown_extensions:
 extra_css:
   - stylesheets/pyv2.css
   - stylesheets/aissop-game.css
+  - stylesheets/aissop-rift.css
   - stylesheets/aissop-starboost.css
 
 extra_javascript:
@@ -148,5 +149,6 @@ extra_javascript:
   - javascripts/aissop-campaign.js
   - javascripts/aissop-intel.js
   - javascripts/aissop-economy.js
+  - javascripts/aissop-rift.js
   - javascripts/aissop-starboost.js
   - javascripts/aissop-game.js

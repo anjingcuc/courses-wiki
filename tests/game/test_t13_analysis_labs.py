@@ -429,3 +429,104 @@ def test_narrow_viewport_and_keyboard_complete_analysis_scenes(game_page: Page, 
     game_page.keyboard.press("Enter")
     expect(scene.get_by_role("status").filter(has_text="实验首通 +50 金币")).to_be_visible()
     assert read_archive(game_page)["coins"] == 100
+
+
+def unlocked_side_quest_archive(page: Page) -> dict:
+    """从真实新档案构造已通关终端裂谷与管线铸厂的公开可导入档案，零号城门与自动化工坊随之开放。"""
+    archive = read_archive(page)
+    best = {
+        "correct": 6,
+        "stars": 1,
+        "perfect": False,
+        "attempts": 1,
+        "unassistedCorrect": 6,
+        "unassistedStars": 1,
+        "displayStars": 1,
+        "starBoosted": False,
+        "assisted": False,
+    }
+    for level_id, attempt_id in (("terminal-rift", "t13-unlock-terminal"), ("pipeline-foundry", "t13-unlock-pipeline")):
+        # 新档案只为 terminal-rift 预置条目，其余关卡按需创建；这里按 freshLevel() 的结构给出完整条目。
+        archive["levels"][level_id] = {
+            "best": best.copy(),
+            "draft": None,
+            "lastQuestionOrder": [],
+            "settledAttempts": [attempt_id],
+            "intel": {"completed": False, "rewardClaimed": False, "visited": []},
+        }
+    archive["settledAttempts"] = ["t13-unlock-terminal", "t13-unlock-pipeline"]
+    return archive
+
+
+def import_and_return_to_map(page: Page, payload: dict) -> None:
+    """经公开导入入口替换档案后回到世界地图。"""
+    archive_screen(page)
+    import_archive(page, payload)
+    page.get_by_role("button", name="确认导入并替换", exact=True).click()
+    expect(page.get_by_text("导入完成，当前进度已替换。")).to_be_visible()
+    page.get_by_role("button", name="返回主菜单", exact=True).click()
+    page.get_by_role("button", name="继续远征", exact=True).click()
+    expect(page.get_by_role("region", name="世界地图", exact=True)).to_be_visible()
+
+
+def leave_trial_draft(page: Page, node_name: str) -> None:
+    """从真实界面进入试炼、作答一题后返回地图，留下未交卷的普通试炼草稿。"""
+    page.get_by_role("button", name=node_name, exact=True).click()
+    page.get_by_role("button", name="开始试炼", exact=True).click()
+    expect(page.get_by_role("region", name=node_name + "试炼", exact=True)).to_be_visible()
+    page.get_by_role("group", name="当前题目", exact=True).get_by_role("radio").first.check()
+    page.get_by_role("button", name="返回地图", exact=True).click()
+    expect(page.get_by_role("region", name="世界地图", exact=True)).to_be_visible()
+
+
+def leave_lab_draft(page: Page, scene_id: str, choice_id: str) -> None:
+    """进入侦查站并选一个依据，留下实验草稿。"""
+    open_lab_hub(page)
+    enter_scene(page, PROCESS_LAB, scene_id)
+    toggle(page, choice_id)
+
+
+def resume_expedition(page: Page) -> None:
+    page.reload()
+    page.wait_for_load_state("networkidle")
+    page.get_by_role("button", name="继续远征", exact=True).click()
+
+
+def test_continue_expedition_restores_trial_drafts_before_analysis_lab_drafts(
+    game_page: Page, game_url: str
+) -> None:
+    """「继续远征」恢复优先级为 裂隙 > 普通试炼 > 实验草稿：主线与支线试炼草稿都压过实验草稿，实验草稿原样保留。"""
+    open_fresh_map(game_page, game_url)
+    unlocked = unlocked_side_quest_archive(game_page)
+    import_and_return_to_map(game_page, unlocked)
+    expect(game_page.locator("[data-level-id='automation-workshop']")).to_have_attribute("data-state", "available")
+
+    # 主线：零号城门试炼草稿 + 侦查站草稿 → 恢复的是试炼，实验草稿不被清空。
+    leave_trial_draft(game_page, "零号城门")
+    leave_lab_draft(game_page, "proc-parent-child", "parent")
+    archive = read_archive(game_page)
+    assert len(archive["levels"]["zero-gate"]["draft"]["answers"]) == 1
+    assert archive["labs"]["process-anomaly"]["draft"]["selection"] == {"evidence": ["parent"]}
+    resume_expedition(game_page)
+    expect(game_page.get_by_role("region", name="零号城门试炼", exact=True)).to_be_visible()
+    expect(game_page.get_by_role("status", name="试炼进度", exact=True)).to_contain_text("已作答 1 / 10")
+    expect(game_page.locator("[data-active-scene]")).to_have_count(0)
+    assert read_archive(game_page)["labs"]["process-anomaly"]["draft"]["selection"] == {"evidence": ["parent"]}
+
+    # 支线：留下自动化工坊草稿后仅点击其他节点查看详情（levelId 被改写并落盘），再留下实验草稿。
+    # 主流程按 nodeOrder 扫描普通试炼草稿，实验草稿不得抢先。
+    game_page.get_by_role("button", name="返回地图", exact=True).click()
+    import_and_return_to_map(game_page, unlocked)
+    leave_trial_draft(game_page, "自动化工坊")
+    game_page.get_by_role("button", name="零号城门", exact=True).click()
+    expect(game_page.get_by_role("button", name="开始试炼", exact=True)).to_be_visible()
+    leave_lab_draft(game_page, "proc-file-write", "img0142")
+    archive = read_archive(game_page)
+    assert len(archive["levels"]["automation-workshop"]["draft"]["answers"]) == 1
+    assert archive["levelId"] == "zero-gate"
+    assert archive["labs"]["process-anomaly"]["draft"]["sceneId"] == "proc-file-write"
+    resume_expedition(game_page)
+    expect(game_page.get_by_role("region", name="自动化工坊试炼", exact=True)).to_be_visible()
+    expect(game_page.get_by_role("status", name="试炼进度", exact=True)).to_contain_text("已作答 1 / 10")
+    expect(game_page.locator("[data-active-scene]")).to_have_count(0)
+    assert read_archive(game_page)["labs"]["process-anomaly"]["draft"]["sceneId"] == "proc-file-write"

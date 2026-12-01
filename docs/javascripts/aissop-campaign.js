@@ -1,6 +1,37 @@
-/* 《智域守望》曙光港区与系统中枢战役配置：稳定 levelId 是存档与结算的唯一关卡身份。 */
+/* 《智域守望》曙光港区、系统中枢与暗潮深渊战役配置：稳定 levelId 是存档与结算的唯一关卡身份。 */
 (function () {
   "use strict";
+
+  /* 地图采用 3 行 × 4 列交错网格：第 2 行右移形成错位，右侧约三分之一留给节点详情面板。 */
+  var GRID = {
+    columns: [1, 17.5, 34, 50.5],
+    stagger: 2.2,
+    rows: [12, 40, 68],
+    /* SVG 降级地图（viewBox 1200×640）与 DOM 百分比坐标的线性映射。 */
+    svgX: function (left) { return Math.round(left * 12 + 91); },
+    svgY: function (top) { return Math.round(top * 5.07 + 109); }
+  };
+
+  function positionAt(column, row, staggered) {
+    return { left: GRID.columns[column] + (staggered ? GRID.stagger : 0), top: GRID.rows[row] };
+  }
+
+  function svgAt(column, row, staggered) {
+    var left = GRID.columns[column] + (staggered ? GRID.stagger : 0);
+    return { x: GRID.svgX(left), y: GRID.svgY(GRID.rows[row]) };
+  }
+
+  /* Three.js 浮岛按 4×3 网格落位并与 DOM 行列对应；正交相机带等轴倾斜，因此每右移一列把 z 略微前移以抵消下沉。 */
+  var SCENE = {
+    columns: [-13, -5.5, 2, 9.5],
+    stagger: 2,
+    rows: [-3, 1, 8],
+    shear: -0.9
+  };
+
+  function sceneAt(column, row, staggered, color) {
+    return { x: SCENE.columns[column] + (staggered ? SCENE.stagger : 0), z: SCENE.rows[row] + SCENE.shear * column, color: color };
+  }
 
   var levels = {
     "terminal-rift": {
@@ -16,9 +47,9 @@
       intelPrefix: "terminal",
       trialTitle: "恢复终端信号",
       visual: "rift",
-      position: { left: 4, top: 12 },
-      svg: { x: 139, y: 170 },
-      scene: { x: -7, z: 2, color: 0x36d9e8 },
+      position: positionAt(0, 0, false),
+      svg: svgAt(0, 0, false),
+      scene: sceneAt(0, 0, false, 0x36d9e8),
       references: {
         "gui-cli": ["图形用户界面", "命令行界面"],
         "terminal-shell": ["Shell", "常见终端模拟器"],
@@ -41,9 +72,9 @@
       intelPrefix: "zero-gate",
       trialTitle: "重启城门防线",
       visual: "gate",
-      position: { left: 26.8, top: 12 },
-      svg: { x: 413, y: 170 },
-      scene: { x: -2.4, z: -2.5, color: 0xffc866 },
+      position: positionAt(1, 0, false),
+      svg: svgAt(1, 0, false),
+      scene: sceneAt(1, 0, false, 0xffc866),
       references: {
         "course-arrangement": ["课程安排", "安排与考核", "线上平台", "课程定位"],
         "security-mindset": ["什么是信息安全", "黑客是什么", "黑客干什么", "黑客与程序员的区别"],
@@ -64,9 +95,9 @@
       intelPrefix: "core-district",
       trialTitle: "恢复街区控制枢纽",
       visual: "district",
-      position: { left: 49.5, top: 12 },
-      svg: { x: 686, y: 170 },
-      scene: { x: 2.8, z: 2.2, color: 0x69a2ff },
+      position: positionAt(2, 0, false),
+      svg: svgAt(2, 0, false),
+      scene: sceneAt(2, 0, false, 0x69a2ff),
       references: {
         "hardware-os": ["计算机组成与操作系统", "台式机硬件", "笔记本硬件", "硬件与操作系统", "操作系统查看硬件信息", "专业相关硬件参数"],
         "windows-history": ["Windows 操作系统历史", "Windows 年表", "市场占有情况", "现状总结", "Windows 10 版本号", "Windows 10 版本划分"],
@@ -88,9 +119,9 @@
       intelPrefix: "data-repair",
       trialTitle: "重建数据修复链路",
       visual: "repair",
-      position: { left: 53.3, top: 40 },
-      svg: { x: 730, y: 312 },
-      scene: { x: 7.4, z: -2, color: 0xc185ff },
+      position: positionAt(3, 0, false),
+      svg: svgAt(3, 0, false),
+      scene: sceneAt(3, 0, false, 0xc185ff),
       references: {
         "paths": ["路径与文件", "概述", "绝对路径", "相对路径", "路径切换"],
         "disks": ["磁盘管理", "驱动器", "分区大小调整", "格式化"],
@@ -115,9 +146,9 @@
       actionSafety: "仅展示原始代码与作业说明；不会执行 Shell、截屏或邮件发送。账号信息不得写入源码或公开档案。",
       trialTitle: "重铸标准流管线",
       visual: "foundry",
-      position: { left: 30.5, top: 40 },
-      svg: { x: 457, y: 312 },
-      scene: { x: 11.2, z: 2.2, color: 0xff8a65 },
+      position: positionAt(3, 1, true),
+      svg: svgAt(3, 1, true),
+      scene: sceneAt(3, 1, true, 0xff8a65),
       references: {
         "streams": ["标准流", "重定向", "管道"],
         "cmdlets": ["指令", "查看命令的帮助"],
@@ -141,9 +172,9 @@
       intelPrefix: "mirror",
       trialTitle: "稳定镜像隔离边界",
       visual: "mirror",
-      position: { left: 7.7, top: 40 },
-      svg: { x: 184, y: 312 },
-      scene: { x: 14.4, z: -2.2, color: 0x6ee7b7 },
+      position: positionAt(2, 1, true),
+      svg: svgAt(2, 1, true),
+      scene: sceneAt(2, 1, true, 0x6ee7b7),
       references: {
         "vm-concepts": ["什么是虚拟机？", "主要用途", "主机操作系统", "客机操作系统"],
         "vm-isolation": ["信息安全角度", "快照"],
@@ -168,9 +199,9 @@
       intelPrefix: "boot-gate",
       trialTitle: "重启引导之门",
       visual: "boot",
-      position: { left: 4, top: 68 },
-      svg: { x: 139, y: 454 },
-      scene: { x: 21.5, z: 2.2, color: 0xc3e84a },
+      position: positionAt(1, 1, true),
+      svg: svgAt(1, 1, true),
+      scene: sceneAt(1, 1, true, 0xc3e84a),
       references: {
         "boot-process": ["引导程序", "BIOS (Legacy) 启动程序"],
         "uefi-process": ["UEFI 启动程序"],
@@ -201,9 +232,9 @@
       actionSafety: "仅呈现原始作业说明与下载地址；不会运行 homework.exe、Process Monitor 或任何可执行文件。观察未知程序请在隔离虚拟机中按课程要求进行，不要在宿主机直接运行。",
       trialTitle: "接管进程高塔调度",
       visual: "tower",
-      position: { left: 26.8, top: 68 },
-      svg: { x: 413, y: 454 },
-      scene: { x: 26, z: -2.2, color: 0xff5c8a },
+      position: positionAt(0, 1, true),
+      svg: svgAt(0, 1, true),
+      scene: sceneAt(0, 1, true, 0xff5c8a),
       references: {
         "builtin-accounts": ["Windows 内置用户帐号"],
         "user-groups": ["用户组"],
@@ -220,6 +251,71 @@
         "procmon-action": ["行动须知 · 作业② 进程行为观察"]
       },
       originalReference: "user-groups"
+    },
+    "plague-zone": {
+      id: "plague-zone",
+      kind: "mainline",
+      name: "暗潮疫区",
+      chapter: "第 07 章",
+      title: "恶意代码介绍",
+      formalTitle: "第 07 章 · 恶意代码介绍",
+      chapterPath: "aissop/malware-introduction/",
+      supplement: "plague-zone.supplement.json",
+      originalIdPrefix: "malware-original-",
+      intelPrefix: "plague",
+      actionSafety: "本章情报只呈现恶意代码的概念、分类与原理，不附带任何可运行样本。不要在真实主机上尝试获取或运行任何恶意代码。",
+      trialTitle: "净化疫区信号",
+      visual: "plague",
+      position: positionAt(0, 2, false),
+      svg: svgAt(0, 2, false),
+      scene: sceneAt(0, 2, false, 0x7dff6a),
+      references: {
+        "malware-concept": ["概念", "基本概念"],
+        "malware-stages": ["原始病毒", "混合病毒", "多态病毒", "网络病毒", "攻击病毒", "高级持续性威胁（APT）", "小结", "发展阶段"],
+        "malware-classification": ["动机分类", "植入方式分类", "寄生方式分类", "恶意代码分类"],
+        "malware-types": ["宏病毒（Macro Virus）", "恶意脚本", "蠕虫病毒（Worm）", "木马（Trojan Horse）", "命名规则", "常见类型"],
+        "malware-principle": ["主要功能", "传染机制", "恶意代码原理"],
+        "malware-trigger": ["触发规则"],
+        "malware-tech": ["概览", "自我复制", "隐藏", "传播", "控制", "关键技术"],
+        "malware-detection": ["恶意代码分析方法", "特征代码检测法", "校验和检测法", "行为监测法", "恶意代码分析与检测"]
+      },
+      originalReference: "malware-concept"
+    },
+    "hunter-core": {
+      id: "hunter-core",
+      kind: "mainline",
+      name: "猎手核心",
+      chapter: "第 08 章",
+      title: "恶意代码分析",
+      formalTitle: "第 08 章 · 恶意代码分析",
+      chapterPath: "aissop/malware-analysis/",
+      supplement: "hunter-core.supplement.json",
+      originalIdPrefix: "analysis-original-",
+      intelPrefix: "hunter",
+      actionHeadings: ["综合实验 恶意代码分析"],
+      actionSafety: "原实验必须在虚拟机中进行：本章情报站只呈现完整的实验说明、安全警告与工具地址，不会下载、解压或运行任何病毒样本，也不会读取真实系统进程或注册表。缺失的本地可执行文件显示为信号缺失，不伪造资源。",
+      /* 真实样本压缩包不得接入游戏：无论本地路径还是校内外链，行动须知只保留其文字说明，不生成下载链接。 */
+      actionBlockedAttachments: "\\.rar(?:[?#]|$)",
+      trialTitle: "锁定猎手核心",
+      visual: "hunter",
+      position: positionAt(1, 2, false),
+      svg: svgAt(1, 2, false),
+      scene: sceneAt(1, 2, false, 0xff3d7f),
+      references: {
+        "registry-intro": ["注册表", "简介", "打开方式", "五个根节点"],
+        "autorun-hkcu": ["注册表-当前用户启动"],
+        "autorun-hklm": ["注册表-所有用户启动"],
+        "autorun-explorer": ["注册表-ExplorerHook"],
+        "autorun-appinit": ["注册表-AppInit_DLLs"],
+        "autorun-ifeo": ["注册表-IFEO"],
+        "autorun-bho": ["注册表-BHO"],
+        "autorun-path": ["系统路径", "恶意软件常见自启动方式"],
+        "autorun-other": ["其他"],
+        "pchunter": ["PC Hunter", "分析工具和检测", "主界面", "窗口标题随机", "禁止创建新进程", "强制结束进程", "卸载模块", "分析卸载驱动", "查看隐藏端口", "管理注册表", "管理文件"],
+        "manual-tools": ["安全卫士时代手动分析工具"],
+        "analysis-action": ["行动须知 · 综合实验 恶意代码分析"]
+      },
+      originalReference: "registry-intro"
     },
     "automation-workshop": {
       id: "automation-workshop",
@@ -238,9 +334,9 @@
       visual: "workshop",
       marker: "03P",
       unlockAfter: "pipeline-foundry",
-      position: { left: 49.5, top: 68 },
-      svg: { x: 686, y: 454 },
-      scene: { x: 11.2, z: 5.2, color: 0xf472b6 },
+      position: positionAt(3, 2, false),
+      svg: svgAt(3, 2, false),
+      scene: sceneAt(3, 2, false, 0xf472b6),
       references: {
         "batch-basics": ["批处理", "什么是命令行", "命令行与控制台程序的关系"],
         "command-help": ["内部命令的帮助文档", "命令帮助文档不同含义"],
@@ -250,6 +346,26 @@
         "automation-action": ["行动须知 · 作业① 自动化脚本"]
       },
       originalReference: "batch-basics"
+    },
+    "old-world-archive": {
+      id: "old-world-archive",
+      kind: "archive",
+      name: "旧世界档案",
+      chapter: "旧慕课分享",
+      title: "《计算机安全与维护》慕课建设",
+      formalTitle: "旧慕课分享 · 《计算机安全与维护》慕课建设",
+      chapterPath: "aissop/ppt/",
+      /* 原慕课资料只有 slide.xml（reveal 讲稿），没有小测与作业：档案不评星、不硬凑试炼。 */
+      slideSource: "slide.xml",
+      intelPrefix: "archive",
+      archiveNote: "全部主线完成后开放的旧世界档案：保留原慕课分享资料，仅供查阅，不设试炼、不评星、不发金币。",
+      marker: "档案",
+      visual: "archive",
+      unlockAfterAllMainline: true,
+      position: positionAt(2, 2, false),
+      svg: svgAt(2, 2, false),
+      scene: sceneAt(2, 2, false, 0xd9a85c),
+      references: {}
     }
   };
 
@@ -261,12 +377,17 @@
     "pipeline-foundry",
     "mirror-isle",
     "boot-gate",
-    "process-tower"
+    "process-tower",
+    "plague-zone",
+    "hunter-core"
   ];
+
+  var archiveOrder = ["old-world-archive"];
 
   window.ZhiyuCampaign = {
     order: mainlineOrder,
-    nodeOrder: mainlineOrder.concat(["automation-workshop"]),
+    nodeOrder: mainlineOrder.concat(["automation-workshop"], archiveOrder),
+    archiveOrder: archiveOrder,
     levels: levels,
     get: function (levelId) {
       return levels[levelId] || levels["terminal-rift"];

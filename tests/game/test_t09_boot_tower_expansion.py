@@ -142,15 +142,16 @@ def test_boot_gate_and_process_tower_have_stable_identities_and_sequential_locks
           tower: ZhiyuCampaign.get('process-tower').kind
         })"""
     )
-    assert len(metadata["mainline"]) == 8
+    # T10 之后主线扩为十处：引导之门与进程高塔仍是第 7、8 位，其后依次为暗潮疫区与猎手核心。
+    assert len(metadata["mainline"]) == 10
     assert metadata["mainline"][:6] == list(PREDECESSORS)
-    assert metadata["mainline"][6:] == ["boot-gate", "process-tower"]
+    assert metadata["mainline"][6:8] == ["boot-gate", "process-tower"]
     assert "boot-gate" in metadata["nodeOrder"] and "process-tower" in metadata["nodeOrder"]
     assert metadata["bootPrevious"] == "mirror-isle"
     assert metadata["towerPrevious"] == "boot-gate"
     assert metadata["boot"] == "mainline"
     assert metadata["tower"] == "mainline"
-    expect(game_page.get_by_role("region", name="世界地图", exact=True)).to_contain_text("八处主线节点")
+    expect(game_page.get_by_role("region", name="世界地图", exact=True)).to_contain_text("十处主线节点")
 
 
 def test_boot_gate_and_process_tower_trials_merge_original_and_new_questions_then_unlock(
@@ -679,7 +680,8 @@ def test_instant_navigation_reentry_does_not_stack_games(game_page: Page, game_u
     open_fresh_map(game_page, game_url)
     expect(game_page.locator("[data-aissop-game]")).to_have_count(1)
     expect(game_page.locator(".zg-map-canvas, .zg-render-host svg").first).to_be_visible()
-    expect(game_page.locator(".zg-node")).to_have_count(9)
+    # 十处主线 + 自动化工坊支线；旧世界档案在全部主线完成前隐藏，因此地图上共 11 处节点。
+    expect(game_page.locator(".zg-node")).to_have_count(11)
 
     # 即时导航离开：游戏根节点被新页面替换，旧实例必须随 document$ 通知被销毁。
     instant_document_event(game_page, game_present=False)
@@ -695,7 +697,7 @@ def test_instant_navigation_reentry_does_not_stack_games(game_page: Page, game_u
     expect(game_page.get_by_role("region", name="世界地图", exact=True)).to_be_visible()
     expect(game_page.locator(".zg-map-field")).to_have_count(1)
     expect(game_page.locator(".zg-render-host")).to_have_count(1)
-    expect(game_page.locator(".zg-node")).to_have_count(9)
+    expect(game_page.locator(".zg-node")).to_have_count(11)
     expect(game_page.locator("[data-level-id='boot-gate']")).to_be_visible()
     expect(game_page.locator("[data-level-id='process-tower']")).to_be_visible()
 

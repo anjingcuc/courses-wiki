@@ -43,10 +43,18 @@
   }
 
   function ensureArchiveShape(state) {
+    /* 导入的档案若把“最近停留节点”指向旧世界档案，先回落到首节点，避免经济模块为它生成关卡记录。 */
+    if (state && state.levelId && window.ZhiyuCampaign.get(state.levelId).kind === "archive") state.levelId = "terminal-rift";
     window.ZhiyuEconomy.ensureState(state);
     if (window.ZhiyuRift) window.ZhiyuRift.ensureState(state);
     window.ZhiyuLabs.ensureState(state);
-    return window.ZhiyuStarboost.ensureState(state);
+    var shaped = window.ZhiyuStarboost.ensureState(state);
+    /* 旧世界档案只有“已查阅”一个标记；它不进入 levels，避免被硬凑成试炼关卡。 */
+    if (shaped && (!shaped.legacyArchive || typeof shaped.legacyArchive !== "object" || Array.isArray(shaped.legacyArchive))) {
+      shaped.legacyArchive = { viewed: false };
+    }
+    if (shaped && typeof shaped.legacyArchive.viewed !== "boolean") shaped.legacyArchive.viewed = false;
+    return shaped;
   }
 
   function freshArchive() {
@@ -154,6 +162,10 @@
     }
     if (window.ZhiyuRift) window.ZhiyuRift.validateArchive(value);
     window.ZhiyuLabs.validateArchive(value);
+    if (value.legacyArchive !== undefined) {
+      require(value.legacyArchive && typeof value.legacyArchive === "object" && !Array.isArray(value.legacyArchive), "旧世界档案标记无效，未修改当前进度。");
+      require(typeof value.legacyArchive.viewed === "boolean", "旧世界档案标记无效，未修改当前进度。");
+    }
     return value;
   }
 
@@ -341,6 +353,7 @@
   };
 
   Game.prototype.renderSvgMap = function (host) {
+    var self = this;
     var ns = "http://www.w3.org/2000/svg";
     var svg = document.createElementNS(ns, "svg");
     svg.setAttribute("viewBox", "0 0 1200 640");
@@ -362,6 +375,7 @@
     shape("path", { d: routePath, fill: "none", stroke: "#54f4ff", "stroke-width": "5", "stroke-dasharray": "12 14", opacity: "0.55" });
     window.ZhiyuCampaign.nodeOrder.forEach(function (levelId) {
       var level = window.ZhiyuCampaign.get(levelId);
+      if (level.kind === "archive" && !self.isArchiveUnlocked()) return;
       var x = level.svg.x;
       var y = level.svg.y;
       var color = "#" + level.scene.color.toString(16).padStart(6, "0");
@@ -401,6 +415,25 @@
         shape("path", { d: "M" + x + " " + (y - 54) + " L" + (x + 7) + " " + (y - 40) + " H" + (x - 7) + "Z", fill: "#ffffff" });
         shape("rect", { x: x - 36, y: y - 10, width: 9, height: 9, fill: "#ff6f9f" });
         shape("rect", { x: x + 27, y: y - 2, width: 9, height: 9, fill: "#ff6f9f" });
+      } else if (level.visual === "plague") {
+        /* 暗潮疫区：隔离环包住三枚孢子囊，原创造型而非现成生物危害标志。 */
+        shape("circle", { cx: x, cy: y, r: 38, fill: "none", stroke: "#d6ffb0", "stroke-width": 4, "stroke-dasharray": "10 7" });
+        shape("circle", { cx: x, cy: y, r: 22, fill: color, stroke: "#1d3a12", "stroke-width": 2 });
+        shape("circle", { cx: x - 20, cy: y + 14, r: 12, fill: color, stroke: "#1d3a12", "stroke-width": 2 });
+        shape("circle", { cx: x + 20, cy: y + 14, r: 12, fill: color, stroke: "#1d3a12", "stroke-width": 2 });
+        shape("circle", { cx: x, cy: y - 4, r: 5, fill: "#3d1a6e" });
+      } else if (level.visual === "hunter") {
+        /* 猎手核心：三层同心准星环与中央菱形核心。 */
+        shape("circle", { cx: x, cy: y, r: 40, fill: "none", stroke: color, "stroke-width": 3, "stroke-dasharray": "18 10" });
+        shape("circle", { cx: x, cy: y, r: 26, fill: "none", stroke: color, "stroke-width": 7 });
+        shape("path", { d: "M" + x + " " + (y - 50) + " V" + (y - 30) + " M" + x + " " + (y + 30) + " V" + (y + 50) + " M" + (x - 50) + " " + y + " H" + (x - 30) + " M" + (x + 30) + " " + y + " H" + (x + 50), stroke: color, "stroke-width": 6 });
+        shape("path", { d: "M" + x + " " + (y - 20) + " L" + (x + 20) + " " + y + " L" + x + " " + (y + 20) + " L" + (x - 20) + " " + y + "Z", fill: "#ffffff", stroke: "#7a0f3f", "stroke-width": 3 });
+      } else if (level.visual === "archive") {
+        /* 旧世界档案：三块错位叠放的旧刻板与一枚暗淡灯芯。 */
+        shape("rect", { x: x - 34, y: y + 6, width: 68, height: 14, rx: 2, fill: color, stroke: "#3b2a12", "stroke-width": 2 });
+        shape("rect", { x: x - 30, y: y - 10, width: 60, height: 14, rx: 2, fill: color, stroke: "#3b2a12", "stroke-width": 2 });
+        shape("rect", { x: x - 24, y: y - 26, width: 48, height: 14, rx: 2, fill: "#f5e3b8", stroke: "#3b2a12", "stroke-width": 2 });
+        shape("circle", { cx: x, cy: y - 40, r: 6, fill: "#ffe9a8" });
       } else {
         shape("circle", { cx: x, cy: y, r: 17, fill: color, stroke: "#dfffff", "stroke-width": 3 });
         shape("path", { d: "M" + x + " " + (y - 46) + " L" + (x - 22) + " " + (y + 24) + " L" + (x + 22) + " " + (y + 24) + "Z", fill: color, opacity: "0.7" });
@@ -526,6 +559,47 @@
           var angle = threadIndex * Math.PI / 2;
           thread.position.set(Math.cos(angle) * 0.95, 1.4 + (threadIndex % 2) * 0.3, Math.sin(angle) * 0.95);
         });
+      } else if (level.visual === "plague") {
+        /* 暗潮疫区：隔离环内三枚孢子囊悬浮于感染基座上方，原创的疫区轮廓。 */
+        var quarantine = structure(new THREE.TorusGeometry(1.5, 0.07, 8, 48), 0xd6ffb0);
+        quarantine.rotation.x = Math.PI / 2;
+        quarantine.position.y = 0.5;
+        var infectionBase = structure(new THREE.CylinderGeometry(1.05, 1.25, 0.35, 9), 0x4a1f7a);
+        infectionBase.position.y = 0.3;
+        [[0, 1.55, 0, 0.46], [-0.75, 1.05, 0.45, 0.32], [0.75, 1.05, 0.45, 0.32]].forEach(function (spore) {
+          var sac = structure(new THREE.SphereGeometry(spore[3], 10, 8), 0x7dff6a);
+          sac.position.set(spore[0], spore[1], spore[2]);
+        });
+        var residue = structure(new THREE.OctahedronGeometry(0.22), 0x3d1a6e);
+        residue.position.set(0, 2.05, 0);
+      } else if (level.visual === "hunter") {
+        /* 猎手核心：三层准星环收束于中央菱形核心，环面朝向互不一致。 */
+        var reticleOuter = structure(new THREE.TorusGeometry(1.45, 0.06, 8, 48), 0xff3d7f);
+        reticleOuter.position.y = 1.5;
+        var reticleInner = structure(new THREE.TorusGeometry(0.95, 0.1, 8, 40), 0xff9eb8);
+        reticleInner.position.y = 1.5;
+        reticleInner.rotation.x = Math.PI / 2.6;
+        var hunterCore = structure(new THREE.OctahedronGeometry(0.55), 0xffffff);
+        hunterCore.position.y = 1.5;
+        var hunterPedestal = structure(new THREE.CylinderGeometry(0.7, 0.95, 0.4, 6), 0x7a0f3f);
+        hunterPedestal.position.y = 0.32;
+        [0, 1, 2, 3].forEach(function (bladeIndex) {
+          var blade = structure(new THREE.BoxGeometry(0.12, 0.5, 0.12), 0xff3d7f);
+          var bladeAngle = bladeIndex * Math.PI / 2;
+          blade.position.set(Math.cos(bladeAngle) * 1.7, 1.5, Math.sin(bladeAngle) * 1.7);
+        });
+      } else if (level.visual === "archive") {
+        /* 旧世界档案：三块错位叠放的刻板与一枚暗淡灯芯。 */
+        var slabBottom = structure(new THREE.BoxGeometry(1.9, 0.22, 0.9), 0xd9a85c);
+        slabBottom.position.y = 0.4;
+        var slabMiddle = structure(new THREE.BoxGeometry(1.6, 0.22, 0.8), 0xb9874a);
+        slabMiddle.position.set(0.12, 0.62, -0.06);
+        slabMiddle.rotation.y = 0.18;
+        var slabTop = structure(new THREE.BoxGeometry(1.3, 0.22, 0.7), 0xf5e3b8);
+        slabTop.position.set(-0.08, 0.84, 0.08);
+        slabTop.rotation.y = -0.12;
+        var archiveLamp = structure(new THREE.OctahedronGeometry(0.2), 0xffe9a8);
+        archiveLamp.position.y = 1.35;
       } else {
         var tower = structure(new THREE.ConeGeometry(radius * 0.25, radius * 1.05, 5), 0x8af9ff);
         tower.position.y = radius * 0.52;
@@ -675,16 +749,32 @@
     return levelProgress(this.state, (levelId || this.levelId || "terminal-rift"));
   };
 
+  Game.prototype.isTrialComplete = function (levelId) {
+    var best = this.getProgress(levelId).best;
+    return !!(best && best.attempts > 0);
+  };
+
+  /* 旧世界档案不在主线序列内：全部主线试炼（含猎手核心）完成后才开放，不依赖星级。 */
+  Game.prototype.isArchiveUnlocked = function () {
+    return window.ZhiyuCampaign.order.every(this.isTrialComplete, this);
+  };
+
+  Game.prototype.isArchiveViewed = function () {
+    return !!(this.state && this.state.legacyArchive && this.state.legacyArchive.viewed);
+  };
+
   Game.prototype.isUnlocked = function (levelId) {
     var level = this.getLevel(levelId);
+    if (level.unlockAfterAllMainline) return this.isArchiveUnlocked();
     var previousId = level.unlockAfter || window.ZhiyuCampaign.previous(levelId);
     if (!previousId) return true;
-    var previous = this.getProgress(previousId);
-    return !!(previous.best && previous.best.attempts > 0);
+    return this.isTrialComplete(previousId);
   };
 
   Game.prototype.nodeState = function (levelId) {
+    var level = this.getLevel(levelId);
     if (!this.isUnlocked(levelId)) return "locked";
+    if (level.kind === "archive") return this.isArchiveViewed() ? "completed" : "available";
     var best = this.getProgress(levelId).best;
     if (best && window.ZhiyuStarboost.displayStars(best) >= 3) return "mastered";
     if (best && best.attempts > 0) return "completed";
@@ -693,6 +783,7 @@
 
   Game.prototype.unlockText = function (levelId) {
     var level = this.getLevel(levelId);
+    if (level.unlockAfterAllMainline) return "完成全部十处主线试炼（含猎手核心）后开放；任意关卡星级均可。";
     var previousId = level.unlockAfter || window.ZhiyuCampaign.previous(levelId);
     if (!previousId) return "曙光港区入口已开放。";
     var requirement = "完成" + this.getLevel(previousId).name + "试炼后开放；任意关卡星级均可。";
@@ -703,8 +794,11 @@
   Game.prototype.showNodeDetails = function (levelId) {
     var level = this.getLevel(levelId);
     this.levelId = level.id;
-    this.state.levelId = level.id;
-    this.save();
+    /* 旧世界档案不是试炼关卡：不把它记为“最近停留节点”，否则经济模块会为它生成关卡记录。 */
+    if (level.kind !== "archive") {
+      this.state.levelId = level.id;
+      this.save();
+    }
     var old = this.stage.querySelector(".zg-node-detail");
     if (old) old.remove();
     this.stage.querySelectorAll(".zg-node").forEach(function (node) {
@@ -714,16 +808,22 @@
     });
     var self = this;
     var unlocked = this.isUnlocked(level.id);
-    var progressState = this.getProgress(level.id);
+    var progressState = level.kind === "archive" ? null : this.getProgress(level.id);
     var details = element("aside", "zg-node-detail");
     details.setAttribute("aria-label", "节点详情");
     var availability = unlocked ? "当前可进入" : "节点锁定";
     if (level.kind === "side") availability = "支线 · " + availability;
+    if (level.kind === "archive") availability = "隐藏档案 · " + (unlocked ? "已开放" : "未开放");
     details.appendChild(element("span", "zg-eyebrow", availability));
     details.appendChild(element("h3", "", level.name));
     details.appendChild(element("p", "zg-node-chapter", level.formalTitle));
     if (!unlocked) {
       details.appendChild(element("p", "zg-node-progress", this.unlockText(level.id)));
+    } else if (level.kind === "archive") {
+      /* 档案只供查阅：不评星、不设试炼、不发金币，因此没有历史成绩与加星入口。 */
+      details.appendChild(element("p", "zg-node-progress", this.isArchiveViewed() ? "档案已查阅 · 不设试炼与星级" : "档案已开放 · 不设试炼与星级"));
+      details.appendChild(element("p", "zg-archive-note", level.archiveNote));
+      details.appendChild(button("查阅旧世界档案", "zg-primary", function () { self.showIntel(null, level.id); }));
     } else {
       var best = progressState.best;
       var progress = best && best.attempts ? "历史最高 " + best.correct + " / 10 · 原始 " + best.stars + " 星" : "原始星级尚未建立，可直接进入试炼。";
@@ -769,30 +869,32 @@
       return;
     }
     this.levelId = level.id;
-    this.state.levelId = level.id;
+    if (level.kind !== "archive") this.state.levelId = level.id;
     this.intelNotice = "";
     this.intelRewardNotice = "";
     this.save();
     var token = this.intelLoadToken;
     var self = this;
+    var screenName = level.name + (level.kind === "archive" ? "" : "情报站");
     var loading = element("section", "zg-screen zg-intel");
     loading.setAttribute("role", "region");
-    loading.setAttribute("aria-label", level.name + "情报站");
-    loading.appendChild(element("p", "zg-loading", "正在接收情报…"));
+    loading.setAttribute("aria-label", screenName);
+    loading.appendChild(element("p", "zg-loading", level.kind === "archive" ? "正在调取旧世界档案…" : "正在接收情报…"));
     this.screen.appendChild(loading);
     window.ZhiyuIntel.load(level.id).then(function (model) {
       if (token !== self.intelLoadToken || !self.root.isConnected) return;
       self.intel = model;
       self.intelIndex = reference ? window.ZhiyuIntel.findReference(model, reference) : 0;
+      if (level.kind === "archive") self.markArchiveViewed();
       self.renderIntel();
     }).catch(function () {
       if (token !== self.intelLoadToken || !self.root.isConnected) return;
       self.screen.textContent = "";
       var errorScreen = element("section", "zg-screen zg-intel");
       errorScreen.setAttribute("role", "region");
-      errorScreen.setAttribute("aria-label", level.name + "情报站");
-      errorScreen.appendChild(element("h2", "", "情报接收中断"));
-      errorScreen.appendChild(element("p", "", "信号暂时不可用，可在本窗口重试。"));
+      errorScreen.setAttribute("aria-label", screenName);
+      errorScreen.appendChild(element("h2", "", level.kind === "archive" ? "档案调取中断" : "情报接收中断"));
+      errorScreen.appendChild(element("p", "", level.kind === "archive" ? "档案信号暂时不可用，可在本窗口重试。" : "信号暂时不可用，可在本窗口重试。"));
       errorScreen.appendChild(button("重新接收", "zg-primary", function () { self.showIntel(reference, level.id); }));
       errorScreen.appendChild(button("返回地图", "", function () { self.showMap(); }));
       self.screen.appendChild(errorScreen);
@@ -811,20 +913,35 @@
     this.renderIntel();
   };
 
+  /* 查看旧世界档案只记录“已查阅”标记（供隐藏成就判定），不发金币、不写关卡成绩。 */
+  Game.prototype.markArchiveViewed = function () {
+    if (!this.state) return;
+    if (!this.state.legacyArchive || typeof this.state.legacyArchive !== "object") this.state.legacyArchive = { viewed: false };
+    if (this.state.legacyArchive.viewed) return;
+    this.state.legacyArchive.viewed = true;
+    this.save();
+  };
+
   Game.prototype.renderIntel = function () {
     this.screen.textContent = "";
     var self = this;
     var level = this.getLevel(this.intel.levelId);
+    var isArchive = level.kind === "archive";
     var page = this.intel.pages[this.intelIndex];
-    window.ZhiyuEconomy.visitIntel(this.state, level.id, page.id);
+    if (!isArchive) window.ZhiyuEconomy.visitIntel(this.state, level.id, page.id);
     this.save();
-    var intelProgress = this.getProgress(level.id).intel;
+    var intelProgress = isArchive ? null : this.getProgress(level.id).intel;
     var screen = element("section", "zg-screen zg-intel");
     screen.setAttribute("role", "region");
-    screen.setAttribute("aria-label", level.name + "情报站");
+    screen.setAttribute("aria-label", level.name + (isArchive ? "" : "情报站"));
     var topbar = element("header", "zg-topbar");
-    topbar.appendChild(element("div", "zg-brand-small", level.name + " // 情报站"));
+    topbar.appendChild(element("div", "zg-brand-small", (isArchive ? "智域守望" : level.name) + (isArchive ? " // 旧世界档案" : " // 情报站")));
     var intelActions = element("div", "zg-topbar-actions");
+    if (isArchive) {
+      intelActions.appendChild(button("返回地图", "", function () { self.showMap(); }));
+      topbar.appendChild(intelActions);
+      screen.appendChild(topbar);
+    } else {
     var completeButton = button(intelProgress.completed ? "已完成破译" : "完成破译", "", function () { self.completeIntel(level.id); });
     completeButton.disabled = intelProgress.completed || !this.intel.pages.every(function (intelPage) {
       return intelProgress.visited.indexOf(intelPage.id) >= 0;
@@ -835,10 +952,20 @@
     intelActions.appendChild(button("返回地图", "", function () { self.showMap(); }));
     topbar.appendChild(intelActions);
     screen.appendChild(topbar);
+    }
     var headingBox = element("div", "zg-intel-heading");
-    headingBox.appendChild(element("h2", "", level.name + " · 情报站"));
+    headingBox.appendChild(element("h2", "", isArchive ? "旧世界档案 · " + level.formalTitle : level.name + " · 情报站"));
+    if (isArchive) {
+      headingBox.appendChild(element("p", "", page.sectionTitle + " · 档案页 " + (this.intelIndex + 1) + " / " + this.intel.pages.length + " · 当前区域子页 " + page.verticalIndex + " / " + page.verticalCount));
+    } else {
     headingBox.appendChild(element("p", "", page.sectionTitle + " · 情报页 " + (this.intelIndex + 1) + " / " + this.intel.pages.length + " · 当前区域子页 " + page.verticalIndex + " / " + page.verticalCount + " · 已浏览 " + intelProgress.visited.length + " / " + this.intel.pages.length));
+    }
     screen.appendChild(headingBox);
+    if (isArchive) {
+      var archiveNote = element("p", "zg-intel-notice", level.archiveNote);
+      archiveNote.setAttribute("role", "note");
+      screen.appendChild(archiveNote);
+    }
     if (this.intelNotice) {
       var notice = element("p", "zg-intel-notice", this.intelNotice);
       notice.setAttribute("role", "status");
@@ -913,7 +1040,7 @@
       this.save();
     }
     var level = this.getLevel(levelId);
-    if (!this.isUnlocked(level.id)) {
+    if (level.kind === "archive" || !this.isUnlocked(level.id)) {
       this.showMap();
       return;
     }
@@ -1246,6 +1373,7 @@
     if (this.state) {
       window.ZhiyuCampaign.nodeOrder.forEach(function (levelId) {
         var level = window.ZhiyuCampaign.get(levelId);
+        if (level.kind === "archive") return;
         var progress = this.getProgress(levelId);
         var row = element("section", "zg-archive-level");
         row.setAttribute("data-archive-level", levelId);
@@ -1261,6 +1389,14 @@
         row.appendChild(element("p", "zg-archive-level-status", status));
         levelList.appendChild(row);
       }, this);
+      var archiveLevel = window.ZhiyuCampaign.get("old-world-archive");
+      var archiveRow = element("section", "zg-archive-level zg-archive-legacy");
+      archiveRow.setAttribute("data-archive-level", "old-world-archive");
+      archiveRow.appendChild(element("h3", "", archiveLevel.name + " · 隐藏档案"));
+      var archiveStatus = !this.isArchiveUnlocked() ? "尚未开放 · 完成全部十处主线试炼后开放"
+        : this.isArchiveViewed() ? "已查阅 · 不设试炼与星级" : "已开放 · 尚未查阅";
+      archiveRow.appendChild(element("p", "zg-archive-level-status", archiveStatus));
+      levelList.appendChild(archiveRow);
     } else {
       levelList.appendChild(element("p", "", "尚未建立冒险档案，可在导入后查看各节点状态。"));
     }
@@ -1306,10 +1442,11 @@
       actions.appendChild(button("继续远征", "zg-primary", function () {
         if (window.ZhiyuRift && window.ZhiyuRift.resume(self)) return;
         var resumeId = self.state.levelId || "terminal-rift";
-        if (!self.getProgress(resumeId).draft) {
+        /* 只在有试炼的关卡中查找未交卷草稿；旧世界档案不设试炼，不能为它生成关卡记录。 */
+        if (self.getLevel(resumeId).kind === "archive" || !self.getProgress(resumeId).draft) {
           resumeId = window.ZhiyuCampaign.nodeOrder.filter(function (levelId) {
-            return self.getProgress(levelId).draft;
-          })[0] || resumeId;
+            return self.getLevel(levelId).kind !== "archive" && self.getProgress(levelId).draft;
+          })[0] || "terminal-rift";
         }
         if (self.getProgress(resumeId).draft) self.showTrial(resumeId); else self.showMap();
       }));
@@ -1345,8 +1482,10 @@
     var screen = element("section", "zg-screen zg-map zg-region-campaign");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "世界地图");
+    var archiveUnlocked = this.isArchiveUnlocked();
+    if (archiveUnlocked) screen.classList.add("zg-archive-open");
     var topbar = element("header", "zg-topbar");
-    topbar.appendChild(element("div", "zg-brand-small", "智域守望 // 曙光港区 · 系统中枢"));
+    topbar.appendChild(element("div", "zg-brand-small", "智域守望 // 曙光港区 · 系统中枢 · 暗潮深渊"));
     var actions = element("div", "zg-topbar-actions");
     actions.appendChild(button("补给站", "", function () { self.showShop(); }));
     actions.appendChild(button("实验室", "", function () { self.showLabs(); }));
@@ -1354,8 +1493,8 @@
     actions.appendChild(button("返回主菜单", "", function () { self.showMenu(); }));
     topbar.appendChild(actions);
     screen.appendChild(topbar);
-    screen.appendChild(element("h2", "zg-map-title", "曙光港区 · 系统中枢"));
-    screen.appendChild(element("p", "zg-map-caption", "沿八处主线节点恢复城市信号；管线铸厂旁的自动化工坊为独立支线。"));
+    screen.appendChild(element("h2", "zg-map-title", "曙光港区 · 系统中枢 · 暗潮深渊"));
+    screen.appendChild(element("p", "zg-map-caption", "沿十处主线节点恢复城市信号；管线铸厂旁的自动化工坊为独立支线，全部主线完成后开放旧世界档案。"));
     if (notice) {
       var mapNotice = element("p", "zg-map-notice", notice);
       mapNotice.setAttribute("role", "status");
@@ -1373,7 +1512,12 @@
       }
       return false;
     });
-    window.ZhiyuCampaign.nodeOrder.forEach(function (levelId) {
+    /* 旧世界档案在全部主线完成前完全隐藏；开放后若没有其它可玩目标，由它承接最强提示。 */
+    var visibleNodes = window.ZhiyuCampaign.nodeOrder.filter(function (levelId) {
+      return self.getLevel(levelId).kind !== "archive" || archiveUnlocked;
+    });
+    if (archiveUnlocked && !nextId && !this.isArchiveViewed()) nextId = "old-world-archive";
+    visibleNodes.forEach(function (levelId) {
       var level = self.getLevel(levelId);
       var state = self.nodeState(levelId);
       var node = button("", "zg-node zg-node-" + level.visual + " is-" + state + (levelId === nextId ? " is-next" : ""), function () {
@@ -1381,6 +1525,7 @@
       });
       node.setAttribute("data-level-id", levelId);
       node.setAttribute("data-state", state);
+      node.setAttribute("data-kind", level.kind);
       node.setAttribute("aria-label", level.name);
       node.setAttribute("aria-pressed", "false");
       node.style.left = level.position.left + "%";
@@ -1391,10 +1536,10 @@
       node.appendChild(marker);
       node.appendChild(element("span", "zg-node-name", level.name));
       var stateLabels = { locked: "锁定", available: "可进入", completed: "已完成", mastered: "已精通" };
-      var stateLabel = element("span", "zg-node-state", stateLabels[state]);
+      var stateLabel = element("span", "zg-node-state", level.kind === "archive" ? "隐藏档案" : stateLabels[state]);
       stateLabel.setAttribute("aria-hidden", "true");
       node.appendChild(stateLabel);
-      window.ZhiyuStarboost.appendNode(node, self.getProgress(levelId).best);
+      if (level.kind !== "archive") window.ZhiyuStarboost.appendNode(node, self.getProgress(levelId).best);
       field.appendChild(node);
     });
     screen.appendChild(field);

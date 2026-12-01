@@ -154,22 +154,23 @@
     return { dropEligible: dropEligible, dropRule: rule, drop: drop, dropStatus: status };
   }
 
-  /* 把抽定的道具落位：有空间入库存；品类已满先按规则重抽，无法重抽时原结果进入持久待领取列表。 */
-  function finish(state, context, rule, family, grade) {
+  /* 把抽定的道具落位：有空间入库存；品类已满先按规则重抽，无法重抽时原结果进入持久待领取列表。
+     pity=false 用于异常信号等独立奖励：它们不走试炼保底，也不重置计数。 */
+  function finish(state, context, rule, family, grade, pity) {
     var drop = { family: family, grade: FAMILIES[family].graded ? grade : null, name: itemName(family, grade) };
     if (place(state, family, grade)) {
-      state.dropMisses = 0;
+      if (pity !== false) state.dropMisses = 0;
       return settlement(true, rule, drop, "inventory");
     }
-    var outcome = reroll(state, rule, family);
+    var outcome = reroll(state, rule, family, pity);
     if (outcome) return outcome;
     /* 绝不转换金币，也不丢弃首通或完美必掉：待领取实物同样重置保底计数。 */
     pushPending(state, drop, context, rule);
-    state.dropMisses = 0;
+    if (pity !== false) state.dropMisses = 0;
     return settlement(true, rule, drop, "pending");
   }
 
-  function reroll(state, rule, family) {
+  function reroll(state, rule, family, pity) {
     var candidates = FAMILY_ORDER.filter(function (candidate) {
       return candidate !== family && familyCount(state, candidate) < ITEM_LIMIT;
     });
@@ -177,7 +178,7 @@
     var next = rollFamily(state, candidates);
     var nextGrade = FAMILIES[next].graded ? rollGrade(state) : null;
     if (!place(state, next, nextGrade)) return null;
-    state.dropMisses = 0;
+    if (pity !== false) state.dropMisses = 0;
     return settlement(true, rule, { family: next, grade: nextGrade, name: itemName(next, nextGrade), redrawn: true }, "inventory");
   }
 
@@ -358,7 +359,7 @@
       chosen = { family: rolled, grade: FAMILIES[rolled].graded ? rollGrade(state) : null };
     }
     var scoped = { attemptId: chosen.attemptId || (context && context.attemptId) || "grant-" + Date.now().toString(36) };
-    return finish(state, scoped, chosen.source || "grant", chosen.family, chosen.grade === undefined ? null : chosen.grade);
+    return finish(state, scoped, chosen.source || "grant", chosen.family, chosen.grade === undefined ? null : chosen.grade, false);
   }
 
   function install(Game) {

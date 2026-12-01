@@ -37,7 +37,8 @@
  *     frame.challenge   <div data-pq-challenge> 操作区：showScene 往里建 DOM / iframe / 题目
  *     frame.feedback    <p role=status aria-live=polite data-pq-feedback>（答错时切 role=alert）
  *     frame.explanation <div data-pq-explanation hidden>
- *     frame.hint        <button data-pq-item="scroll" disabled> 知识卷轴（#53 启用：调用 frame.revealHint）
+ *     frame.hint        <button data-pq-item="scroll"> 知识卷轴：持有（PyQuestEconomy.countOf）且场景有 hint 时可用，
+ *                         点击消耗一张并 frame.revealHint(scene.hint)；否则 disabled（#53）
  *     frame.pass(msg)      答对：反馈 + PyQuestAudio.play('correct') + completeScene（发奖时再 play('coin')）
  *                         + 显示解析 + 底部「返回实验室 / 下一场景」
  *     frame.fail(msg, hint) 答错：反馈（role=alert）+ play('wrong')，可重试
@@ -428,12 +429,26 @@
     section.appendChild(head);
 
     var brief = Core.element("p", "pq-lab-scene__brief", scene.brief);
-    var scrollNote = Core.element("span", "pq-lab-scene__scrollnote", "知识卷轴可揭示一次提示（补给站有售）");
+    var scrollNote = Core.element("span", "pq-lab-scene__scrollnote", "知识卷轴可揭示一次提示（集市有售）");
     scrollNote.id = "pq-lab-scrollnote-" + scene.id;
     var scroll = Core.button("知识卷轴", "pq-btn pq-btn--sm pq-lab-scene__scroll");
     scroll.setAttribute("data-pq-item", "scroll");
     scroll.setAttribute("aria-describedby", scrollNote.id);
-    scroll.disabled = true; // #53（集市 / 道具）启用：持有卷轴时可点，消耗一张后调用 frame.revealHint(scene.hint)
+    // #53（集市 / 道具）：持有知识卷轴且本任务有提示时可点；点击消耗一张（PyQuestEconomy.consume）并揭示提示。
+    // 没有卷轴时保持禁用，说明指向集市。
+    var scrollCount = window.PyQuestEconomy && typeof window.PyQuestEconomy.countOf === "function" ? window.PyQuestEconomy.countOf(game.state, "scroll") : 0;
+    var scrollUsable = scrollCount > 0 && !!scene.hint;
+    if (!scene.hint) scrollNote.textContent = "本任务没有可揭示的提示";
+    else if (scrollCount > 0) scrollNote.textContent = "知识卷轴 · 剩余 " + scrollCount + " 张，点击揭示一次提示";
+    scroll.disabled = !scrollUsable;
+    if (scrollUsable) {
+      scroll.addEventListener("click", function () {
+        if (!window.PyQuestEconomy.consume(game.state, "scroll")) return;
+        frame.revealHint(scene.hint);
+        scroll.disabled = true;
+        scrollNote.textContent = "已揭示提示 · 剩余 " + window.PyQuestEconomy.countOf(game.state, "scroll") + " 张";
+      });
+    }
     var briefRow = Core.element("div", "pq-lab-scene__briefrow");
     var scrollGroup = Core.element("div", "pq-lab-scene__scrollgroup");
     scrollGroup.appendChild(scroll);

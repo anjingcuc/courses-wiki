@@ -138,6 +138,9 @@
     if (!view || !view.dirty) return;
     window.clearTimeout(view.timer);
     view.dirty = false;
+    // 新游戏 / 导入会换掉 game.state：过期的去抖保存不能把旧档案写回去
+    var active = window.PyQuestGame && window.PyQuestGame.active;
+    if (active && active.state !== view.game.state) return;
     Core.saveArchive(view.game.state);
   }
 
@@ -361,8 +364,7 @@
     if (recordOf(view).visited.indexOf(beat.id) >= 0) return; // 已锁定
     view.answers[beat.id] = option;
     lockCheck(beat, buttons, feedback, option);
-    play(option === beat.a ? "correct" : "wrong");
-    view.status.textContent = "第 " + (view.index + 1) + " 节拍 · " + (option === beat.a ? "答对了" : "答错了");
+    play(option === beat.a ? "correct" : "wrong"); // 对错由反馈块（role=status）播报，页脚状态不重复
     markVisited(view, beat, true); // 理解检查作答后计入 visited（不计金币、不计星级）
   }
 
@@ -611,7 +613,13 @@
       var total = journey.beats.length;
       var checks = journey.beats.filter(function (b) { return b.kind === "check"; }).length;
       hint.textContent = done ? "已完成 · 可重温" : visited ? "已看 " + visited + " / " + total + " 个节拍 · 继续" : total + " 个节拍 · 含 " + checks + " 道理解检查";
-    }).catch(function () { /* 内容缺失时保留基于档案的提示 */ });
+    }).catch(function () {
+      // 内容文件缺失：保持禁用占位（提示改写），不让玩家进到一个报错页
+      if (!btn.isConnected) return;
+      btn.disabled = true;
+      btn.textContent = "进入";
+      hint.textContent = "课程旅程内容暂缺";
+    });
   });
 
   // 离开旅程前把合并中的落盘立刻写出（返回地图之外的所有屏幕切换路径）

@@ -599,7 +599,10 @@
       beat(session, delay, function () { el.setAttribute("data-pq-star", "on"); play("star"); });
       delay += 420;
     });
-    beat(session, delay, function () { countCoins(session, result, coinCount); });
+    beat(session, delay, function () {
+      if (result.coins > 0) play("coin"); // 动效减弱时也有一声金币叮；逐枚计数的结尾再响一声
+      countCoins(session, result, coinCount);
+    });
     delay += result.coins > 0 ? Math.min(1400, 200 + result.coins * 18) : 0;
     beat(session, delay, function () { beatTip.classList.add("is-in"); });
     // 小贴士：旅程 JSON 的课堂实录（种子随机取一条），没有则静态贴士
@@ -630,16 +633,15 @@
   }
 
   function countCoins(session, result, node) {
-    var sign = result.coins > 0 ? "+" : "";
     if (!(result.coins > 0) || Core.isReducedMotion(session.game.state)) {
-      node.textContent = sign + result.coins;
+      node.textContent = result.coins > 0 ? "+" + result.coins : "0";
       return;
     }
     play("coin");
     var steps = Math.min(result.coins, 36), stepMs = 1200 / steps, shown = 0;
     var tick = function () {
       shown = Math.min(result.coins, shown + Math.ceil(result.coins / steps));
-      node.textContent = sign + shown;
+      node.textContent = "+" + shown;
       if (shown < result.coins) session.timers.push(setTimeout(tick, stepMs));
       else play("coin");
     };

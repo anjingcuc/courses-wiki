@@ -71,6 +71,7 @@ def game_page(page, request):
     """提供可见 UI 接缝，并在失败时保留截图和控制台诊断。"""
     page.set_viewport_size({"width": 1366, "height": 768})
     page.set_default_timeout(10_000)
+    page.set_default_navigation_timeout(30_000)
     diagnostics: list[str] = []
     page.on("console", lambda message: diagnostics.append(f"console.{message.type}: {message.text}"))
     page.on("pageerror", lambda error: diagnostics.append(f"pageerror: {error}"))

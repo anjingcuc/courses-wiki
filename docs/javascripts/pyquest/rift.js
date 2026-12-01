@@ -171,6 +171,7 @@
       if (current !== session || game.token !== token) return null;
       session.pool = loaded.questions;
       session.index = indexBy(loaded.questions);
+      session.poolFailed = !loaded.questions.length; // 三个题源都没取到：只能返回
       renderPrep(session);
       return section;
     });
@@ -291,7 +292,7 @@
     refs.startBtn.disabled = !ready;
     refs.startHint.textContent = ready
       ? "限时 " + session.limitSeconds + " 秒" + (used ? "（含时间沙漏 +" + HOURGLASS_SECONDS + " 秒）" : "") + " · 答完后手动提交"
-      : "正在整理题池…";
+      : session.poolFailed ? "题池暂时无法加载，请检查网络后再试" : "正在整理题池…";
   }
 
   // 时间沙漏：点击即消耗（PyQuestEconomy.consume），限时 +30 秒；之后放弃不退还

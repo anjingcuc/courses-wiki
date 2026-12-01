@@ -34,7 +34,7 @@
  *     ctx.dropHost（[data-pq-drop]）—— 试炼页的掉落挂载点由 trial.js 留好，这里只填
  *   hooks.after('showMap')：.pq-map__bar 追加 button[data-pq-drops-entry]「待领取」+ span[data-pq-pending-count]
  *     （有待领取才显示）→ 弹窗 ul[data-pq-pending-list] > li.pq-drops__item[data-pq-pending=<id>]，每件一个
- *     button[data-pq-claim=<id>]「领取」（已满时 aria-disabled + 说明）
+ *     button[data-pq-claim=<id>]「领取」（aria-label「领取 <名称>」、aria-describedby 持有说明；已满时 aria-disabled + 说明）
  * ============================================================ */
 (function () {
   "use strict";
@@ -78,6 +78,7 @@
   }
   function droppable(id) { return typeof id === "string" && Object.prototype.hasOwnProperty.call(WEIGHTS, id); }
   function percent(chance) { return Math.round(chance * 100); }
+  var pendingSeq = 0; // 待领取弹窗里每件道具的说明 id（同一道具可能待领多件）
 
   /* ============================================================
    * 判定与抽取
@@ -292,10 +293,15 @@
         if (glyph) li.appendChild(glyph);
         var body = Core.element("span", "pq-drops__item-body");
         body.appendChild(Core.element("span", "pq-drops__item-name", item.name));
-        body.appendChild(Core.element("span", "pq-drops__item-owned", "持有 " + owned + " / " + item.cap + (full ? " · 已满，先腾出空间" : "")));
+        var ownedId = "pq-drops-owned-" + (++pendingSeq);
+        var ownedText = Core.element("span", "pq-drops__item-owned", "持有 " + owned + " / " + item.cap + (full ? " · 已满，先腾出空间" : ""));
+        ownedText.id = ownedId;
+        body.appendChild(ownedText);
         li.appendChild(body);
         var btn = Core.button("领取", "pq-btn pq-btn--sm pq-btn--primary");
         btn.setAttribute("data-pq-claim", item.id);
+        btn.setAttribute("aria-describedby", ownedId);
+        btn.setAttribute("aria-label", "领取 " + item.name);
         btn.setAttribute("aria-disabled", full ? "true" : "false"); // 不设 disabled：键盘仍能聚焦读到原因
         btn.addEventListener("click", function () {
           var result = claim(game.state, item.id);

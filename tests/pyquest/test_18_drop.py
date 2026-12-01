@@ -562,6 +562,9 @@ def test_pending_drops_are_listed_on_the_map_bar_and_claimed_when_there_is_room(
     expect(scroll_row.locator("[data-pq-claim='scroll']")).to_have_attribute("aria-disabled", "true")
     expect(shield_row.locator(".pq-drops__item-owned")).to_have_text("持有 0 / 9")
     expect(shield_row.locator("[data-pq-claim='shield']")).to_have_attribute("aria-disabled", "false")
+    expect(shield_row.locator("[data-pq-claim='shield']")).to_have_attribute("aria-label", "领取 护盾")
+    expect(scroll_row.locator("[data-pq-claim='scroll']")).to_have_attribute("aria-describedby", re.compile(r"^pq-drops-owned-\d+$"))
+    expect(dialog.locator("#" + scroll_row.locator("[data-pq-claim='scroll']").get_attribute("aria-describedby"))).to_contain_text("持有 9 / 9")
     expect(scroll_row.locator("svg.pq-drops__item-icon")).to_have_count(1)
 
     shield_row.locator("[data-pq-claim='shield']").click()

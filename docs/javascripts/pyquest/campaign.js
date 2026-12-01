@@ -16,6 +16,9 @@
  *     { id: "w01", week: 1, title, summary, region: "camp", coordinate: [x, y],
  *       primaryCrossRef: "introduction" | null, secondaryCrossRef: ["…"],
  *       decks: ["w01.html"], deckTabs: [] }
+ *   其中 title / summary / primaryCrossRef / secondaryCrossRef 与 CHAPTERS 来自文件中部的
+ *   WEEKMAP 标记区（sync-week-map.py 从仓库根 week-map.json 渲染，勿手改）；
+ *   region / coordinate / decks / deckTabs 是游戏专属数据，写在标记区之外的 LEVEL_TABLE。
  *   PyQuestCampaign.REGIONS —— 地区表，键见 REGION_ORDER，每项：
  *     { key, module: "M0", name: "启程营地", accent: "#e07a2f", levels: ["w01"],
  *       audioKey: "camp"（PyQuestAudio.setAmbient 的地区音层键，audio.js 的词汇表）,
@@ -45,25 +48,50 @@
 
   var WORLD = { width: 2560, height: 4320 };
 
-  /* ---------- 经典章节（week-map.json chapters 的发布侧副本，仅用于显示名） ---------- */
-
-  var CHAPTERS = {
-    "introduction": { num: "00", name: "课程概述" },
-    "basic": { num: "01", name: "基本概念" },
-    "data-types-basic": { num: "02", name: "数据类型基础" },
-    "control-flow": { num: "03", name: "程序结构" },
-    "data-types-advanced": { num: "04", name: "数据类型进阶" },
-    "io-file": { num: "05", name: "输入输出" },
-    "file-and-path": { num: "06", name: "文件与目录" },
-    "lib-and-packages": { num: "07", name: "模块与包" },
-    "virtualenvs": { num: "08", name: "第三方库与虚拟环境" },
-    "class": { num: "09", name: "函数进阶与类" },
-    "web": { num: "10", name: "Web 开发" },
-    "web-and-crawler": { num: "11", name: "Web 分析与爬虫" },
-    "crawler": { num: "12", name: "爬虫" },
-    "data-process-and-visualization": { num: "13", name: "数据处理与可视化" },
-    "data-process-and-visualization-example": { num: "14", name: "数据处理与可视化实例" },
+  /* ---------- 周映射元数据：chapters + 每周 title / summary / 对照章节 ----------
+   * 单一事实源是仓库根的 week-map.json（ADR-0001）；本区由 sync-week-map.py 渲染，
+   * `uv run python sync-week-map.py` 重写、`--check` 校验漂移——marker 之间勿手改。 */
+/* WEEKMAP:BEGIN pyquest */
+  var WEEKMAP = {
+    "chapters": {
+      "introduction": {"num": "00", "name": "课程概述"},
+      "basic": {"num": "01", "name": "基本概念"},
+      "data-types-basic": {"num": "02", "name": "数据类型基础"},
+      "control-flow": {"num": "03", "name": "程序结构"},
+      "data-types-advanced": {"num": "04", "name": "数据类型进阶"},
+      "io-file": {"num": "05", "name": "输入输出"},
+      "file-and-path": {"num": "06", "name": "文件与目录"},
+      "lib-and-packages": {"num": "07", "name": "模块与包"},
+      "virtualenvs": {"num": "08", "name": "第三方库与虚拟环境"},
+      "class": {"num": "09", "name": "函数进阶与类"},
+      "web": {"num": "10", "name": "Web 开发"},
+      "web-and-crawler": {"num": "11", "name": "Web 分析与爬虫"},
+      "crawler": {"num": "12", "name": "爬虫"},
+      "data-process-and-visualization": {"num": "13", "name": "数据处理与可视化"},
+      "data-process-and-visualization-example": {"num": "14", "name": "数据处理与可视化实例"}
+    },
+    "weeks": [
+      {"id": "w01", "week": 1, "title": "导论 · AI 时代为什么学编程", "summary": "三种能力 · 现场 AI 结对演示 · 提问的艺术 · 环境安装", "primaryCrossRef": "introduction", "secondaryCrossRef": []},
+      {"id": "w02", "week": 2, "title": "环境与工具链", "summary": "命令行运行 · AI 编程工具 · 亲手调通大模型 API · Git 提交流程", "primaryCrossRef": "basic", "secondaryCrossRef": []},
+      {"id": "w03", "week": 3, "title": "类型与数据结构", "summary": "看数据先看类型 · 四种结构一句话选型 · 推导式入门", "primaryCrossRef": "data-types-basic", "secondaryCrossRef": ["data-types-advanced"]},
+      {"id": "w04", "week": 4, "title": "控制流与函数", "summary": "分支循环 · 循环两大杀手 · 函数契约四要素", "primaryCrossRef": "control-flow", "secondaryCrossRef": ["class"]},
+      {"id": "w05", "week": 5, "title": "IO、异常与类", "summary": "文件持久化 · 异常处理 · 类封装状态 · 模块与包", "primaryCrossRef": "io-file", "secondaryCrossRef": ["file-and-path", "class"]},
+      {"id": "w06", "week": 6, "title": "HTTP 与数据获取", "summary": "请求-响应模型 · F12 实测 · requests 调 API · 爬虫精要与伦理", "primaryCrossRef": "web-and-crawler", "secondaryCrossRef": ["crawler"]},
+      {"id": "w07", "week": 7, "title": "数据可视化与虚拟环境", "summary": "Pandas 筛选统计 · Matplotlib 画图 · 依赖隔离与复现", "primaryCrossRef": "data-process-and-visualization", "secondaryCrossRef": ["virtualenvs", "data-process-and-visualization-example"]},
+      {"id": "w08", "week": 8, "title": "代码质量与模块化", "summary": "AI 代码五类问题 · 审查三步法 · assert 测试 · 项目结构", "primaryCrossRef": "lib-and-packages", "secondaryCrossRef": []},
+      {"id": "w09", "week": 9, "title": "API 深入与 Prompt 工程", "summary": "四参数 · 流式输出 · Prompt 五组件 · Few-shot 与 CoT", "primaryCrossRef": null, "secondaryCrossRef": []},
+      {"id": "w10", "week": 10, "title": "结构化输出与 RAG 基础", "summary": "JSON Mode · Function Calling · 幻觉与 RAG 原理", "primaryCrossRef": null, "secondaryCrossRef": []},
+      {"id": "w11", "week": 11, "title": "RAG 实战与多模态", "summary": "numpy 手搓完整 RAG 链路 · Vision 看图 · TTS 说话", "primaryCrossRef": null, "secondaryCrossRef": []},
+      {"id": "w12", "week": 12, "title": "AI Agent", "summary": "ReAct 循环手写 · 工具设计 · 故障防护与能力边界", "primaryCrossRef": null, "secondaryCrossRef": []},
+      {"id": "w13", "week": 13, "title": "FastAPI 前后端与方法论", "summary": "路由与 Pydantic · fetch 前端 · 对话记忆 · 五步开发流程", "primaryCrossRef": "web", "secondaryCrossRef": []},
+      {"id": "w14", "week": 14, "title": "项目启动与冲刺一", "summary": "项目池选题 · MVP 定义 · 架构设计 · 后端与 AI 核心", "primaryCrossRef": null, "secondaryCrossRef": []},
+      {"id": "w15", "week": 15, "title": "联调、独立排查与部署", "summary": "联调三坑 · 独立排查日 · Bug Bash · 部署就绪", "primaryCrossRef": null, "secondaryCrossRef": []},
+      {"id": "w16", "week": 16, "title": "答辩与课程总结", "summary": "打磨与答辩 · 优秀代码复盘 · 能力模型与进阶路线", "primaryCrossRef": null, "secondaryCrossRef": []}
+    ]
   };
+/* WEEKMAP:END pyquest */
+
+  var CHAPTERS = WEEKMAP.chapters; // 经典章节显示名（chapterLabel）
 
   /* ---------- 地区（GDD §2；center 为地区标签锚点，已避开节点卡片） ---------- */
 
@@ -80,32 +108,49 @@
     triumph: { key: "triumph", module: "M7", audioKey: "arch", name: "凯旋门",   accent: "#d4a017", levels: ["w16"], labModule: "m7", labTitle: "星象台", center: [1200, 330] },
   };
 
-  /* ---------- 关卡表（week-map.json 的发布侧副本；坐标为 WORLD 像素） ---------- */
+  /* ---------- 关卡表的游戏专属数据：地区 / 坐标（WORLD 像素）/ 课件 ----------
+   * 标题 · 摘要 · 对照章节不在这里：来自上方 WEEKMAP 区（week-map.json 生成）。
+   * 两张表按 id 合并成 PyQuestCampaign.LEVELS；周数不一致说明关卡表与映射脱节，直接报错而不是静默少一周。 */
 
-  var LEVELS = [
-    { id: "w01", week: 1,  title: "导论 · AI 时代为什么学编程", summary: "三种能力 · 现场 AI 结对演示 · 提问的艺术 · 环境安装", region: "camp",    coordinate: [420, 3960],  primaryCrossRef: "introduction",                 secondaryCrossRef: [],                                                    decks: ["w01.html"], deckTabs: [] },
-    { id: "w02", week: 2,  title: "环境与工具链",             summary: "命令行运行 · AI 编程工具 · 亲手调通大模型 API · Git 提交流程", region: "forge",  coordinate: [960, 3640],  primaryCrossRef: "basic",                       secondaryCrossRef: [],                                                    decks: ["w02.html"], deckTabs: [] },
-    { id: "w03", week: 3,  title: "类型与数据结构",           summary: "看数据先看类型 · 四种结构一句话选型 · 推导式入门", region: "crown",   coordinate: [1760, 3400], primaryCrossRef: "data-types-basic",            secondaryCrossRef: ["data-types-advanced"],                                decks: ["w03.html"], deckTabs: [] },
-    { id: "w04", week: 4,  title: "控制流与函数",             summary: "分支循环 · 循环两大杀手 · 函数契约四要素", region: "crown",   coordinate: [2100, 3120], primaryCrossRef: "control-flow",                secondaryCrossRef: ["class"],                                              decks: ["w04.html"], deckTabs: [] },
-    { id: "w05", week: 5,  title: "IO、异常与类",             summary: "文件持久化 · 异常处理 · 类封装状态 · 模块与包", region: "crown",   coordinate: [1640, 2860], primaryCrossRef: "io-file",                    secondaryCrossRef: ["file-and-path", "class"],                            decks: ["w05.html"], deckTabs: [] },
-    { id: "w06", week: 6,  title: "HTTP 与数据获取",          summary: "请求-响应模型 · F12 实测 · requests 调 API · 爬虫精要与伦理", region: "harbor", coordinate: [900, 2600],  primaryCrossRef: "web-and-crawler",            secondaryCrossRef: ["crawler"],                                            decks: ["w06.html"], deckTabs: [] },
-    { id: "w07", week: 7,  title: "数据可视化与虚拟环境",     summary: "Pandas 筛选统计 · Matplotlib 画图 · 依赖隔离与复现", region: "harbor", coordinate: [560, 2300],  primaryCrossRef: "data-process-and-visualization", secondaryCrossRef: ["virtualenvs", "data-process-and-visualization-example"], decks: ["w07.html", "w07-venv.html"], deckTabs: ["A 段 · 数据可视化", "B 段 · 虚拟环境与依赖管理"] },
-    { id: "w08", week: 8,  title: "代码质量与模块化",         summary: "AI 代码五类问题 · 审查三步法 · assert 测试 · 项目结构", region: "fort",   coordinate: [1080, 1980], primaryCrossRef: "lib-and-packages",            secondaryCrossRef: [],                                                    decks: ["w08.html"], deckTabs: [] },
-    { id: "w09", week: 9,  title: "API 深入与 Prompt 工程",   summary: "四参数 · 流式输出 · Prompt 五组件 · Few-shot 与 CoT", region: "spire",  coordinate: [1780, 1780], primaryCrossRef: null,                         secondaryCrossRef: [],                                                    decks: ["w09.html"], deckTabs: [] },
-    { id: "w10", week: 10, title: "结构化输出与 RAG 基础",    summary: "JSON Mode · Function Calling · 幻觉与 RAG 原理", region: "spire",   coordinate: [2100, 1520], primaryCrossRef: null,                         secondaryCrossRef: [],                                                    decks: ["w10.html"], deckTabs: [] },
-    { id: "w11", week: 11, title: "RAG 实战与多模态",         summary: "numpy 手搓完整 RAG 链路 · Vision 看图 · TTS 说话", region: "spire",   coordinate: [1700, 1280], primaryCrossRef: null,                         secondaryCrossRef: [],                                                    decks: ["w11.html"], deckTabs: [] },
-    { id: "w12", week: 12, title: "AI Agent",                 summary: "ReAct 循环手写 · 工具设计 · 故障防护与能力边界", region: "spire",   coordinate: [1160, 1100], primaryCrossRef: null,                         secondaryCrossRef: [],                                                    decks: ["w12.html"], deckTabs: [] },
-    { id: "w13", week: 13, title: "FastAPI 前后端与方法论",   summary: "路由与 Pydantic · fetch 前端 · 对话记忆 · 五步开发流程", region: "spire", coordinate: [760, 940],   primaryCrossRef: "web",                         secondaryCrossRef: [],                                                    decks: ["w13.html"], deckTabs: [] },
-    { id: "w14", week: 14, title: "项目启动与冲刺一",         summary: "项目池选题 · MVP 定义 · 架构设计 · 后端与 AI 核心", region: "lair",   coordinate: [1000, 680],  primaryCrossRef: null,                         secondaryCrossRef: [],                                                    decks: ["w14.html"], deckTabs: [] },
-    { id: "w15", week: 15, title: "联调、独立排查与部署",     summary: "联调三坑 · 独立排查日 · Bug Bash · 部署就绪", region: "lair",    coordinate: [1480, 480],  primaryCrossRef: null,                         secondaryCrossRef: [],                                                    decks: ["w15.html"], deckTabs: [] },
-    { id: "w16", week: 16, title: "答辩与课程总结",           summary: "打磨与答辩 · 优秀代码复盘 · 能力模型与进阶路线", region: "triumph", coordinate: [1980, 260],  primaryCrossRef: null,                         secondaryCrossRef: [],                                                    decks: ["w16.html"], deckTabs: [] },
+  var LEVEL_TABLE = [
+    { id: "w01", region: "camp",    coordinate: [420, 3960],  decks: ["w01.html"], deckTabs: [] },
+    { id: "w02", region: "forge",   coordinate: [960, 3640],  decks: ["w02.html"], deckTabs: [] },
+    { id: "w03", region: "crown",   coordinate: [1760, 3400], decks: ["w03.html"], deckTabs: [] },
+    { id: "w04", region: "crown",   coordinate: [2100, 3120], decks: ["w04.html"], deckTabs: [] },
+    { id: "w05", region: "crown",   coordinate: [1640, 2860], decks: ["w05.html"], deckTabs: [] },
+    { id: "w06", region: "harbor",  coordinate: [900, 2600],  decks: ["w06.html"], deckTabs: [] },
+    { id: "w07", region: "harbor",  coordinate: [560, 2300],  decks: ["w07.html", "w07-venv.html"], deckTabs: ["A 段 · 数据可视化", "B 段 · 虚拟环境与依赖管理"] },
+    { id: "w08", region: "fort",    coordinate: [1080, 1980], decks: ["w08.html"], deckTabs: [] },
+    { id: "w09", region: "spire",   coordinate: [1780, 1780], decks: ["w09.html"], deckTabs: [] },
+    { id: "w10", region: "spire",   coordinate: [2100, 1520], decks: ["w10.html"], deckTabs: [] },
+    { id: "w11", region: "spire",   coordinate: [1700, 1280], decks: ["w11.html"], deckTabs: [] },
+    { id: "w12", region: "spire",   coordinate: [1160, 1100], decks: ["w12.html"], deckTabs: [] },
+    { id: "w13", region: "spire",   coordinate: [760, 940],   decks: ["w13.html"], deckTabs: [] },
+    { id: "w14", region: "lair",    coordinate: [1000, 680],  decks: ["w14.html"], deckTabs: [] },
+    { id: "w15", region: "lair",    coordinate: [1480, 480],  decks: ["w15.html"], deckTabs: [] },
+    { id: "w16", region: "triumph", coordinate: [1980, 260],  decks: ["w16.html"], deckTabs: [] },
   ];
 
   var byId = {};
-  LEVELS.forEach(function (level, index) {
-    level.index = index;
-    byId[level.id] = level;
-  });
+  var LEVELS = (function () {
+    if (WEEKMAP.weeks.length !== LEVEL_TABLE.length) {
+      throw new Error("campaign.js：关卡表有 " + LEVEL_TABLE.length + " 关，week-map.json 却有 " + WEEKMAP.weeks.length + " 周");
+    }
+    var metaById = {};
+    WEEKMAP.weeks.forEach(function (meta) { metaById[meta.id] = meta; });
+    return LEVEL_TABLE.map(function (entry, index) {
+      var meta = metaById[entry.id];
+      if (!meta) throw new Error("campaign.js：week-map.json 里没有关卡 " + entry.id);
+      var level = {
+        id: entry.id, week: meta.week, title: meta.title, summary: meta.summary,
+        region: entry.region, coordinate: entry.coordinate,
+        primaryCrossRef: meta.primaryCrossRef, secondaryCrossRef: meta.secondaryCrossRef,
+        decks: entry.decks, deckTabs: entry.deckTabs, index: index,
+      };
+      byId[level.id] = level;
+      return level;
+    });
+  })();
 
   function levelById(id) { return byId[id] || null; }
   function regionOf(id) {
@@ -142,8 +187,8 @@
     };
   }
 
-  function isPlainObject(value) { return typeof value === "object" && value !== null && !Array.isArray(value); }
-  function isUint(value) { return typeof value === "number" && isFinite(value) && value >= 0 && Math.floor(value) === value; }
+  var isPlainObject = Core.isPlainObject;
+  var isUint = Core.isUint;
 
   // 补形只在字段「缺失或类型不对」时写默认值；已有的数值/布尔原样保留
   function fill(obj, key, fallback) {

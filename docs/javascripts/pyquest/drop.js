@@ -57,9 +57,7 @@
     ineligible: "完成裂隙后掉落概率 60%",
   };
 
-  function isUint(value) {
-    return typeof value === "number" && isFinite(value) && value >= 0 && Math.floor(value) === value;
-  }
+  var isUint = Core.isUint;
   function invalid(message) { return new Core.ValidationError("档案损坏：" + message); }
   function merge(target, extra) {
     Object.keys(extra).forEach(function (key) { target[key] = extra[key]; });

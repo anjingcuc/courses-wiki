@@ -70,6 +70,7 @@
   function isUint(value) {
     return typeof value === "number" && isFinite(value) && value >= 0 && Math.floor(value) === value;
   }
+  // 上面两个是全部状态模块共用的档案形状判断；模块里不要各自再写一份（PyQuestCore.isUint / isPlainObject）
   function nowIso() { return new Date().toISOString(); }
 
   /* ---------- 屏幕钩子 ---------- */
@@ -482,6 +483,8 @@
     hooks: hooks,
     registerStateModule: registerStateModule,
     stateModules: function () { return stateModules.slice(); },
+    isPlainObject: isPlainObject,
+    isUint: isUint,
 
     random: random,
     randInt: randInt,

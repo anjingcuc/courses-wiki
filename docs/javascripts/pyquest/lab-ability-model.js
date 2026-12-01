@@ -21,8 +21,8 @@
   var Labs = window.PyQuestLabs;
   if (!Core || !Labs) { console.error("[pyquest] core.js / labs.js 未加载"); return; }
 
-  function isPlainObject(value) { return typeof value === "object" && value !== null && !Array.isArray(value); }
-  function isUint(value) { return typeof value === "number" && isFinite(value) && value >= 0 && Math.floor(value) === value; }
+  var isPlainObject = Core.isPlainObject;
+  var isUint = Core.isUint;
 
   var BUDGET = 20;
   var MAX_PER_DIM = 12;

@@ -20,7 +20,7 @@
   var Labs = window.PyQuestLabs;
   if (!Core || !Labs) { console.error("[pyquest] core.js / labs.js 未加载"); return; }
 
-  function isPlainObject(value) { return typeof value === "object" && value !== null && !Array.isArray(value); }
+  var isPlainObject = Core.isPlainObject;
 
   /* ---------- 选项（id 稳定，洗的是展示顺序） ---------- */
 

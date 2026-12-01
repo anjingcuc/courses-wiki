@@ -46,6 +46,7 @@
     window.ZhiyuEconomy.ensureState(state);
     if (window.ZhiyuRift) window.ZhiyuRift.ensureState(state);
     if (window.ZhiyuDrop) window.ZhiyuDrop.ensureState(state);
+    if (window.ZhiyuAnomaly) window.ZhiyuAnomaly.ensureState(state);
     window.ZhiyuLabs.ensureState(state);
     return window.ZhiyuStarboost.ensureState(state);
   }
@@ -155,6 +156,7 @@
     }
     if (window.ZhiyuRift) window.ZhiyuRift.validateArchive(value);
     if (window.ZhiyuDrop) window.ZhiyuDrop.validateArchive(value);
+    if (window.ZhiyuAnomaly) window.ZhiyuAnomaly.validateArchive(value);
     window.ZhiyuLabs.validateArchive(value);
     return value;
   }
@@ -1406,6 +1408,7 @@
 
   if (window.ZhiyuRift) window.ZhiyuRift.install(Game);
   if (window.ZhiyuDrop) window.ZhiyuDrop.install(Game);
+  if (window.ZhiyuAnomaly) window.ZhiyuAnomaly.install(Game);
 
   function boot() {
     if (activeGame) {

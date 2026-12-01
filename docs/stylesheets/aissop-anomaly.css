@@ -1,0 +1,283 @@
+/* 《智域守望》异常信号：地图入口、可选事件界面与三类安全模拟；不覆盖主线与裂隙样式。 */
+
+/* 地图入口：挂在异常所属节点正下方，独立可聚焦按钮，不与节点卡片或右侧详情面板重叠。 */
+.zg-anomaly-entry {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: auto;
+  min-height: 38px !important;
+  padding: 6px 14px 6px 8px !important;
+  border: 2px solid #ff8f5e;
+  border-radius: 999px;
+  color: #1b0a04 !important;
+  background: linear-gradient(135deg, #ffe1a8, #ff9d6b) !important;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 0 26px rgba(255, 143, 94, 0.5);
+  animation: zg-anomaly-pulse 2.6s ease-in-out infinite;
+}
+.zg-anomaly-entry:hover {
+  transform: translateY(-2px);
+}
+.zg-anomaly-entry-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgba(27, 10, 4, 0.6);
+  border-radius: 50%;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 15px;
+  font-weight: 900;
+}
+.zg-anomaly-entry-kind {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(27, 10, 4, 0.14);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+@keyframes zg-anomaly-pulse {
+  0%, 100% { box-shadow: 0 0 18px rgba(255, 143, 94, 0.4); }
+  50% { box-shadow: 0 0 40px rgba(255, 143, 94, 0.8); }
+}
+.zg-reduced-motion .zg-anomaly-entry,
+.zg-anomaly-entry:disabled {
+  animation: none;
+}
+
+/* 结算页与档案页的非阻塞提示。 */
+.zg-anomaly-notice {
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid rgba(255, 143, 94, 0.55);
+  border-left: 6px solid #ff8f5e;
+  border-radius: 12px;
+  color: #ffe3cf;
+  background: rgba(58, 24, 10, 0.55);
+  font-weight: 700;
+}
+.zg-anomaly-archive {
+  color: #ffcfae;
+}
+
+/* 可选事件界面。 */
+.zg-anomaly {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px 70px;
+}
+.zg-anomaly h2 {
+  margin: 0;
+  color: #ffe9d6;
+  font-size: 38px;
+}
+.zg-anomaly-intro,
+.zg-anomaly-safety {
+  margin: 0;
+  color: #a9bfd7;
+  line-height: 1.75;
+}
+.zg-anomaly-safety {
+  padding: 12px 16px;
+  border: 1px dashed rgba(84, 244, 255, 0.4);
+  border-radius: 12px;
+  color: #9fe9f4;
+  background: rgba(8, 32, 48, 0.6);
+}
+.zg-anomaly-brief {
+  padding: 18px 22px;
+  border: 1px solid rgba(255, 143, 94, 0.45);
+  border-radius: 16px;
+  background: rgba(30, 16, 10, 0.7);
+}
+.zg-anomaly-brief p {
+  margin: 0 0 8px;
+  color: #ffd9c2;
+  line-height: 1.7;
+}
+.zg-anomaly-brief p:last-child {
+  margin-bottom: 0;
+}
+.zg-anomaly-panel {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 20px 22px;
+  border: 1px solid rgba(84, 244, 255, 0.35);
+  border-radius: 16px;
+  background: rgba(7, 18, 38, 0.85);
+}
+.zg-anomaly-panel legend {
+  padding: 0 10px;
+  color: var(--zg-cyan);
+  font-size: 18px;
+  font-weight: 800;
+}
+.zg-anomaly-panel label.zg-option {
+  grid-template-columns: 30px 1fr;
+  min-height: 56px;
+  margin: 0;
+}
+.zg-anomaly-panel .zg-option-text {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 16px;
+  white-space: normal;
+}
+.zg-anomaly-meta {
+  margin: 0;
+  color: #9fb6d0;
+  font-size: 15px;
+}
+/* 站点主题给行内代码加了浅色底，这里恢复为纯文本显示。 */
+.zg-anomaly code,
+.zg-anomaly-panel code {
+  padding: 0;
+  color: #d9f7ff;
+  background: none;
+  border: 0;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 15px;
+}
+.zg-anomaly-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.zg-anomaly-status {
+  margin: 0;
+  color: #a9bfd7;
+}
+.zg-anomaly-status[role="alert"] {
+  color: #ffb4a2;
+  font-weight: 700;
+}
+.zg-anomaly-reward {
+  display: grid;
+  gap: 8px;
+  padding: 18px 22px;
+  border: 1px solid rgba(255, 211, 106, 0.55);
+  border-radius: 16px;
+  background: rgba(52, 38, 10, 0.6);
+  color: #fff1c9;
+  font-size: 20px;
+  font-weight: 800;
+}
+.zg-anomaly-reward p {
+  margin: 0;
+  color: #e6d7a8;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.7;
+}
+
+/* 数据缓存：逐条勾选是否清除。 */
+.zg-anomaly-cache-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.zg-anomaly-cache-item {
+  display: grid;
+  grid-template-columns: 22px 1fr auto;
+  column-gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid #2b4a6a;
+  border-radius: 12px;
+  background: #0b1a30;
+  cursor: pointer;
+}
+.zg-anomaly-cache-item:has(input:checked) {
+  border-color: #ff8f5e;
+  box-shadow: inset 0 0 0 1px rgba(255, 143, 94, 0.4);
+}
+.zg-anomaly-cache-item code {
+  color: #d9f7ff;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 14px;
+}
+.zg-anomaly-cache-item span {
+  color: #8fa7c2;
+  font-size: 13px;
+}
+
+/* 短日志谜题：逐行可读、可选择的等宽日志。 */
+.zg-anomaly-log {
+  display: grid;
+  gap: 6px;
+}
+.zg-anomaly-log-line {
+  display: grid;
+  grid-template-columns: 22px 30px 58px 1fr;
+  column-gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid #213a55;
+  border-radius: 8px;
+  color: #cfe6f7;
+  background: #0a1729;
+  cursor: pointer;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 14px;
+}
+.zg-anomaly-log-line:has(input:checked) {
+  border-color: #ff8f5e;
+  background: rgba(60, 26, 12, 0.65);
+}
+.zg-anomaly-log-line b {
+  color: #ffe9d6;
+  font-weight: 700;
+}
+.zg-anomaly-log-line em {
+  color: #8fa7c2;
+  font-style: normal;
+}
+
+/* 流氓进程事件：模拟进程表。 */
+.zg-anomaly-process-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.zg-anomaly-process-table th,
+.zg-anomaly-process-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #213a55;
+  text-align: left;
+  color: #cfe6f7;
+}
+.zg-anomaly-process-table th {
+  color: var(--zg-cyan);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+.zg-anomaly-process-table tr:has(input:checked) td {
+  background: rgba(60, 26, 12, 0.65);
+}
+.zg-anomaly-process-table code {
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+
+@media (max-width: 700px) {
+  .zg-anomaly {
+    padding: 24px 18px;
+  }
+  .zg-anomaly-cache-list {
+    grid-template-columns: 1fr;
+  }
+  .zg-map-field .zg-anomaly-entry {
+    position: relative;
+    left: auto !important;
+    top: auto !important;
+    width: 100%;
+    justify-content: center;
+    min-height: 46px !important;
+  }
+}

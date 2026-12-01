@@ -1,0 +1,418 @@
+/* ============================================================
+ * lab-new2.css — 新建实验场景 ②（#57）的专用样式：代码审查找茬（lab-m4）、
+ *               联调三坑排查（lab-m6）、能力模型配点（lab-m7）
+ * 三个场景都往中心框架的操作区加 pq-lab-new：窄屏（≤700px）下操作区改为随内容增高
+ * （labs.css 给包装演示的 iframe 固定 340px 高，对 DOM 密集的操作区不适用）。
+ * 所有元素都在 1600×900 逻辑坐标内排版，再由舞台整体缩放；规则只挂在 .pq-root 下。
+ * ============================================================ */
+
+/* ---------- 共用：操作区 ---------- */
+.pq-root .pq-lab-scene__challenge.pq-lab-new {
+  flex-direction: column;
+  min-width: 0;   /* 作为网格项不再按内容（长代码行）撑宽，内部自己滚动 */
+}
+.pq-lab-new__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.45);
+  font-size: 14px;
+}
+.pq-lab-new__bar .pq-lab-new__lead {
+  color: var(--pq-ink-soft);
+}
+.pq-lab-new__count {
+  font-weight: 700;
+  color: var(--pq-forest);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pq-lab-new__count.is-warn {
+  color: var(--pq-danger);
+}
+
+/* ---------- 找茬：代码行（按钮）+ 类别标签 ---------- */
+.pq-root ol.pq-lab-code {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0 12px;
+  list-style: none;
+  overflow: auto;
+  font-family: var(--pq-font-mono);
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+.pq-root .pq-lab-code li {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+.pq-lab-code__row {
+  display: block;
+}
+.pq-lab-code__line {
+  display: flex;
+  align-items: baseline;
+  width: 100%;
+  padding: 3px 14px 3px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pq-lab-code__line:hover {
+  background: rgba(43, 29, 14, 0.05);
+}
+.pq-lab-code__line[aria-pressed="true"] {
+  background: rgba(227, 163, 59, 0.2);
+  box-shadow: inset 5px 0 0 var(--pq-gold);
+}
+.pq-lab-code__line[disabled] {
+  cursor: default;
+}
+.pq-lab-code__no {
+  flex: none;
+  width: 48px;
+  padding-right: 16px;
+  text-align: right;
+  color: var(--pq-ink-soft);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.pq-lab-code__text {
+  white-space: pre;
+}
+.pq-lab-code__tag {
+  margin-left: 14px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--pq-danger);
+  color: #fff8e8;
+  font-family: var(--pq-font-body);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pq-lab-code__tag[hidden] {
+  display: none;
+}
+.pq-lab-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pq-lab-cat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+.pq-lab-cat:hover {
+  background: #fff;
+}
+.pq-lab-cat[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+.pq-lab-cat__no {
+  font-weight: 800;
+  color: var(--pq-accent, var(--pq-forest));
+}
+.pq-lab-cat__cue {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--pq-ink-soft);
+}
+.pq-lab-review__tools {
+  display: flex;
+  gap: 8px;
+}
+.pq-lab-review__tools .pq-lab-review__submit {
+  flex: 1;
+}
+.pq-lab-review__findings {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pq-root .pq-lab-review__findings li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pq-lab-review__finding-head {
+  color: var(--pq-danger);
+}
+
+/* ---------- 联调三坑：三张病征卡 × （诊断 radio 组 + 修法 radio 组） ---------- */
+.pq-root .pq-lab-pits__grid {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-content: start;
+  padding: 12px 16px 16px;
+  overflow: auto;
+}
+.pq-lab-pit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.6);
+  font-size: 14px;
+}
+.pq-root h3.pq-lab-pit__title {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--pq-danger);
+}
+.pq-root p.pq-lab-pit__symptom {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #2b1d0e;
+  color: #f3e7c9;
+  font-family: var(--pq-font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+.pq-root p.pq-lab-pit__note {
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-lab-optset {
+  min-width: 0;
+  margin: 0;
+  padding: 6px 8px 8px;
+  border: 1.5px solid var(--pq-gold-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.5);
+}
+.pq-root .pq-lab-optset legend {
+  padding: 0 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.pq-lab-optset .pq-lab-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 5px;
+  padding: 6px 8px;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.pq-lab-optset .pq-lab-opt:hover {
+  background: rgba(43, 29, 14, 0.05);
+}
+.pq-lab-optset .pq-lab-opt:has(input:checked) {
+  border-color: var(--pq-forest);
+  background: rgba(47, 107, 58, 0.08);
+}
+.pq-lab-optset .pq-lab-opt:has(input:disabled) {
+  cursor: default;
+  opacity: 0.8;
+}
+.pq-lab-optset .pq-lab-opt input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--pq-forest);
+  cursor: inherit;
+}
+.pq-lab-pits__notes {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pq-root .pq-lab-pits__notes li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pq-lab-pits__note-head {
+  color: var(--pq-danger);
+}
+
+/* ---------- 能力模型配点：路线 radio 组 + 四个维度（− / 滑杆 / +） ---------- */
+.pq-root .pq-lab-model__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 16px;
+  overflow: auto;
+}
+.pq-lab-routes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+}
+.pq-lab-routes legend {
+  grid-column: 1 / -1;
+}
+.pq-lab-opt__texts {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.pq-root b.pq-lab-opt__title {
+  font-weight: 800;
+}
+.pq-lab-opt__blurb {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pq-ink-soft);
+}
+.pq-lab-dims {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pq-lab-dim {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.6);
+}
+.pq-lab-dim__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pq-root b.pq-lab-dim__name {
+  font-size: 16px;
+  font-weight: 800;
+}
+.pq-lab-dim__desc {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--pq-ink-soft);
+}
+.pq-lab-dim__ctl {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pq-lab-dim__btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1.5px solid var(--pq-ink);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--pq-ink);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.pq-lab-dim__btn:hover {
+  background: #fff;
+}
+.pq-lab-dim__btn[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.pq-lab-dim__range {
+  width: 240px;
+  accent-color: var(--pq-forest);
+}
+.pq-lab-dim__value {
+  min-width: 2ch;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--pq-forest);
+  font-variant-numeric: tabular-nums;
+}
+.pq-root p.pq-lab-model__route-note {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.55);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* ---------- 窄屏（≤700px）：操作区随内容增高，不裁切 ---------- */
+@media (max-width: 700px) {
+  .pq-root .pq-lab-scene__challenge.pq-lab-new {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+  .pq-root .pq-lab-pits__grid,
+  .pq-root .pq-lab-model__body {
+    overflow: visible;
+  }
+  .pq-root ol.pq-lab-code {
+    overflow-x: auto;   /* 长代码行在代码块内横向滚动，不把页面撑宽 */
+  }
+  .pq-root .pq-lab-pits__grid {
+    grid-template-columns: 1fr;
+  }
+  .pq-lab-routes {
+    grid-template-columns: 1fr;
+  }
+  .pq-lab-dim {
+    grid-template-columns: 1fr;
+  }
+  .pq-lab-dim__range {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .pq-lab-new__bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}

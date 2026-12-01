@@ -21,7 +21,7 @@
   var jsRoot = me ? new URL("./", me.src).href : "";          // .../javascripts/
   var siteRoot = jsRoot ? new URL("../", jsRoot).href : "";   // 站点根（含子路径）
 
-  var VER = "7"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增
+  var VER = "8"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增
 
   /* 有序样式表：后出现的可以覆盖先出现的 */
   var STYLES = [
@@ -37,6 +37,7 @@
     "stylesheets/pyquest/deck.css",
     "stylesheets/pyquest/lab-new2.css",
     "stylesheets/pyquest/shop.css",
+    "stylesheets/pyquest/rift.css",
   ];
 
   /* 有序模块：后出现的依赖先出现的（game.js 依赖 core.js） */
@@ -61,6 +62,8 @@
     "javascripts/pyquest/lab-integration-pits.js",
     "javascripts/pyquest/lab-ability-model.js",
     "javascripts/pyquest/shop.js",
+    "javascripts/pyquest/drop.js",
+    "javascripts/pyquest/rift.js",
   ];
 
   function assetUrl(path) { return siteRoot + path + "?v=" + VER; }

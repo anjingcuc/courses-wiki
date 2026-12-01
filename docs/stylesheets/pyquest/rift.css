@@ -1,0 +1,362 @@
+/* ============================================================
+ * rift.css — 裂隙（GDD §9）：准备页、倒计时、护盾、结算页；掉落卡与「待领取」（drop.js）；
+ *             地图节点裂隙角标（map.js 的 span.pq-node__rift）
+ * 题目卡复用 trial.css 的 .pq-trial__* 排版，这里只补裂隙特有的部件。
+ * 倒计时没有动画：动效减弱与正常模式都只是文字变色。
+ * ============================================================ */
+
+/* ---------- 裂隙屏幕：紫色裂隙雾 ---------- */
+.pq-rift {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(107, 63, 160, 0.2), transparent 55%),
+    radial-gradient(ellipse at 50% 110%, rgba(227, 163, 59, 0.12), transparent 55%),
+    var(--pq-parchment);
+}
+.pq-rift__bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 28px 0;
+}
+.pq-root .pq-rift__answered {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pq-ink-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pq-root .pq-rift__timer {
+  margin-left: auto;
+  padding: 4px 14px;
+  border: 1.5px solid var(--pq-ink);
+  border-radius: 999px;
+  background: rgba(107, 63, 160, 0.12);
+  color: var(--pq-ink);
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.pq-root .pq-rift__timer.is-urgent {
+  border-color: var(--pq-danger);
+  background: rgba(178, 58, 58, 0.14);
+  color: var(--pq-danger);
+}
+.pq-rift__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.pq-rift__glyph,
+.pq-rift__badge-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+}
+
+/* ---------- 准备页 ---------- */
+.pq-root .pq-rift__lead {
+  font-size: 19px;
+}
+.pq-root .pq-rift__rules {
+  font-size: 15px;
+  color: var(--pq-ink-soft);
+}
+.pq-rift__record {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--pq-rock);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.5);
+  font-weight: 700;
+}
+.pq-rift__record.is-done {
+  border-color: var(--pq-gold);
+  background: rgba(227, 163, 59, 0.18);
+}
+.pq-rift__record .pq-rift__badge-icon {
+  width: 24px;
+  height: 24px;
+}
+.pq-rift__tools {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 8px;
+  padding: 14px 16px;
+  border: 1px dashed var(--pq-gold-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.pq-rift__item {
+  justify-content: flex-start;
+}
+.pq-rift__item[aria-pressed="true"] {
+  background: var(--pq-forest);
+  border-color: var(--pq-forest);
+  color: #fff8e8;
+}
+.pq-rift__item-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.pq-root .pq-rift__tool-hint {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-rift__nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+/* ---------- 进行页：护盾状态与被抵挡的选项 ---------- */
+.pq-rift__shield {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pq-ink-soft);
+}
+.pq-rift__shield[data-pq-rift-shield="armed"] {
+  color: var(--pq-forest);
+}
+.pq-rift__shield[data-pq-rift-shield="used"] {
+  color: var(--pq-river);
+}
+.pq-rift__shield-icon {
+  width: 20px;
+  height: 20px;
+}
+.pq-trial__option.pq-rift__option.is-shielded {
+  opacity: 1;
+  border-color: var(--pq-river);
+  background: rgba(58, 167, 184, 0.12);
+}
+.pq-trial__option.pq-rift__option.is-shielded .pq-trial__key {
+  background: var(--pq-river);
+  border-color: var(--pq-river);
+  color: #fff;
+}
+
+/* ---------- 结算页 ---------- */
+.pq-result__badge.is-shield {
+  border-color: var(--pq-river);
+  background: rgba(58, 167, 184, 0.14);
+}
+.pq-rift__badge-beat {
+  border-color: var(--pq-rock);
+}
+.pq-rift__badge-beat.is-earned {
+  border-color: var(--pq-gold);
+  background: rgba(227, 163, 59, 0.18);
+}
+.pq-rift__badge-beat .pq-rift__badge-icon {
+  width: 36px;
+  height: 36px;
+}
+
+/* ---------- 关卡面板里的裂隙徽记 ---------- */
+.pq-rift-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #6b3fa0;
+}
+.pq-rift-badge .pq-rift__badge-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- 地图节点裂隙角标（map.js buildNode / refresh 维护） ---------- */
+.pq-node__rift {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--pq-ink);
+  background: var(--pq-gold);
+  color: #6b3fa0;
+  box-shadow: 0 2px 6px rgba(43, 29, 14, 0.35);
+}
+.pq-node[data-pq-rift="done"] .pq-node__rift {
+  display: inline-flex;
+}
+.pq-node__rift-icon {
+  width: 18px;
+  height: 18px;
+}
+.pq-map.is-far .pq-node__rift {
+  top: -5px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  border-width: 1.5px;
+}
+.pq-map.is-far .pq-node__rift-icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---------- 掉落卡（drop.js 渲染进 [data-pq-drop]） ---------- */
+.pq-drop {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.pq-drop__icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+.pq-drop.is-miss .pq-drop__icon {
+  opacity: 0.45;
+}
+.pq-drop__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pq-root .pq-drop__title {
+  font-size: 18px;
+  font-weight: 700;
+}
+.pq-drop.is-hit .pq-drop__title {
+  color: #6b3fa0;
+}
+.pq-root .pq-drop__source {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-drop__note {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+  text-align: right;
+}
+.pq-drop.is-hit {
+  border-color: #6b3fa0;
+  background: rgba(107, 63, 160, 0.08);
+}
+
+/* ---------- 地图工具条「待领取」与弹窗 ---------- */
+.pq-rift [hidden],
+.pq-drops__entry[hidden] {
+  display: none; /* .pq-btn 是 inline-flex，会盖掉 UA 的 [hidden] */
+}
+.pq-drops__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #6b3fa0;
+  color: #fff8e8;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.pq-root .pq-drops__lead {
+  font-size: 15px;
+  color: var(--pq-ink-soft);
+}
+.pq-drops__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+}
+.pq-drops__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.5);
+}
+.pq-drops__item-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+.pq-drops__item-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.pq-root .pq-drops__item-name {
+  font-weight: 700;
+}
+.pq-root .pq-drops__item-owned {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-drops__empty {
+  padding: 12px;
+  text-align: center;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 窄屏（≤700px：舞台 100%×100%，纵向滚动列） ---------- */
+@media (max-width: 700px) {
+  .pq-rift__bar {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px 0;
+  }
+  .pq-root .pq-rift__timer {
+    margin-left: 0;
+    font-size: 19px;
+  }
+  .pq-rift__tools {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+  .pq-rift__item {
+    min-height: 40px;
+  }
+  .pq-drop {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .pq-root .pq-drop__note {
+    margin-left: 0;
+    width: 100%;
+    text-align: left;
+  }
+  .pq-node__rift {
+    top: -7px;
+    right: -7px;
+    width: 24px;
+    height: 24px;
+  }
+  .pq-node__rift-icon {
+    width: 16px;
+    height: 16px;
+  }
+}

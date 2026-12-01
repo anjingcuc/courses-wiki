@@ -44,8 +44,8 @@
  *   solve-card 解题卡 90/9（assisted:true，使用即记协助通关）· star-boost 加星卡 200/9 ·
  *   double-coin 双倍金币卡 120/9 · hourglass 时间沙漏 60/9 · shield 护盾 70/9 ·
  *   scroll 知识卷轴 40/9 · compass 迷雾罗盘 80/9 · skin-<key> 皮肤（PyQuestArt.skinKeys 去掉 default，
- *   价格见 SKIN_PRICES，各 1）。available:false 的留在货架「即将开放」：#55 把 hourglass / shield、
- *   #58 把 compass 翻成 available:true 即可开卖（效果本身由它们自己在裂隙 / 荣耀殿堂实现）。
+ *   价格见 SKIN_PRICES，各 1）。available:false 的留在货架「即将开放」：#55 已把 hourglass / shield 翻开
+ *   （效果在 rift.js），#58 把 compass 翻成 available:true 即可开卖（效果在荣耀殿堂实现）。
  *   皮肤条目在首次读取时才组装：art.js 排在本文件之后加载，模块执行时 PyQuestArt 还不存在。
  * PyQuestEconomy.itemById(id) → 目录项或 null      PyQuestEconomy.skinKeyOf(itemOrId) → 皮肤键或 ""
  * PyQuestEconomy.countOf(state, id) → 持有数（皮肤按 skins 数组计 0/1）
@@ -198,7 +198,7 @@
    * 道具目录（GDD §10）
    * ============================================================ */
 
-  // 七种消耗品；available:false 的留在货架，由 #55 / #58 翻开
+  // 七种消耗品；available:false 的留在货架，由 #58 翻开（compass）
   var ITEM_DEFS = [
     { id: "solve-card", name: "解题卡", price: 90, cap: 9, assisted: true, available: true,
       summary: "试炼中排除当前题的两个错误选项",
@@ -209,10 +209,10 @@
     { id: "double-coin", name: "双倍金币卡", price: 120, cap: 9, available: true,
       summary: "下一次试炼结算的金币 ×2",
       effectNote: "在集市「装备」后消耗一张，下一次试炼结算整次 ×2（标题栏显示 ×2 标记）。" },
-    { id: "hourglass", name: "时间沙漏", price: 60, cap: 9, available: false,
+    { id: "hourglass", name: "时间沙漏", price: 60, cap: 9, available: true,
       summary: "裂隙加时 30 秒",
       effectNote: "裂隙开始前使用，限时 +30 秒；开始后放弃不退。" },
-    { id: "shield", name: "护盾", price: 70, cap: 9, available: false,
+    { id: "shield", name: "护盾", price: 70, cap: 9, available: true,
       summary: "裂隙中抵消一次答错",
       effectNote: "裂隙内一次性抵消一次答错。" },
     { id: "scroll", name: "知识卷轴", price: 40, cap: 9, available: true,

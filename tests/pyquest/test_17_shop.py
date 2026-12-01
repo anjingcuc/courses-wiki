@@ -34,9 +34,9 @@ GDD_ITEMS = {
     "shield": ("护盾", 70, 9),
     "compass": ("迷雾罗盘", 80, 9),
 }
-# #53 开卖；其余留给 #55（裂隙）/ #58（成就）翻开
-AVAILABLE = {"solve-card", "star-boost", "double-coin", "scroll"}
-SHELF = {"hourglass", "shield", "compass"}
+# #53 开卖四种；#55 裂隙工单把时间沙漏 / 护盾翻开；迷雾罗盘留给 #58（成就）
+AVAILABLE = {"solve-card", "star-boost", "double-coin", "scroll", "hourglass", "shield"}
+SHELF = {"compass"}
 
 TWO_STAR_BEST = {
     "correct": 8, "total": 10, "stars": 2, "perfect": False, "unassistedStars": 2,
@@ -161,8 +161,8 @@ def open_panel(page: Page, level: str = "w01"):
 
 def test_catalog_lists_every_gdd_item_with_fixed_price_and_cap_and_shelf(pyquest_page: Page, pyquest_url: str) -> None:
     """PyQuestEconomy.CATALOG 是八类道具的唯一来源：七种消耗品的价格 / 上限与 GDD §10 一致，
-    皮肤 ×N（150–300、各 1）从 PyQuestArt.skinKeys 派生（default 不卖）；只有 #53 的四种 + 皮肤 available，
-    时间沙漏 / 护盾 / 迷雾罗盘留在货架上（available:false）；只有解题卡标记 assisted。"""
+    皮肤 ×N（150–300、各 1）从 PyQuestArt.skinKeys 派生（default 不卖）；六种道具 + 皮肤 available，
+    迷雾罗盘留在货架上（available:false，#58 翻开）；只有解题卡标记 assisted。"""
     open_game(pyquest_page, pyquest_url)
     result = pyquest_page.evaluate(
         """() => ({
@@ -203,7 +203,7 @@ def test_economy_buy_rules_helpers_and_archive_validation(pyquest_page: Page, py
             const snap = o => JSON.parse(JSON.stringify(o));
             const s = fresh(); s.coins = 1000;
             const out = {};
-            out.canBuy = { unknown: PyQuestEconomy.canBuy(s, 'nope'), unavailable: PyQuestEconomy.canBuy(s, 'hourglass'),
+            out.canBuy = { unknown: PyQuestEconomy.canBuy(s, 'nope'), unavailable: PyQuestEconomy.canBuy(s, 'compass'),
                            coins: PyQuestEconomy.canBuy(fresh(), 'star-boost'), ok: PyQuestEconomy.canBuy(s, 'scroll') };
             out.buy = { r: PyQuestEconomy.buy(s, 'solve-card'), coins: s.coins, inv: snap(s.inventory) };
             PyQuestEconomy.addItem(s, 'solve-card', 7);
@@ -243,7 +243,7 @@ def test_economy_buy_rules_helpers_and_archive_validation(pyquest_page: Page, py
     )
     assert out["canBuy"] == {
         "unknown": {"ok": False, "reason": "unknown", "message": "没有这种道具"},
-        "unavailable": {"ok": False, "reason": "unavailable", "message": "时间沙漏即将开放，敬请期待"},
+        "unavailable": {"ok": False, "reason": "unavailable", "message": "迷雾罗盘即将开放，敬请期待"},
         "coins": {"ok": False, "reason": "coins", "message": "金币不足：需要 200 金币"},
         "ok": {"ok": True, "reason": "", "message": ""},
     }
@@ -322,9 +322,9 @@ def test_insufficient_coins_is_rejected_with_message_and_nothing_changes(pyquest
 
 
 def test_buying_every_available_item_updates_balance_and_inventory_and_persists(pyquest_page: Page, pyquest_url: str) -> None:
-    """2000 金币：四种道具 + 七款皮肤各买一件 → 余额 = 2000 − Σ价格（HUD 与集市同步），inventory / skins 正确；
+    """2500 金币：六种道具 + 七款皮肤各买一件 → 余额 = 2500 − Σ价格（HUD 与集市同步），inventory / skins 正确；
     刷新后「继续游戏」→ 集市显示持有 1，皮肤按钮变「穿戴」，皮肤卡「已满」。"""
-    continue_with_archive(pyquest_page, pyquest_url, base_archive(coins=2000))
+    continue_with_archive(pyquest_page, pyquest_url, base_archive(coins=2500))
     region = open_shop_from_map(pyquest_page)
     prices = pyquest_page.evaluate("() => Object.fromEntries(PyQuestEconomy.CATALOG.filter(i => i.available).map(i => [i.id, i.price]))")
     spent = 0
@@ -333,18 +333,18 @@ def test_buying_every_available_item_updates_balance_and_inventory_and_persists(
         spent += price
         expect(region.locator("[data-pq-status]")).to_contain_text("已购买")
         expect(item_card(pyquest_page, item_id).locator("[data-pq-owned]")).to_have_attribute("data-pq-owned", "1")
-        expect(region.locator("[data-pq-shop-balance]")).to_have_text(str(2000 - spent))
-    expect(coins_hud(pyquest_page)).to_have_text(str(2000 - spent))
+        expect(region.locator("[data-pq-shop-balance]")).to_have_text(str(2500 - spent))
+    expect(coins_hud(pyquest_page)).to_have_text(str(2500 - spent))
     archive = read_archive(pyquest_page)
-    assert archive["coins"] == 2000 - spent
-    assert archive["inventory"] == {"solve-card": 1, "star-boost": 1, "double-coin": 1, "scroll": 1}
+    assert archive["coins"] == 2500 - spent
+    assert archive["inventory"] == {"solve-card": 1, "star-boost": 1, "double-coin": 1, "scroll": 1, "hourglass": 1, "shield": 1}
     assert sorted(archive["skins"]) == sorted(["default"] + [item_id[5:] for item_id in prices if item_id.startswith("skin-")])
     assert archive["activeSkin"] == "default" and archive["doubleArmed"] is False
     assert validate_in_browser(pyquest_page, archive) == "ok"
     # 刷新保持
     pyquest_page.reload()
     pyquest_page.wait_for_load_state("networkidle")
-    expect(coins_hud(pyquest_page)).to_have_text(str(2000 - spent))
+    expect(coins_hud(pyquest_page)).to_have_text(str(2500 - spent))
     pyquest_page.get_by_role("button", name="继续游戏", exact=True).click()
     region = open_shop_from_map(pyquest_page)
     expect(item_card(pyquest_page, "scroll").locator("[data-pq-owned]")).to_have_attribute("data-pq-owned", "1")
@@ -718,7 +718,8 @@ def test_scroll_reveals_lab_hint_once_and_is_consumed(pyquest_page: Page, pyques
 
 
 def test_shelf_items_show_coming_soon_without_buy_button_and_cannot_be_bought(pyquest_page: Page, pyquest_url: str) -> None:
-    """时间沙漏 / 护盾 / 迷雾罗盘留在货架上：卡片 data-pq-available=false、「即将开放」、没有购买按钮；接口 buy 拒绝 reason=unavailable。"""
+    """迷雾罗盘留在货架上（#55 已把时间沙漏 / 护盾翻开）：卡片 data-pq-available=false、「即将开放」、没有购买按钮；
+    接口 buy 拒绝 reason=unavailable。"""
     continue_with_archive(pyquest_page, pyquest_url, base_archive(coins=1000))
     open_shop_from_map(pyquest_page)
     for item_id in SHELF:
@@ -728,10 +729,10 @@ def test_shelf_items_show_coming_soon_without_buy_button_and_cannot_be_bought(py
         expect(buy_button(pyquest_page, item_id)).to_have_count(0)
         expect(card).to_have_class(re.compile(r"\bis-shelf\b"))
     verdicts = pyquest_page.evaluate(
-        "() => ['hourglass', 'shield', 'compass'].map(id => { const r = PyQuestEconomy.buy(PyQuestGame.active.state, id); return { ok: r.ok, reason: r.reason }; })"
+        "() => ['hourglass', 'shield', 'compass'].map(id => { const r = PyQuestEconomy.buy(PyQuestGame.active.state, id); return r.ok ? 'bought' : r.reason; })"
     )
-    assert verdicts == [{"ok": False, "reason": "unavailable"}] * 3
-    assert read_archive(pyquest_page)["coins"] == 1000
+    assert verdicts == ["bought", "bought", "unavailable"]
+    assert read_archive(pyquest_page)["coins"] == 1000 - 60 - 70 and read_archive(pyquest_page)["inventory"] == {"hourglass": 1, "shield": 1}
 
 
 def tab_until(page: Page, selector: str, limit: int = 30) -> None:

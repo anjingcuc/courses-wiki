@@ -346,6 +346,10 @@ def test_hunter_core_intel_keeps_registry_code_and_action_notice_carries_vm_warn
         "管理员权限执行火绒剑",
     ):
         expect(action_card).to_contain_text(step)
+    # 综合实验的三个小节以真实标题呈现，而不是把 markdown 井号当成文字。
+    for section in ("文件下载", "作业要求及过程提示", "附件"):
+        expect(game_page.get_by_role("heading", name=section, exact=True)).to_be_visible()
+    assert action_card.evaluate("c => /^\\s*#{1,6}\\s/m.test(c.innerText)") is False
 
     ftp_links = game_page.get_by_role("link", name="校内 FTP 下载", exact=True)
     assert ftp_links.count() == 5

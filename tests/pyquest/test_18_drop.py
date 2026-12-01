@@ -72,8 +72,8 @@ def rng_after(seed: int, n: int) -> int:
 
 
 def pool(inventory: dict | None = None, ids: list[str] | None = None) -> list[tuple[str, int]]:
-    """累加权重的抽取池：按 GDD 权重表顺序（迷雾罗盘未开卖，不在池里）；可选只保留未满的类。"""
-    items = [(i, GDD_WEIGHTS[i]) for i in (ids or [k for k in GDD_WEIGHTS if k != "compass"])]
+    """累加权重的抽取池：按 GDD 权重表顺序（迷雾罗盘已由 #58 开卖，权重 5 在池里）；可选只保留未满的类。"""
+    items = [(i, GDD_WEIGHTS[i]) for i in (ids or list(GDD_WEIGHTS))]
     if inventory is not None:
         items = [(i, w) for i, w in items if inventory.get(i, 0) < CAP]
     return items
@@ -329,7 +329,7 @@ def test_drop_rules_follow_the_xorshift_oracle_and_reproduce_from_an_exported_ar
         "chance": {"firstAttempt": 1, "perfect": 1, "improved": 0.6, "rift": 0.6, "replay": 0.2},
         "pity": PITY,
     }
-    assert out["pool"] == ["solve-card", "hourglass", "double-coin", "scroll", "shield"], "迷雾罗盘未开卖：不在池里"
+    assert out["pool"] == ["solve-card", "hourglass", "double-coin", "scroll", "shield", "compass"], "六类可掉落道具全在池里（迷雾罗盘 #58 开卖）"
     cases = {
         "first": (seeds[0], 1), "perfect": (seeds[0], 1), "improvedHit": (seeds[1], 0.6), "improvedMiss": (seeds[2], 0.6),
         "replayHit": (seeds[3], 0.2), "replayMiss": (seeds[4], 0.2), "riftDone": (seeds[1], 0.6),
@@ -354,7 +354,7 @@ def test_drop_rules_follow_the_xorshift_oracle_and_reproduce_from_an_exported_ar
 
 def test_pity_forces_a_drop_on_the_fourth_miss_and_compass_joins_once_available(pyquest_page: Page, pyquest_url: str) -> None:
     """从 0 开始用「必不中」的种子连续重打四次：前三次 misses 1→3，第四次必掉（不掷概率、forced、计数清零）；
-    drops.misses=3 时再重打：必掉；迷雾罗盘一旦 available 就自动进池（权重 5），之后恢复货架。"""
+    drops.misses=3 时再重打：必掉；迷雾罗盘 available 时自动进池（权重 5，#58 已翻开），关掉 available 就退出。"""
     open_game(pyquest_page, pyquest_url)
     miss_seed = find_seed(lambda r: r >= 0.2)
     forced_item = expected_roll(Rng(miss_seed), 0.2, misses=3)["item"]
@@ -372,14 +372,16 @@ def test_pity_forces_a_drop_on_the_fourth_miss_and_compass_joins_once_available(
             const forcedState = Object.assign(fresh(), { drops: { misses: 3, pending: [] } });
             const f = PyQuestDrop.roll(forcedState, { source: 'trial' });
             const forced = [f.dropped, f.forced, f.rule, forcedState.drops.misses, forcedState.rngState, forcedState.inventory];
-            // 迷雾罗盘：#58 翻成 available 后自动进池（权重 5），不用改 drop.js
+            // 迷雾罗盘：#58 已翻成 available → 自动进池（权重 5）；关掉 available 应退出，不用改 drop.js
             const compass = PyQuestEconomy.itemById('compass');
             const before = compass.available;
             compass.available = true;
             const poolWithCompass = PyQuestDrop.pool().map(i => [i.id, PyQuestDrop.WEIGHTS[i.id]]);
             const c = PyQuestDrop.roll(Object.assign(fresh(), { rngState: 1831565813 }), { source: 'trial', firstAttempt: true });
+            compass.available = false;
+            const poolWithout = PyQuestDrop.pool().map(i => i.id);
             compass.available = before;
-            return { streak, forced, poolWithCompass, compassRoll: [c.dropped, c.item, compass.available] };
+            return { streak, forced, poolWithCompass, poolWithout, compassRoll: [c.dropped, c.item, compass.available] };
         }""",
         miss_seed,
     )
@@ -388,7 +390,8 @@ def test_pity_forces_a_drop_on_the_fourth_miss_and_compass_joins_once_available(
     assert out["streak"][3][4] == streak_expected[3][4]
     assert out["forced"] == [True, True, "replay", 0, rng_after(miss_seed, 1), {forced_item: 1}], "保底不掷概率：只消耗抽取的 1 个随机数"
     assert out["poolWithCompass"] == [[k, GDD_WEIGHTS[k]] for k in GDD_WEIGHTS]
-    assert out["compassRoll"] == [True, expected_roll(Rng(1831565813), 1, items=list(GDD_WEIGHTS))["item"], False], "罗盘进池后按 5/100 抽，之后恢复货架"
+    assert out["poolWithout"] == [k for k in GDD_WEIGHTS if k != "compass"], "available:false 的道具退出掉落池"
+    assert out["compassRoll"] == [True, expected_roll(Rng(1831565813), 1, items=list(GDD_WEIGHTS))["item"], True], "罗盘进池后按 5/120 抽，之后恢复为开卖"
 
 
 # ---------------------------------------------------------------- 试炼结算：首通必掉 / 完美必掉 / 重打 20% / 保底
@@ -494,11 +497,12 @@ def test_rift_completion_rolls_sixty_percent_from_the_archive_seed(pyquest_page:
 
 def test_full_family_rerolls_and_a_full_inventory_goes_to_the_pending_list(pyquest_page: Page, pyquest_url: str) -> None:
     """解题卡已满 9、种子让首抽落在解题卡：重抽只在未满的类里按权重进行（rerolled=true, first=solve-card）；
-    全部五类都满：不重抽，直接进 drops.pending（永不折算金币：金币不变），卡片说明「已放入待领取」。"""
+    全部六类都满：不重抽，直接进 drops.pending（永不折算金币：金币不变），卡片说明「已放入待领取」。"""
     open_game(pyquest_page, pyquest_url)
-    seed = find_seed(lambda r: r * 95 < 30)  # 首抽落在解题卡：random(seed)*95 < 30
+    total_weight = sum(GDD_WEIGHTS.values())  # 六类全在池里（含 #58 开卖的迷雾罗盘）
+    seed = find_seed(lambda r: r * total_weight < 30)  # 首抽落在解题卡：random(seed)*Σ权重 < 30
     full_solve = {"solve-card": 9}
-    everything = {k: 9 for k in ("solve-card", "hourglass", "double-coin", "scroll", "shield")}
+    everything = {k: 9 for k in GDD_WEIGHTS}
     reroll_expected = expected_roll(Rng(seed), 1, inventory=full_solve)
     pending_expected = expected_roll(Rng(seed), 1, inventory=everything)
     out = pyquest_page.evaluate(

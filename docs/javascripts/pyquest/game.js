@@ -179,6 +179,8 @@
       actions.appendChild(Core.button("开始游戏", "pq-btn pq-btn--primary", function () { self.startNewGame(); }));
     }
     actions.appendChild(Core.button("冒险档案", "pq-btn", function () { self.showArchive(); }));
+    // 荣耀殿堂（#58）：屏幕方法由 achievements.js 装到原型上；无档案也能看全部成就（均为未解锁）
+    actions.appendChild(Core.button("荣耀殿堂", "pq-btn", function () { self.showHall("menu"); }));
     actions.appendChild(Core.button("设置", "pq-btn", function () { self.showSettings(); }));
     actions.appendChild(Core.button("关于", "pq-btn", function () { self.showAbout(); }));
     var note = Core.element("p", "pq-menu__note", "冒险档案保存在本机浏览器中，可导出备份或导入恢复。");

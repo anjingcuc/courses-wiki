@@ -1,0 +1,427 @@
+"""T11 · Three.js 地图渲染器：WebGL 可用且未开启动效减弱时，地图在 HTML 节点叠层之下挂一张
+Three.js 正交 2.5D 画布（底图 = 程序化 SVG 大陆转 CanvasTexture），相机跟随 PyQuestMap 的
+视口 {x, y, scale}，因此节点屏幕位置与 SVG 版逐像素一致；WebGL 不可用或动效减弱时落回 SVG。
+
+接缝（seam 1，工单已约定）：只通过构建后的 site/ 在真实浏览器里驱动玩家可见的 UI，
+并以工单公开给 #52 的 window.PyQuestMap3D 接口（active / state / setBaseTexture / setLayer /
+setFlags）与 PyQuestMap 的公开视口读取做断言；不碰模块内部。
+"""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from test_08_map import GAME, node, read_view, wait_view_settled
+
+
+pytestmark = pytest.mark.pyquest
+
+CANVAS = f"{GAME} .pq-map canvas.pq-map__canvas"
+CONTINENT = f"{GAME} svg.pq-map__continent"
+
+# WebGL 关闭：HTMLCanvasElement.getContext 对 webgl* 一律返回 null（走 SVG 路径）
+NO_WEBGL = """
+(() => {
+  const orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+    if (typeof type === "string" && /^webgl/i.test(type)) return null;
+    return orig.call(this, type, ...args);
+  };
+})();
+"""
+
+# 从平台侧数 WebGL 上下文的创建与丢失，证明反复进出地图不留上下文
+INSTRUMENT_WEBGL = """
+(() => {
+  window.__pqWebgl = { created: 0, lost: 0 };
+  const orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+    const ctx = orig.call(this, type, ...args);
+    if (ctx && typeof type === "string" && /^webgl/i.test(type)) {
+      window.__pqWebgl.created += 1;
+      this.addEventListener("webglcontextlost", () => { window.__pqWebgl.lost += 1; });
+    }
+    return ctx;
+  };
+})();
+"""
+
+
+def open_game(page: Page, pyquest_url: str) -> None:
+    page.goto(pyquest_url)
+    page.wait_for_load_state("networkidle")
+    expect(page.locator(f"{GAME} .pq-titlebar")).to_be_visible()
+
+
+def start_game(page: Page, pyquest_url: str) -> None:
+    """从主菜单进入地图：新档案是「开始游戏」，同源已有档案（另一页开过局）则是「继续游戏」。"""
+    open_game(page, pyquest_url)
+    page.get_by_role("button", name=re.compile(r"^(开始|继续)游戏$")).click()
+    expect(page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+
+
+def enter_map_webgl(page: Page, pyquest_url: str) -> None:
+    """新档案进入地图，等 3D 场景挂好且镜头落定。"""
+    start_game(page, pyquest_url)
+    page.wait_for_function("window.PyQuestMap3D && PyQuestMap3D.active === true")
+    expect(page.locator(CANVAS)).to_have_count(1)
+    return wait_view_settled(page)
+
+
+def map3d(page: Page, expression: str = "state()"):
+    return page.evaluate(f"window.PyQuestMap3D.{expression}")
+
+
+def node_boxes(page: Page) -> dict[str, tuple[float, float, float, float]]:
+    return page.evaluate(
+        """selector => Object.fromEntries([...document.querySelectorAll(selector)].map(el => {
+            const r = el.getBoundingClientRect();
+            return [el.getAttribute('data-pq-level'), [r.left, r.top, r.right, r.bottom]];
+        }))""",
+        f"{GAME} .pq-node",
+    )
+
+
+# ---------------------------------------------------------------- WebGL 开：画布与像素对齐
+
+
+def test_webgl_canvas_sits_behind_nodes_and_matches_svg_positions(pyquest_page: Page, pyquest_url: str) -> None:
+    """WebGL 开：画布挂在节点叠层之下（节点可点、画布不吃指针）；同一视口下 16 个节点的屏幕位置
+    与 SVG 版相差 ≤ 2px——细节视图与总览视图都比。"""
+    page = pyquest_page
+    enter_map_webgl(page, pyquest_url)
+    region = page.get_by_role("region", name="地图", exact=True)
+    canvas = page.locator(CANVAS)
+    expect(canvas).to_be_visible()
+    assert canvas.evaluate("el => getComputedStyle(el).pointerEvents") == "none", "画布不得拦截节点的指针事件"
+    assert region.locator(".pq-map__viewport").evaluate("el => el.firstElementChild === el.querySelector('canvas')"), "画布是视口的第一个子元素：绘制在 SVG 大陆与节点之下"
+    expect(page.locator(f"{GAME} .pq-map")).to_have_class(re.compile(r"\bis-webgl\b"))
+
+    # 细节视图：前沿 W01 真点击开面板（面板落在画布之上）
+    node(page, "w01").click()
+    expect(page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    detail_webgl = node_boxes(page)
+    detail_view = read_view(page)
+
+    # 总览：16 个节点都在舞台内，每个节点中心点命中元素就在节点内部（全部可点）
+    region.get_by_role("button", name="总览", exact=True).click()
+    wait_view_settled(page)
+    overview_webgl = node_boxes(page)
+    assert len(overview_webgl) == 16
+    hit = page.evaluate(
+        """selector => [...document.querySelectorAll(selector)].map(el => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+            return !!hit && (hit === el || el.contains(hit));
+        })""",
+        f"{GAME} .pq-node",
+    )
+    assert all(hit), f"总览中 16 个节点都必须能接收点击，实际 {hit}"
+
+    # 同一页面、同一视口下再切回 SVG 模式比对位置：用 WebGL 关闭的第二页复现同样的确定性视口
+    svg_page = page.context.new_page()
+    svg_page.set_viewport_size({"width": 1366, "height": 768})
+    svg_page.add_init_script(NO_WEBGL)
+    # 与 conftest 同一口径：站点外围资源（字体等）离线 403 不算数，游戏资源失败与 pageerror 才算
+    errors: list[str] = []
+    svg_page.on("pageerror", lambda error: errors.append(f"pageerror: {error}"))
+    svg_page.on("console", lambda message: errors.append(message.text) if message.type == "error" and "Failed to load resource" not in message.text else None)
+    svg_page.on("response", lambda res: errors.append(f"http {res.status}: {res.url}") if res.status >= 400 and "/pyquest" in res.url else None)
+    start_game(svg_page, pyquest_url)
+    wait_view_settled(svg_page)
+    assert read_view(svg_page) == detail_view, "SVG 版与 WebGL 版进入后的细节视口一致"
+    assert svg_page.locator(CANVAS).count() == 0
+    for level, box in detail_webgl.items():
+        other = svg_page.locator(f"{GAME} .pq-node[data-pq-level='{level}']").bounding_box()
+        assert other is not None
+        assert abs(box[0] - other["x"]) <= 2 and abs(box[1] - other["y"]) <= 2, f"{level} 细节视图节点位置偏差 > 2px"
+    svg_page.get_by_role("button", name="总览", exact=True).click()
+    wait_view_settled(svg_page)
+    for level, box in overview_webgl.items():
+        other = svg_page.locator(f"{GAME} .pq-node[data-pq-level='{level}']").bounding_box()
+        assert other is not None
+        assert abs(box[0] - other["x"]) <= 2 and abs(box[1] - other["y"]) <= 2, f"{level} 总览节点位置偏差 > 2px"
+    svg_page.close()
+    assert errors == []
+
+
+def test_webgl_unavailable_falls_back_to_svg_and_main_flow_still_works(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
+    """WebGL 关：不建画布、不请求 three.min.js，SVG 大陆照常卷动 / 总览 / 开面板。"""
+    pyquest_page.add_init_script(NO_WEBGL)
+    start_game(pyquest_page, pyquest_url)
+    region = pyquest_page.get_by_role("region", name="地图", exact=True)
+    expect(pyquest_page.locator(CONTINENT)).to_be_visible()
+    expect(pyquest_page.locator(CANVAS)).to_have_count(0)
+    assert map3d(pyquest_page, "active") is False
+    wait_view_settled(pyquest_page)
+    node(pyquest_page, "w01").click()
+    expect(pyquest_page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)).to_be_visible()
+    pyquest_page.keyboard.press("Escape")
+    region.get_by_role("button", name="总览", exact=True).click()
+    _, _, scale = wait_view_settled(pyquest_page)
+    assert scale == pytest.approx(900 / 4320, abs=0.005)
+    assert [u for u in network_log if "three.min.js" in u] == [], "WebGL 不可用时连 Three.js 都不该下载"
+
+
+# ---------------------------------------------------------------- 视口驱动画布
+
+
+def assert_canvas_follows_view(page: Page) -> dict:
+    """等 3D 场景追上 map.js 的视口，再核对相机：zoom = scale，位置按舞台像素公式反推。"""
+    page.wait_for_function(
+        """() => { const v = PyQuestMap.view(PyQuestGame.active), s = PyQuestMap3D.state();
+            return s.active && s.view && v && s.view.x === v.x && s.view.y === v.y && s.view.scale === v.scale; }"""
+    )
+    state = map3d(page)
+    view = state["view"]
+    assert state["camera"]["zoom"] == view["scale"]
+    assert state["camera"]["x"] == view["x"]
+    assert state["camera"]["y"] == pytest.approx(4320 - view["y"] - state["canvas"]["cssHeight"] / view["scale"], abs=1e-6)
+    return state
+
+
+def test_pan_and_overview_move_the_canvas_with_the_view(pyquest_page: Page, pyquest_url: str) -> None:
+    """拖拽 / 滚轮 / 总览改变 map.js 的视口后，3D 场景的相机在同一帧内追到同一视口；
+    画布像素尺寸 = 视口 CSS 尺寸 × pixelRatio（≤ 1.5），渲染帧持续推进。"""
+    page = pyquest_page
+    enter_map_webgl(page, pyquest_url)
+    before = assert_canvas_follows_view(page)
+    assert before["canvas"]["cssWidth"] == 1600 and before["canvas"]["cssHeight"] == 900
+    assert 0 < before["canvas"]["pixelRatio"] <= 1.5
+    assert before["canvas"]["width"] == round(1600 * before["canvas"]["pixelRatio"])
+    assert before["canvas"]["height"] == round(900 * before["canvas"]["pixelRatio"])
+    assert before["paused"] is False
+
+    box = page.locator(f"{GAME} [data-pq-map-viewport]").bounding_box()
+    assert box is not None
+    start_x, start_y = box["x"] + box["width"] * 0.12, box["y"] + box["height"] * 0.4
+    page.mouse.move(start_x, start_y)
+    page.mouse.down()
+    page.mouse.move(start_x, start_y + 160, steps=5)
+    page.mouse.up()
+    dragged = assert_canvas_follows_view(page)
+    assert dragged["view"]["y"] < before["view"]["y"], "向下拖拽：相机随大陆上移"
+    assert dragged["frames"] > before["frames"], "渲染循环在跑"
+
+    page.mouse.move(start_x, start_y)
+    page.mouse.wheel(0, -600)
+    wheeled = assert_canvas_follows_view(page)
+    assert wheeled["view"]["y"] < dragged["view"]["y"], "滚轮向上：相机继续上移"
+
+    page.get_by_role("button", name="总览", exact=True).click()
+    wait_view_settled(page)
+    overview = assert_canvas_follows_view(page)
+    assert overview["view"]["scale"] == pytest.approx(900 / 4320, abs=0.005)
+    assert overview["camera"]["zoom"] == pytest.approx(900 / 4320, abs=0.005)
+    assert overview["canvas"]["width"] == before["canvas"]["width"], "总览不改变画布像素尺寸，只改相机"
+    assert map3d(page, "active") is True
+
+
+# ---------------------------------------------------------------- 动效减弱：SVG
+
+
+def test_system_reduced_motion_keeps_svg_map_and_skips_three(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
+    """prefers-reduced-motion：根本不建画布、不下载 Three.js；SVG 大陆照常总览。"""
+    pyquest_page.emulate_media(reduced_motion="reduce")
+    start_game(pyquest_page, pyquest_url)
+    expect(pyquest_page.locator(CONTINENT)).to_be_visible()
+    expect(pyquest_page.locator(CANVAS)).to_have_count(0)
+    assert map3d(pyquest_page, "active") is False
+    pyquest_page.get_by_role("button", name="总览", exact=True).click()
+    _, _, scale = read_view(pyquest_page)
+    assert scale < 0.5
+    assert [u for u in network_log if "three.min.js" in u] == []
+
+
+def test_user_reduced_motion_toggle_swaps_canvas_and_svg_in_place(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
+    """在 3D 地图上通过标题栏设置开启动效减弱：画布当场干净拆掉、SVG 大陆回来；
+    关掉动效减弱又在原地挂回 3D——两次都用同一份 Three.js。"""
+    page = pyquest_page
+    enter_map_webgl(page, pyquest_url)
+    page.locator(f"{GAME} [data-pq-settings]").click()
+    dialog = page.get_by_role("dialog", name="设置", exact=True)
+    switch = dialog.get_by_role("checkbox", name="动效减弱", exact=True)
+    switch.check()
+    page.wait_for_function("PyQuestMap3D.active === false")
+    expect(page.locator(CANVAS)).to_have_count(0)
+    expect(page.locator(CONTINENT)).to_be_visible()
+    expect(page.locator(f"{GAME} .pq-map")).not_to_have_class(re.compile(r"\bis-webgl\b"))
+
+    switch.uncheck()
+    page.wait_for_function("PyQuestMap3D.active === true")
+    expect(page.locator(CANVAS)).to_have_count(1)
+    expect(page.locator(f"{GAME} .pq-map")).to_have_class(re.compile(r"\bis-webgl\b"))
+    page.keyboard.press("Escape")
+    assert_canvas_follows_view(page)
+    assert len([u for u in network_log if "three.min.js" in u]) == 1
+
+
+# ---------------------------------------------------------------- 动态层 / 视差 / 底图接口（#52 用）
+
+
+LAYERS = ("water", "clouds", "particles", "flags", "parallax")
+
+
+def test_layers_toggle_and_base_texture_swap(pyquest_page: Page, pyquest_url: str) -> None:
+    """五个动态层默认全开；setLayer 即时开关并跨进图记忆；setBaseTexture 换掉底图而相机契约不变，
+    加载失败 reject 且保留原图；setFlags 自定义旗帜锚点。"""
+    page = pyquest_page
+    enter_map_webgl(page, pyquest_url)
+    assert all(map3d(page, f"state().layers.{name}") for name in LAYERS), "默认全开"
+    assert map3d(page, "state().baseTexture") == "svg"
+
+    assert map3d(page, "setLayer('clouds', false)") is True
+    assert map3d(page, "setLayer('water', false)") is True
+    assert map3d(page, "state().layers.clouds") is False and map3d(page, "state().layers.water") is False
+    assert map3d(page, "state().layers.flags") is True
+    assert map3d(page, "setLayer('volcano', true)") is False, "未知图层名拒绝"
+
+    # 底图换成 4×6 的纯色 PNG（模拟 #52 的手绘大陆）：契约不变、节点不动
+    data_url = page.evaluate(
+        """() => { const c = document.createElement('canvas'); c.width = 4; c.height = 6;
+                   const x = c.getContext('2d'); x.fillStyle = '#3aa7b8'; x.fillRect(0, 0, 4, 6); return c.toDataURL(); }"""
+    )
+    w01_before = node(page, "w01").bounding_box()
+    assert page.evaluate("url => PyQuestMap3D.setBaseTexture(url)", data_url) is True
+    assert map3d(page, "state().baseTexture") == "custom"
+    assert_canvas_follows_view(page)
+    assert node(page, "w01").bounding_box() == w01_before
+
+    missing = page.evaluate("() => PyQuestMap3D.setBaseTexture('/courses-wiki/__no_such_map__.png').then(() => 'resolved', e => 'rejected')")
+    assert missing == "rejected"
+    assert map3d(page, "state().baseTexture") == "custom", "换图失败保留原图"
+
+    assert page.evaluate("() => PyQuestMap3D.setFlags([{ x: 100, y: 100 }, { x: 200, y: 200, color: '#f00' }, null])") == 2
+    assert page.evaluate("() => PyQuestMap3D.setFlags([])") == 0
+    assert page.evaluate("() => PyQuestMap3D.setFlags(null)") == 6, "非法列表回到缺省旗帜"
+
+    # 开关跨进图记忆：回主菜单再进来，云与水仍是关的
+    page.get_by_role("button", name="返回主菜单", exact=True).click()
+    page.get_by_role("button", name="继续游戏", exact=True).click()
+    page.wait_for_function("PyQuestMap3D.active === true")
+    assert map3d(page, "state().layers.clouds") is False and map3d(page, "state().layers.water") is False
+    assert map3d(page, "state().layers.particles") is True
+    assert map3d(page, "state().baseTexture") == "custom", "底图选择同样跨进图记忆"
+    assert_canvas_follows_view(page)
+
+
+def test_pointer_parallax_moves_only_floating_layers(pyquest_page: Page, pyquest_url: str) -> None:
+    """指针在视口内移动 → 浮层视差趋向 ±12 舞台像素，回到中心归零；底图与节点位置分毫不动；
+    关掉 parallax 图层后指针不再影响任何东西。"""
+    page = pyquest_page
+    enter_map_webgl(page, pyquest_url)
+    w01_before = node(page, "w01").bounding_box()
+    box = page.locator(f"{GAME} [data-pq-map-viewport]").bounding_box()
+    assert box is not None
+    # 舞台四角是 20px 圆角：指针位置内缩 12px（仍在圆角内），落在视口内而不是框架上；
+    # 视差平滑趋近 ±12px（渐近），阈值取 10.5px
+    page.mouse.move(box["x"] + box["width"] - 12, box["y"] + box["height"] - 12)
+    page.wait_for_function("Math.abs(PyQuestMap3D.state().parallax.x) > 10.5 && Math.abs(PyQuestMap3D.state().parallax.y) > 10.5")
+    assert node(page, "w01").bounding_box() == w01_before, "节点由 map.js 定位，视差绝不碰它们"
+    assert_canvas_follows_view(page)
+    page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
+    page.wait_for_function("Math.abs(PyQuestMap3D.state().parallax.x) < 0.5 && Math.abs(PyQuestMap3D.state().parallax.y) < 0.5")
+    page.mouse.move(box["x"] + 12, box["y"] + 12)
+    page.wait_for_function("PyQuestMap3D.state().parallax.x < -10.5 && PyQuestMap3D.state().parallax.y < -10.5")
+
+    page.evaluate("PyQuestMap3D.setLayer('parallax', false)")
+    page.mouse.move(box["x"] + box["width"] * 0.9, box["y"] + box["height"] * 0.9)
+    page.wait_for_timeout(300)
+    assert map3d(page, "state().parallax") == {"x": 0, "y": 0}
+
+
+# ---------------------------------------------------------------- 暂停
+
+
+HIDDEN_CONTROL = """
+(() => {
+  // 让 document.hidden 可由测试控制（真实浏览器里只有标签页切走才会变）
+  Object.defineProperty(Document.prototype, "hidden", { configurable: true, get() { return window.__pqHidden === true; } });
+  Object.defineProperty(Document.prototype, "visibilityState", { configurable: true, get() { return window.__pqHidden ? "hidden" : "visible"; } });
+})();
+"""
+
+
+def test_rendering_pauses_when_hidden_or_offscreen_and_resumes(pyquest_page: Page, pyquest_url: str) -> None:
+    """document.hidden 或舞台离屏时停掉渲染帧（帧计数不再增长）；回来后继续，且相机仍对齐视口。"""
+    page = pyquest_page
+    page.add_init_script(HIDDEN_CONTROL)
+    enter_map_webgl(page, pyquest_url)
+    assert map3d(page, "state().paused") is False
+    f0 = map3d(page, "state().frames")
+    page.wait_for_function(f"PyQuestMap3D.state().frames > {f0 + 3}")
+
+    page.evaluate("window.__pqHidden = true; document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_function("PyQuestMap3D.state().paused === true")
+    f1 = map3d(page, "state().frames")
+    page.wait_for_timeout(400)
+    assert map3d(page, "state().frames") == f1, "隐藏期间不渲染"
+
+    page.evaluate("window.__pqHidden = false; document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_function(f"PyQuestMap3D.state().paused === false && PyQuestMap3D.state().frames > {f1}")
+    assert_canvas_follows_view(page)
+
+    stage = page.locator(f"{GAME} .pq-stage")
+    original = stage.evaluate("el => el.style.transform")
+    stage.evaluate("el => { el.style.transform = 'translateY(3000px)'; }")
+    page.wait_for_function("PyQuestMap3D.state().paused === true", timeout=5000)
+    f2 = map3d(page, "state().frames")
+    page.wait_for_timeout(300)
+    assert map3d(page, "state().frames") == f2, "离屏期间不渲染"
+    stage.evaluate("(el, t) => { el.style.transform = t; }", original)
+    page.wait_for_function(f"PyQuestMap3D.state().paused === false && PyQuestMap3D.state().frames > {f2}")
+    assert_canvas_follows_view(page)
+
+
+# ---------------------------------------------------------------- 即时导航：上下文不泄漏
+
+
+def test_repeated_entries_via_instant_navigation_leak_no_contexts_and_load_three_once(
+    pyquest_page: Page, pyquest_server: str, network_log: list[str]
+) -> None:
+    """从课程页经侧栏即时进入游戏，再后退 / 前进 5 次：每次离开画布干净拆除、PyQuestMap3D.active 为 false、
+    文档里没有孤儿画布；每个 WebGL 上下文创建后都被释放；整页只请求过一次 three.min.js。"""
+    page = pyquest_page
+    page.add_init_script(INSTRUMENT_WEBGL)
+    page.goto(f"{pyquest_server}python/introduction/")
+    page.wait_for_load_state("networkidle")
+    page.get_by_role("link", name="蟒蛇远征 · 闯关", exact=True).click()
+    page.wait_for_function("location.pathname === '/courses-wiki/pyquest/'")
+    expect(page.locator(f"{GAME} .pq-titlebar")).to_be_visible()
+    page.get_by_role("button", name="开始游戏", exact=True).click()
+    page.wait_for_function("PyQuestMap3D.active === true")
+    expect(page.locator(CANVAS)).to_have_count(1)
+
+    def leave_via_menu() -> None:
+        page.get_by_role("button", name="返回主菜单", exact=True).click()
+        page.wait_for_function("PyQuestMap3D.active === false")
+        expect(page.locator(CANVAS)).to_have_count(0)
+
+    leave_via_menu()
+    for _ in range(5):
+        page.go_back()
+        page.wait_for_function("location.pathname === '/courses-wiki/python/introduction/'")
+        page.wait_for_load_state("networkidle")
+        # 即时导航的销毁是异步的（document$ → setTimeout(boot)），等它落定再查
+        page.wait_for_function("PyQuestGame.active === null && PyQuestMap3D.active === false")
+        assert page.evaluate("document.querySelectorAll('canvas.pq-map__canvas').length") == 0, "孤儿画布必须随场景一起移除"
+
+        page.go_forward()
+        page.wait_for_function("location.pathname === '/courses-wiki/pyquest/'")
+        expect(page.locator(f"{GAME} .pq-titlebar")).to_have_count(1)
+        page.get_by_role("button", name="继续游戏", exact=True).click()
+        page.wait_for_function("PyQuestMap3D.active === true")
+        expect(page.locator(CANVAS)).to_have_count(1)
+        leave_via_menu()
+
+    # 上下文账本：探测 1 + 首次进图 1 + 5 次重返 5，全部已释放（forceContextLoss / lose_context 各自触发 lost 事件）
+    page.wait_for_function("window.__pqWebgl.lost === window.__pqWebgl.created")
+    ledger = page.evaluate("window.__pqWebgl")
+    assert ledger == {"created": 7, "lost": 7}, f"WebGL 上下文账本 {ledger}"
+    assert len([u for u in network_log if "three.min.js" in u]) == 1, "同一页面反复进图只请求一份 Three.js"
+    assert len([u for u in network_log if "/javascripts/pyquest/map3d.js" in u]) == 1, "模块脚本只执行一次"

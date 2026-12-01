@@ -1,5 +1,5 @@
 """T10 · 课程旅程渲染器 + W01 内容：关卡面板「进入」课程旅程后按序呈现节拍
-（小蟒旁白 / 要点 / 代码 / 嵌入演示 / 理解检查 / 课堂实录 / 地区过场 / 运行场占位），
+（小蟒旁白 / 要点 / 代码 / 嵌入演示 / 理解检查 / 课堂实录 / 地区过场 / 运行场宿主页），
 进度 n/N，「返回地图」保存已看节拍；看过 ≥80% 且答完全部理解检查即完成，首次 +20 金币；
 理解检查不计金币不计星级。
 
@@ -138,7 +138,7 @@ def w01_first(kind: str) -> int:
 
 def test_fresh_archive_opens_w01_journey_from_level_panel(pyquest_page: Page, pyquest_url: str) -> None:
     """新档案：W01 面板的「课程旅程」可进入；旅程以小蟒旁白开场，进度 1/N，顶部有「返回地图」
-    与禁用的「完整课件」（提示即将开放），地区强调色与关卡标题进入旅程。"""
+    与可用的「完整课件」（#54：游戏内弹层打开周课件，见 test_16_deck），地区强调色与关卡标题进入旅程。"""
     start_game(pyquest_page, pyquest_url)
     panel = open_level_panel(pyquest_page, "w01", "导论 · AI 时代为什么学编程")
     entry = panel.locator("[data-pq-action='journey']")
@@ -167,9 +167,9 @@ def test_fresh_archive_opens_w01_journey_from_level_panel(pyquest_page: Page, py
 
     expect(region.get_by_role("button", name="返回地图", exact=True)).to_be_visible()
     deck = region.get_by_role("button", name="完整课件", exact=True)
-    expect(deck).to_be_disabled()
+    expect(deck).to_be_enabled()  # #54：完整课件在游戏内弹层打开
     expect(deck).to_have_attribute("aria-describedby", "pq-journey-deck-hint")
-    expect(region.locator("#pq-journey-deck-hint")).to_have_text("即将开放")
+    expect(region.locator("#pq-journey-deck-hint")).not_to_have_text("即将开放")
     expect(region.locator("[data-pq-journey-tab]")).to_have_count(0), "单课件周不渲染课件切换"
     expect(region.locator(".pq-journey__eyebrow")).to_contain_text("启程营地")
     expect(region.locator(".pq-journey__title")).to_have_text("导论 · AI 时代为什么学编程")
@@ -226,8 +226,11 @@ def test_stepping_through_all_beats_and_answering_checks_completes_once_for_20_c
             expect(card.locator("pre.pq-beat__code")).to_have_text(b["code"])
             expect(card.locator(".pq-beat__note")).to_contain_text(b["note"][:20])
         elif b["kind"] == "playground":
-            expect(card.locator("[data-pq-playground-placeholder]")).to_contain_text("运行场 · 即将开放")
+            # #54：占位卡换成运行场宿主页 iframe（只读代码保留为复制源）
             expect(card.locator("pre.pq-beat__code")).to_have_text(b["code"])
+            expect(card.locator("iframe[data-pq-playground-host]")).to_have_attribute(
+                "src", re.compile(r"/pyquest/lab/playground\.html\?id=" + re.escape(b["id"]) + r"$")
+            )
         elif b["kind"] == "demo":
             frame = card.locator("iframe")
             expect(frame).to_have_attribute("src", re.compile(r"/courses-wiki/python/demos/interpreter\.html$"))
@@ -440,7 +443,7 @@ def test_w02_journey_embeds_interpreter_demo_interactively(pyquest_page: Page, p
 
 def test_w03_journey_renders_fieldnote_cards_and_w07_deck_tabs(pyquest_page: Page, pyquest_url: str) -> None:
     """W01–W02 已通关的档案：W03 旅程的课堂实录卡清楚标注「课堂实录」、安老师与授课日期（2026-09-23）、
-    场景注脚；W07（两份课件）渲染两个禁用的课件切换 tab 与两个完整课件按钮，标签来自 deckTabs。"""
+    场景注脚；W07（两份课件）渲染两个可用的课件切换 tab 与两个完整课件按钮（#54 接线），标签来自 deckTabs。"""
     import_fixture_and_continue(pyquest_page, pyquest_url, "archive-w01-w08-done.json")
     region = open_journey(pyquest_page, "w03", "类型与数据结构")
     w03 = json.loads((Path(__file__).resolve().parents[2] / "docs" / "pyquest" / "game" / "w03.journey.json").read_text(encoding="utf-8"))
@@ -457,10 +460,12 @@ def test_w03_journey_renders_fieldnote_cards_and_w07_deck_tabs(pyquest_page: Pag
         expect(card.locator("blockquote.pq-beat__quote")).to_have_text(note["text"])
         expect(card.locator("footer.pq-beat__context strong")).to_have_text("安老师")
         expect(card.locator("footer.pq-beat__context")).to_contain_text(note["context"])
-    # W03 还含运行场占位与 3D 演示：同样可读
+    # W03 还含运行场宿主与 3D 演示：同样可读
     playground = next(i for i, b in enumerate(w03["beats"]) if b["kind"] == "playground")
     jump_to(pyquest_page, region, playground)
-    expect(beat(region).locator("[data-pq-playground-placeholder]")).to_contain_text("运行场 · 即将开放")
+    expect(beat(region).locator("iframe[data-pq-playground-host]")).to_have_attribute(
+        "data-pq-playground-host", w03["beats"][playground]["id"]
+    )
     scene = next(i for i, b in enumerate(w03["beats"]) if b["kind"] == "scene")
     jump_to(pyquest_page, region, scene)
     expect(beat(region).locator("figure.pq-beat__scene")).to_have_attribute("data-pq-art", w03["beats"][scene]["art"])
@@ -474,14 +479,14 @@ def test_w03_journey_renders_fieldnote_cards_and_w07_deck_tabs(pyquest_page: Pag
     expect(tabs.nth(1)).to_have_text("B 段 · 虚拟环境与依赖管理")
     for i in range(2):
         expect(tabs.nth(i)).to_have_attribute("role", "tab")
-        expect(tabs.nth(i)).to_have_attribute("aria-selected", "false")
-        expect(tabs.nth(i)).to_be_disabled()
+        expect(tabs.nth(i)).to_have_attribute("aria-selected", "false")  # 弹层未开：无选中 tab
+        expect(tabs.nth(i)).to_be_enabled()
     decks = region.locator("[data-pq-journey-deck]")
     expect(decks).to_have_count(2)
     expect(decks.nth(0)).to_have_attribute("data-pq-journey-deck", "w07.html")
     expect(decks.nth(1)).to_have_attribute("data-pq-journey-deck", "w07-venv.html")
     for i in range(2):
-        expect(decks.nth(i)).to_be_disabled()
+        expect(decks.nth(i)).to_be_enabled()
         expect(decks.nth(i)).to_have_attribute("aria-describedby", "pq-journey-deck-hint")
 
 

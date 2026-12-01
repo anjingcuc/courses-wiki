@@ -56,6 +56,8 @@
       shaped.legacyArchive = { viewed: false };
     }
     if (shaped && typeof shaped.legacyArchive.viewed !== "boolean") shaped.legacyArchive.viewed = false;
+    /* 荣耀殿堂最后读取已归一化的关卡、裂隙、异常、实验与探索状态；解锁只派生、不改写任何成绩轴。 */
+    if (window.ZhiyuAchievements) window.ZhiyuAchievements.ensureState(shaped);
     return shaped;
   }
 
@@ -170,6 +172,7 @@
       require(value.legacyArchive && typeof value.legacyArchive === "object" && !Array.isArray(value.legacyArchive), "旧世界档案标记无效，未修改当前进度。");
       require(typeof value.legacyArchive.viewed === "boolean", "旧世界档案标记无效，未修改当前进度。");
     }
+    if (window.ZhiyuAchievements) window.ZhiyuAchievements.validateArchive(value);
     return value;
   }
 
@@ -1554,6 +1557,7 @@
   if (window.ZhiyuRift) window.ZhiyuRift.install(Game);
   if (window.ZhiyuDrop) window.ZhiyuDrop.install(Game);
   if (window.ZhiyuAnomaly) window.ZhiyuAnomaly.install(Game);
+  if (window.ZhiyuAchievements) window.ZhiyuAchievements.install(Game);
 
   function boot() {
     if (activeGame) {

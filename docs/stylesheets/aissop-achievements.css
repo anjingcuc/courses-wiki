@@ -1,0 +1,252 @@
+/* 《智域守望》荣耀殿堂、成就解锁提示与地图星尘彩蛋；不覆盖主线、裂隙与实验室样式。 */
+
+/* ---------- 荣耀殿堂 ---------- */
+.zg-hall {
+  padding: 32px 64px 48px;
+  overflow-y: auto;
+}
+.zg-hall h2 {
+  margin: 18px 0 8px;
+  font-size: 40px;
+}
+.zg-hall-summary {
+  margin: 0 0 6px;
+  color: var(--zg-gold);
+  font-size: 22px;
+  font-weight: 800;
+}
+.zg-hall-note {
+  margin: 0 0 10px;
+  color: #93abc9;
+}
+.zg-hall-status {
+  min-height: 1.6em;
+  margin: 0 0 12px;
+  color: #83f4c5;
+  font-weight: 800;
+}
+.zg-achievement-groups {
+  display: grid;
+  gap: 22px;
+}
+.zg-achievement-group h3 {
+  margin: 0 0 10px;
+  color: #d5e6f8;
+  font-size: 22px;
+}
+.zg-achievement-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.zg-achievement-grid.is-hidden-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.zg-achievement {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px dashed rgba(84, 244, 255, 0.28);
+  border-radius: 14px;
+  background: rgba(8, 20, 39, 0.92);
+}
+.zg-achievement.is-unlocked {
+  border-style: solid;
+  border-color: rgba(84, 244, 255, 0.75);
+  box-shadow: 0 0 24px rgba(84, 244, 255, 0.16);
+}
+.zg-achievement.is-claimed {
+  border-style: solid;
+  border-color: rgba(131, 244, 197, 0.6);
+}
+/* 徽章：层级同时用形状与文字表达，不只依赖颜色。 */
+.zg-achievement-badge {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  color: #06111e;
+  background: linear-gradient(135deg, #9affff, #54d8ff);
+  font-size: 26px;
+  font-weight: 900;
+}
+.zg-achievement-badge.is-stage {
+  background: linear-gradient(135deg, #ffe1a8, #ff9d6b);
+  border-radius: 10px;
+}
+.zg-achievement-badge.is-lab {
+  background: linear-gradient(135deg, #e2d2ff, #b987ff);
+  border-radius: 10px 50% 10px 50%;
+}
+.zg-achievement-badge.is-mastery {
+  background: linear-gradient(135deg, #fff0c4, #ffd36a);
+  border-radius: 14px;
+  transform: rotate(45deg) scale(0.82);
+}
+.zg-achievement.is-locked .zg-achievement-badge {
+  filter: grayscale(1) brightness(0.62);
+}
+.zg-achievement-badge.is-veiled {
+  border: 2px dashed rgba(237, 248, 255, 0.7);
+  color: #d5e6f8;
+  background: rgba(12, 30, 55, 0.95);
+  font-size: 24px;
+}
+.zg-achievement-body h4 {
+  margin: 0 0 4px;
+  color: #effdff;
+  font-size: 20px;
+}
+.zg-achievement-desc {
+  margin: 0 0 6px;
+  color: #a9bfd7;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.zg-achievement-teaser {
+  color: #cdbcff;
+  font-style: italic;
+}
+.zg-achievement-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  color: #d5e6f8;
+  font-size: 14px;
+}
+.zg-achievement-bar {
+  position: relative;
+  flex: 0 0 84px;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(84, 244, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(84, 244, 255, 0.08);
+}
+.zg-achievement-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #54f4ff, #9affff);
+}
+.zg-achievement-tier {
+  margin: 0 0 6px;
+  color: #ffd36a;
+  font-size: 14px;
+  font-weight: 800;
+}
+.zg-achievement-title {
+  margin: 0 0 6px;
+  color: #83f4c5;
+  font-size: 15px;
+  font-weight: 800;
+}
+.zg-achievement-claimed {
+  margin: 0;
+  color: #83f4c5;
+  font-weight: 800;
+}
+.zg-root .zg-achievement-claim {
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* ---------- 解锁提示：非阻塞，不使用 status 角色，避免与既有结算状态重复播报 ---------- */
+.zg-achievement-notice {
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border: 1px solid rgba(255, 211, 106, 0.55);
+  border-left: 6px solid var(--zg-gold);
+  border-radius: 12px;
+  color: #ffe9b8;
+  background: rgba(80, 60, 20, 0.32);
+  font-weight: 700;
+}
+.zg-achievements-archive {
+  color: #ffd36a !important;
+}
+
+/* ---------- 星尘秘闻：数据维修带右侧、详情面板左侧的天空空隙，原创彩蛋入口；避开顶带（提示条会占用）与所有节点 ---------- */
+.zg-root .zg-stardust {
+  position: absolute;
+  z-index: 3;
+  left: 65.6%;
+  top: 15%;
+  width: 44px;
+  height: 44px;
+  min-height: 44px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 50%;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.zg-root .zg-stardust:hover {
+  transform: none;
+  filter: brightness(1.5);
+}
+.zg-stardust-cluster {
+  position: absolute;
+  inset: 0;
+}
+.zg-stardust-cluster::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.4), rgba(147, 171, 255, 0.14) 45%, transparent 70%);
+  animation: zg-stardust-twinkle 3.8s ease-in-out infinite;
+}
+.zg-stardust-dot {
+  position: absolute;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px 2px rgba(190, 220, 255, 0.85);
+  animation: zg-stardust-twinkle 3.8s ease-in-out infinite;
+}
+.zg-stardust-dot:nth-child(2) {
+  animation-delay: -1.3s;
+}
+.zg-stardust-dot:nth-child(3) {
+  animation-delay: -2.4s;
+}
+.zg-stardust[data-stardust="found"] .zg-stardust-cluster::before,
+.zg-stardust[data-stardust="found"] .zg-stardust-dot {
+  animation: none;
+  opacity: 0.55;
+}
+@keyframes zg-stardust-twinkle {
+  0%, 100% { opacity: 0.32; }
+  50% { opacity: 0.92; }
+}
+.zg-stardust-lore {
+  color: #d5e6f8;
+  line-height: 1.7;
+}
+
+@media (max-width: 700px) {
+  .zg-hall {
+    padding: 24px 18px 36px;
+  }
+  .zg-achievement-grid,
+  .zg-achievement-grid.is-hidden-grid {
+    grid-template-columns: 1fr;
+  }
+  .zg-root .zg-stardust {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: 56px;
+    min-height: 56px !important;
+    border: 1px dashed rgba(84, 244, 255, 0.35) !important;
+    border-radius: 12px;
+    background: rgba(12, 30, 55, 0.5) !important;
+  }
+  .zg-stardust-cluster {
+    inset: 6px auto 6px calc(50% - 22px);
+    width: 44px;
+  }
+}

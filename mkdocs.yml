@@ -153,4 +153,7 @@ extra_javascript:
   - javascripts/aissop-rift.js
   - javascripts/aissop-starboost.js
   - javascripts/aissop-labs.js
+  - javascripts/aissop-lab-signatures.js
+  - javascripts/aissop-lab-pipeline.js
+  - javascripts/aissop-lab-network.js
   - javascripts/aissop-game.js

@@ -1,0 +1,441 @@
+/* ============================================================
+ * trial.css — 试炼：一屏一题（选项按钮 / 解题卡 / 解析）、Bug 幻影格式化动画、
+ *             结算页节拍（幻影清场 → 星级逐颗 → 金币逐枚 → 掉落 → 课堂小贴士）
+ * 所有元素都在 1600×900 逻辑坐标内排版，再由舞台整体缩放。
+ * 动效：base.css 在动效减弱时杀掉全部 animation，所以每个动画的终态都写成类的基础样式。
+ * ============================================================ */
+
+/* ---------- 试炼页 ---------- */
+.pq-trial {
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(111, 99, 168, 0.14), transparent 55%),
+    radial-gradient(ellipse at 50% 110%, rgba(58, 167, 184, 0.12), transparent 55%),
+    var(--pq-parchment);
+}
+.pq-trial__bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 28px 0;
+}
+.pq-root .pq-trial__eyebrow {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--pq-ink-soft);
+  white-space: nowrap;
+}
+.pq-root .pq-trial__progress {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+}
+.pq-trial__bugs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.pq-bug {
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  transform-origin: 50% 60%;
+}
+.pq-trial__bugs .pq-bug:nth-child(odd) {
+  transform: translateY(2px);
+}
+/* 终态：格式化 = 灰化缩小；溜走 = 半透明偏移 */
+.pq-bug.is-formatted {
+  opacity: 0.18;
+  filter: grayscale(1);
+  transform: scale(0.7);
+  animation: pq-bug-format 0.55s ease-out;
+}
+.pq-bug.is-escaped {
+  opacity: 0.3;
+  transform: translate(6px, -4px);
+  animation: pq-bug-escape 0.6s ease-in;
+}
+@keyframes pq-bug-format {
+  0% { transform: scale(1) rotate(0); opacity: 1; filter: none; }
+  45% { transform: scale(1.25) rotate(-10deg); opacity: 1; filter: blur(0); }
+  100% { transform: scale(0.7) rotate(20deg); opacity: 0.18; filter: grayscale(1) blur(1px); }
+}
+@keyframes pq-bug-escape {
+  0% { transform: translate(0, 0); opacity: 1; }
+  100% { transform: translate(6px, -4px); opacity: 0.3; }
+}
+.pq-root .pq-trial__bugs-text {
+  margin-left: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pq-ink-soft);
+  white-space: nowrap;
+}
+
+.pq-trial__main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 48px 32px;
+}
+.pq-trial__card {
+  width: min(1120px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 30px 36px 26px;
+  border: 1.5px solid var(--pq-gold-line);
+  border-radius: var(--pq-radius);
+  background: rgba(255, 255, 255, 0.58);
+  box-shadow: 0 16px 40px rgba(43, 29, 14, 0.16);
+}
+.pq-root h2.pq-trial__question {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.pq-root h2.pq-trial__question code,
+.pq-trial__option code,
+.pq-trial__feedback code {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(43, 29, 14, 0.08);
+  font-size: 0.92em;
+  color: var(--pq-ink);
+}
+
+/* 选项：按钮 + aria-pressed，锁定后 disabled 但保持可读 */
+.pq-trial__options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.pq-trial__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--pq-ink);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--pq-ink);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+.pq-trial__option[hidden] {
+  display: none;
+}
+.pq-trial__option:hover:not([disabled]) {
+  background: #fff8e8;
+  box-shadow: 0 4px 12px rgba(43, 29, 14, 0.14);
+}
+.pq-trial__option:active:not([disabled]) {
+  transform: translateY(1px);
+}
+.pq-trial__option[disabled] {
+  cursor: default;
+  opacity: 0.78;
+}
+.pq-trial__option[aria-pressed="true"] {
+  opacity: 1;
+  border-color: var(--pq-forest);
+  box-shadow: 0 0 0 3px rgba(47, 107, 58, 0.22);
+}
+.pq-trial__option.is-answer {
+  opacity: 1;
+  border-color: var(--pq-forest);
+  background: rgba(47, 107, 58, 0.1);
+}
+.pq-trial__option.is-wrong {
+  opacity: 1;
+  border-color: var(--pq-danger);
+  background: rgba(178, 58, 58, 0.08);
+}
+.pq-trial__key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--pq-ink);
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+}
+.pq-trial__option[aria-pressed="true"] .pq-trial__key,
+.pq-trial__option.is-answer .pq-trial__key {
+  background: var(--pq-forest);
+  border-color: var(--pq-forest);
+  color: #fff;
+}
+.pq-trial__option.is-wrong .pq-trial__key {
+  background: var(--pq-danger);
+  border-color: var(--pq-danger);
+  color: #fff;
+}
+
+/* 解题卡 */
+.pq-trial__tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.pq-root .pq-trial__tool-hint {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+
+/* 解析（role=status） */
+.pq-trial__feedback {
+  padding: 14px 18px;
+  border-left: 4px solid var(--pq-forest);
+  border-radius: 10px;
+  background: rgba(47, 107, 58, 0.08);
+  animation: pq-fade-in 0.3s ease-out;
+}
+.pq-trial__feedback[hidden] {
+  display: none;
+}
+.pq-trial__feedback.is-wrong {
+  border-left-color: var(--pq-danger);
+  background: rgba(178, 58, 58, 0.08);
+}
+.pq-trial__feedback.is-notice {
+  border-left-color: var(--pq-river);
+  background: rgba(58, 167, 184, 0.1);
+}
+.pq-root .pq-trial__feedback-title {
+  font-weight: 700;
+}
+.pq-root .pq-trial__feedback-explain {
+  margin-top: 6px;
+  color: var(--pq-ink-soft);
+}
+@keyframes pq-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pq-trial__nav {
+  display: flex;
+  justify-content: flex-end;
+}
+.pq-trial__empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 40px;
+  text-align: center;
+}
+
+/* ---------- 结算页 ---------- */
+.pq-result {
+  gap: 10px;
+  padding: 28px 48px 24px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% -10%, rgba(227, 163, 59, 0.2), transparent 55%),
+    var(--pq-parchment);
+}
+.pq-result__lead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 20px;
+}
+.pq-root .pq-result__score {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pq-result__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 12px;
+  border: 1.5px solid var(--pq-ink);
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.6);
+}
+.pq-result__badge.is-perfect {
+  border-color: var(--pq-gold);
+  background: rgba(227, 163, 59, 0.22);
+}
+.pq-result__badge.is-assisted {
+  border-color: var(--pq-rock);
+  color: var(--pq-ink-soft);
+}
+.pq-result__beats {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+.pq-result__beat {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 60px;
+  padding: 10px 18px;
+  border: 1px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.45);
+}
+.pq-result__drop:empty {
+  display: none; /* #55 掉落填充后才占位 */
+}
+.pq-root .pq-result__beat-text {
+  font-size: 18px;
+  font-weight: 700;
+}
+.pq-result__bugs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 52%;
+}
+.pq-result__bugs .pq-bug {
+  width: 24px;
+  height: 24px;
+}
+.pq-result__stars {
+  display: inline-flex;
+  gap: 4px;
+}
+.pq-result__star {
+  width: 36px;
+  height: 36px;
+  color: var(--pq-rock);
+  opacity: 0.45;
+}
+.pq-result__star[data-pq-star="on"] {
+  color: var(--pq-gold);
+  opacity: 1;
+  animation: pq-star-pop 0.5s ease-out;
+}
+@keyframes pq-star-pop {
+  0% { transform: scale(0.3) rotate(-30deg); opacity: 0; }
+  70% { transform: scale(1.25) rotate(6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); }
+}
+.pq-result__coin {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+}
+.pq-result__coin svg {
+  width: 28px;
+  height: 28px;
+}
+.pq-root .pq-result__coin-count {
+  min-width: 90px;
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--pq-gold);
+  font-variant-numeric: tabular-nums;
+}
+.pq-root .pq-result__breakdown {
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+  text-align: right;
+}
+.pq-result__tip {
+  flex: 1;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  border-color: var(--pq-river);
+  background: rgba(58, 167, 184, 0.08);
+}
+.pq-result__tip.is-in {
+  animation: pq-fade-in 0.4s ease-out;
+}
+.pq-root .pq-result__tip-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--pq-river);
+}
+.pq-root .pq-result__tip-text {
+  font-size: 17px;
+  line-height: 1.6;
+}
+.pq-result__tip.is-fieldnote .pq-result__tip-text {
+  border-left: 3px solid var(--pq-river);
+  padding-left: 12px;
+  font-style: italic;
+}
+.pq-root .pq-result__tip-context {
+  font-style: normal;
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-result__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* ---------- 窄屏（≤700px：舞台 100%×100%，纵向滚动列） ---------- */
+@media (max-width: 700px) {
+  .pq-trial__bar {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px 0;
+  }
+  .pq-root .pq-trial__progress {
+    margin-left: 0;
+    font-size: 17px;
+  }
+  .pq-trial__main {
+    padding: 12px 14px 20px;
+  }
+  .pq-trial__card {
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .pq-root h2.pq-trial__question {
+    font-size: 20px;
+  }
+  .pq-trial__options {
+    grid-template-columns: 1fr;
+  }
+  .pq-trial__option {
+    font-size: 16px;
+    min-height: 56px;
+  }
+  .pq-result {
+    padding: 16px 14px;
+    overflow: visible;
+  }
+  .pq-result__beat {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 14px;
+  }
+  .pq-result__bugs {
+    max-width: 100%;
+  }
+  .pq-root .pq-result__breakdown {
+    margin-left: 0;
+    text-align: left;
+    width: 100%;
+  }
+}

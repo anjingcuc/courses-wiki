@@ -271,7 +271,6 @@
   }
   function isPlainObject(value) { return typeof value === "object" && value !== null && !Array.isArray(value); }
   function invalid(message) { return new Core.ValidationError("档案损坏：成就" + message); }
-  var WEEK_RE = /^w\d{2}$/;
 
   function validateArchive(value) {
     var ids = evaluate(value).ids;
@@ -283,32 +282,33 @@
       seen[id] = true;
       if (ids.indexOf(id) < 0) throw invalid("「" + a.name + "」声称已领取，但当前进度尚未达成");
     });
-    var stats = value.achievements.stats;
+    // 旧档案没有 stats / queue：ensureState 会补；这里只在「出现了」时要求形状合法
+    var stats = value.achievements.stats === undefined ? {} : value.achievements.stats;
     if (!isPlainObject(stats)) throw invalid("统计记录非法");
     Object.keys(stats).forEach(function (key) {
       if (["drops", "comeback", "speedRun", "easterEgg", "lastUnlock", "hints"].indexOf(key) < 0) throw invalid("统计含未知字段：" + key);
     });
     if (!isUint(stats.drops)) throw invalid("掉落次数必须是非负整数");
     if (!isPlainObject(stats.comeback) || !isPlainObject(stats.speedRun) || !isPlainObject(stats.hints)) throw invalid("统计记录非法");
-    Object.keys(stats.comeback).forEach(function (id) {
-      if (!WEEK_RE.test(id) || WEEKS.indexOf(id) < 0) throw invalid("逆风翻盘记录含未知关卡：" + id);
+    Object.keys(stats.comeback || {}).forEach(function (id) {
+      if (WEEKS.indexOf(id) < 0) throw invalid("逆风翻盘记录含未知关卡：" + id);
       if (stats.comeback[id] !== 1 && stats.comeback[id] !== 2) throw invalid("逆风翻盘记录非法：" + id);
       if (stats.comeback[id] === 2 && !(bestOf(value, id) && bestOf(value, id).stars === 3)) throw invalid("「逆风翻盘」声称已达成，但 " + id + " 并非 3 星");
     });
-    Object.keys(stats.speedRun).forEach(function (id) {
+    Object.keys(stats.speedRun || {}).forEach(function (id) {
       if (WEEKS.indexOf(id) < 0) throw invalid("速通记录含未知关卡：" + id);
       if (stats.speedRun[id] !== true) throw invalid("速通记录非法：" + id);
       if (!riftDone(value, id)) throw invalid("「速通者」声称已达成，但 " + id + " 没有裂隙完成记录");
     });
-    if (typeof stats.easterEgg !== "boolean") throw invalid("彩蛋标记非法");
-    if (stats.lastUnlock !== "" && !byId(stats.lastUnlock)) throw invalid("最近解锁的成就未知：" + stats.lastUnlock);
-    Object.keys(stats.hints).forEach(function (id) {
+    if (stats.easterEgg !== undefined && typeof stats.easterEgg !== "boolean") throw invalid("彩蛋标记非法");
+    if (stats.lastUnlock !== undefined && stats.lastUnlock !== "" && !byId(stats.lastUnlock)) throw invalid("最近解锁的成就未知：" + stats.lastUnlock);
+    Object.keys(stats.hints || {}).forEach(function (id) {
       var a = byId(id);
       if (!a || !a.hidden) throw invalid("线索指向的不是隐藏成就：" + id);
       if (stats.hints[id] !== true) throw invalid("线索记录非法：" + id);
     });
-    if (!Array.isArray(value.achievements.queue)) throw invalid("通知队列非法");
-    value.achievements.queue.forEach(function (id) {
+    if (value.achievements.queue !== undefined && !Array.isArray(value.achievements.queue)) throw invalid("通知队列非法");
+    (value.achievements.queue || []).forEach(function (id) {
       if (!byId(id)) throw invalid("通知队列含未知成就：" + id);
       if (ids.indexOf(id) < 0) throw invalid("通知队列里的成就尚未达成：" + id);
     });
@@ -350,7 +350,7 @@
     var line = Core.element("p", "pq-hall__line");
     var progress = result.progress[a.id];
     if (a.hidden && !done) {
-      var hinted = !!statsOf(state).hints[a.id];
+      var hinted = !!(statsOf(state).hints || {})[a.id];
       name.textContent = hinted ? a.name : "？？？";
       cond.textContent = hinted ? a.cond : "继续探索";
       li.appendChild(body);
@@ -397,6 +397,7 @@
       Core.hooks.runAfter("showHall", game);
       return section;
     }
+    sync(game); // 打开殿堂也算一次：此刻的解锁集合决定「新」解锁的基线
     var result = evaluate(state);
     var claimed = claimedOf(state);
 
@@ -473,15 +474,76 @@
   var Game = window.PyQuestGame && window.PyQuestGame.Game;
   if (Game) Game.prototype.showHall = function (returnTo) { return buildHall(this, returnTo); };
 
-  /* ---------- 入口：地图工具条 ---------- */
+  /* ---------- 入口：地图工具条 + 角落的小蟒（彩蛋） ---------- */
 
   Core.hooks.after("showMap", function (game) {
     var bar = game.screen.querySelector(".pq-map__bar");
-    if (!bar) return;
-    var btn = Core.button("荣耀殿堂", "pq-btn pq-btn--ghost pq-btn--sm", function () { game.showHall("map"); });
-    btn.setAttribute("data-pq-hall-entry", "");
-    bar.appendChild(btn);
+    if (bar) {
+      var btn = Core.button("荣耀殿堂", "pq-btn pq-btn--ghost pq-btn--sm", function () { game.showHall("map"); });
+      btn.setAttribute("data-pq-hall-entry", "");
+      bar.appendChild(btn);
+    }
+    var section = game.screen.querySelector(".pq-map");
+    if (!section) return;
+    // 视觉上低调但可聚焦（aria-label「一只小蟒」）；点过之后 aria-pressed=true，留在原地
+    var egg = Core.button("", "pq-snake-egg");
+    egg.setAttribute("data-pq-easter-egg", "");
+    egg.setAttribute("aria-label", "一只小蟒");
+    egg.setAttribute("aria-pressed", "false");
+    var art = window.PyQuestArt;
+    if (art && art.skinSvg) egg.appendChild(art.skinSvg(game.state && game.state.activeSkin ? game.state.activeSkin : "default", "pq-snake-egg__svg"));
+    egg.addEventListener("click", function () {
+      var active = window.PyQuestGame && window.PyQuestGame.active;
+      if (!active || !active.state || active.state !== game.state) return;
+      var state = game.state;
+      Core.ensureArchiveShape(state);
+      var first = state.achievements.stats.easterEgg !== true;
+      state.achievements.stats.easterEgg = true;
+      Core.saveArchive(state);
+      egg.setAttribute("aria-pressed", "true");
+      var status = section.querySelector("[data-pq-map-status]");
+      if (status) status.textContent = first ? "小蟒：嘶——被你找到了！成就「蟒蛇彩蛋」已解锁" : "小蟒：这里很舒服，谢谢你来看我。";
+      sync(active);
+    });
+    section.appendChild(egg);
   });
+
+  /* ---------- 冒险档案：称号一行 ---------- */
+
+  Core.hooks.after("showArchive", function (game) {
+    if (!game.state) return;
+    var facts = game.screen.querySelector(".pq-archive__facts");
+    if (!facts) return;
+    var row = Core.element("div", "pq-archive__row");
+    row.setAttribute("data-pq-archive-title", "");
+    row.appendChild(Core.element("dt", "", "称号"));
+    row.appendChild(Core.element("dd", "", title(game.state) || "尚无称号"));
+    facts.appendChild(row);
+  });
+
+  /* ============================================================
+   * 重新推导：对比上次看到的解锁集合，记录最近解锁（称号）
+   * ============================================================ */
+
+  var seenState = null; // 上次推导时的档案对象；导入 / 新游戏换了对象就重新基线，不把旧档案的解锁当「新」
+  var seenIndex = null;
+
+  function sync(game) {
+    var state = game && game.state;
+    if (!state || typeof state !== "object") return [];
+    var ids = evaluate(state).ids;
+    var index = {};
+    ids.forEach(function (id) { index[id] = true; });
+    if (seenState !== state) { seenState = state; seenIndex = index; return []; }
+    var fresh = ids.filter(function (id) { return !seenIndex[id]; });
+    seenIndex = index;
+    if (!fresh.length) return [];
+    Core.ensureArchiveShape(state);
+    state.achievements.stats.lastUnlock = fresh[fresh.length - 1];
+    Core.saveArchive(state);
+    return fresh;
+  }
+  Core.hooks.after("renderHud", sync); // 金币变动（试炼结算 / 实验室完成 / 集市购买）后重新推导
 
   window.PyQuestAchievements = {
     LIST: LIST,
@@ -492,6 +554,7 @@
     unlocked: unlocked,
     title: title,
     claim: claim,
+    sync: sync,
     ensureState: ensureState,
     validateArchive: validateArchive,
   };

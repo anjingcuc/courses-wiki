@@ -360,3 +360,46 @@ def test_rift_walker_all_journeys_and_collector_follow_the_gdd_table(pyquest_pag
     expect(hidden.locator(".pq-hall__name")).to_have_text("收藏家")
     expect(hidden.locator(".pq-hall__cond")).to_have_text("集齐集市全部皮肤")
     expect(hidden.get_by_role("button", name="领取 50 金币", exact=True)).to_be_visible()
+
+
+# ---------------------------------------------------------------- 称号：最近一次解锁
+
+
+def start_new_game(page: Page, pyquest_url: str) -> None:
+    open_game(page, pyquest_url)
+    page.get_by_role("button", name="开始游戏", exact=True).click()
+    expect(page.get_by_role("region", name="地图", exact=True)).to_be_visible()
+
+
+def test_title_follows_the_most_recent_unlock_and_shows_on_the_archive_screen(pyquest_page: Page, pyquest_url: str) -> None:
+    """新档案：殿堂里 28 条全未解锁、称号「尚无称号」。地图角落藏着一只小蟒（aria-label「一只小蟒」的按钮，
+    键盘 Tab 可达）：Enter 点它 → 蟒蛇彩蛋 解锁、stats.easterEgg / lastUnlock 落盘、称号变「蟒蛇彩蛋」；
+    冒险档案页也显示当前称号。已有档案第一次打开不弹通知（没有「新」解锁可言）。"""
+    start_new_game(pyquest_page, pyquest_url)
+    region = open_hall_from_map(pyquest_page)
+    expect(region.locator("[data-pq-title]")).to_have_text("尚无称号")
+    expect(region.locator("[data-pq-hall-summary]")).to_have_text("已解锁 0 / 28 项成就")
+    assert region.locator("[data-pq-claim-ach]").count() == 0
+    region.get_by_role("button", name="返回地图", exact=True).click()
+
+    egg = pyquest_page.get_by_role("button", name="一只小蟒", exact=True)
+    expect(egg).to_have_count(1)
+    tab_until(pyquest_page, "[data-pq-easter-egg]")
+    expect(egg).to_be_focused()
+    pyquest_page.keyboard.press("Enter")
+    expect(pyquest_page.locator(f"{GAME} [data-pq-map-status]")).to_contain_text("蟒蛇彩蛋")
+    archive = read_archive(pyquest_page)
+    assert archive["achievements"]["stats"]["easterEgg"] is True
+    assert archive["achievements"]["stats"]["lastUnlock"] == "easter-egg"
+    expect(pyquest_page.get_by_role("button", name="一只小蟒", exact=True)).to_have_attribute("aria-pressed", "true")
+
+    region = open_hall_from_map(pyquest_page)
+    expect(region.locator("[data-pq-title]")).to_have_text("蟒蛇彩蛋")
+    expect(item(pyquest_page, "easter-egg")).to_have_attribute("data-pq-state", "unlocked")
+    expect(item(pyquest_page, "easter-egg").locator(".pq-hall__name")).to_have_text("蟒蛇彩蛋")
+    region.get_by_role("button", name="返回主菜单", exact=True).click()
+    pyquest_page.get_by_role("region", name="主菜单", exact=True).get_by_role("button", name="冒险档案", exact=True).click()
+    archive_screen = pyquest_page.get_by_role("region", name="冒险档案", exact=True)
+    expect(archive_screen.locator(".pq-archive__facts")).to_contain_text("称号")
+    expect(archive_screen.locator(".pq-archive__facts")).to_contain_text("蟒蛇彩蛋")
+    assert read_archive(pyquest_page)["achievements"] == archive["achievements"], "打开档案页不得改写档案"

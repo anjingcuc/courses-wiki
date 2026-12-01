@@ -176,6 +176,43 @@
   flex: none;
 }
 
+/* ---------- 地图角落的小蟒（彩蛋）：低调但可聚焦，3px 金色焦点环来自 .pq-root :focus-visible ---------- */
+.pq-snake-egg {
+  position: absolute;
+  right: 22px;
+  bottom: 20px;
+  z-index: 6;
+  width: 30px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.pq-snake-egg:hover,
+.pq-snake-egg:focus-visible {
+  opacity: 1;
+  transform: translateY(-2px);
+}
+.pq-snake-egg[aria-pressed="true"] {
+  opacity: 0.9;
+}
+.pq-snake-egg__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pq-snake-egg[aria-pressed="true"] .pq-snake-egg__svg {
+  animation: pq-snake-egg-wiggle 1.6s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+@keyframes pq-snake-egg-wiggle {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+
 /* ---------- 窄屏（≤700px）：纵向滚动列，屏幕随内容增高 ---------- */
 @media (max-width: 700px) {
   .pq-hall {
@@ -189,5 +226,9 @@
   }
   .pq-hall__list {
     grid-template-columns: 1fr;
+  }
+  .pq-snake-egg {
+    right: 14px;
+    bottom: 14px;
   }
 }

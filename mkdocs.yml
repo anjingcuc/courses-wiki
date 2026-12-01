@@ -143,6 +143,7 @@ extra_css:
   - stylesheets/aissop-game.css
   - stylesheets/aissop-rift.css
   - stylesheets/aissop-starboost.css
+  - stylesheets/aissop-drop.css
 
 extra_javascript:
   - javascripts/pyv2-loader.js
@@ -151,4 +152,5 @@ extra_javascript:
   - javascripts/aissop-economy.js
   - javascripts/aissop-rift.js
   - javascripts/aissop-starboost.js
+  - javascripts/aissop-drop.js
   - javascripts/aissop-game.js

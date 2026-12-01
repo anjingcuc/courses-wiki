@@ -45,6 +45,7 @@
   function ensureArchiveShape(state) {
     window.ZhiyuEconomy.ensureState(state);
     if (window.ZhiyuRift) window.ZhiyuRift.ensureState(state);
+    if (window.ZhiyuDrop) window.ZhiyuDrop.ensureState(state);
     return window.ZhiyuStarboost.ensureState(state);
   }
 
@@ -152,6 +153,7 @@
       });
     }
     if (window.ZhiyuRift) window.ZhiyuRift.validateArchive(value);
+    if (window.ZhiyuDrop) window.ZhiyuDrop.validateArchive(value);
     return value;
   }
 
@@ -1360,6 +1362,7 @@
   };
 
   if (window.ZhiyuRift) window.ZhiyuRift.install(Game);
+  if (window.ZhiyuDrop) window.ZhiyuDrop.install(Game);
 
   function boot() {
     if (activeGame) {

@@ -29,19 +29,24 @@ def enter_intel(page: Page, game_url: str) -> None:
     expect(page.get_by_role("region", name="终端裂谷情报站", exact=True)).to_be_visible()
 
 
-def test_intel_first_completion_awards_twenty_coins_only_once(game_page: Page, game_url: str) -> None:
-    enter_intel(game_page, game_url)
-
+def browse_all_intel_pages(page: Page) -> None:
+    """T07 统一顶栏完成入口：必须真实浏览全部内容页才会启用。"""
     for _ in range(40):
-        complete = game_page.get_by_role("button", name="完成破译", exact=True)
-        if complete.count():
-            break
-        next_page = game_page.get_by_role("button", name="下一页", exact=True)
-        if not next_page.is_enabled():
+        next_page = page.get_by_role("button", name="下一页", exact=True)
+        if next_page.is_disabled():
             break
         next_page.click()
+    else:
+        raise AssertionError("情报页数量异常")
 
+
+def test_intel_first_completion_awards_twenty_coins_only_once(game_page: Page, game_url: str) -> None:
+    enter_intel(game_page, game_url)
+    complete = game_page.get_by_role("button", name="完成破译", exact=True)
     expect(complete).to_be_visible()
+    expect(complete).to_be_disabled()
+    browse_all_intel_pages(game_page)
+
     expect(complete).to_be_enabled()
     complete.click()
     expect(game_page.get_by_text("情报首通 +20 金币", exact=True)).to_be_visible()
@@ -49,14 +54,10 @@ def test_intel_first_completion_awards_twenty_coins_only_once(game_page: Page, g
     assert archive["coins"] == 20
     assert archive["levels"]["terminal-rift"]["intel"]["rewardClaimed"] is True
 
+    game_page.get_by_role("button", name="返回地图", exact=True).click()
     game_page.get_by_role("button", name="终端裂谷", exact=True).click()
     game_page.get_by_role("button", name="进入情报站", exact=True).click()
-    for _ in range(40):
-        completed = game_page.get_by_role("button", name="情报已破译", exact=True)
-        if completed.count():
-            break
-        game_page.get_by_role("button", name="下一页", exact=True).click()
-    expect(completed).to_be_disabled()
+    expect(game_page.get_by_role("button", name="已完成破译", exact=True)).to_be_disabled()
     assert read_archive(game_page)["coins"] == 20
 
 
@@ -240,15 +241,14 @@ def test_double_core_waits_for_eligible_trial_and_doubles_merged_reward_once(gam
 
     game_page.get_by_role("button", name="终端裂谷", exact=True).click()
     game_page.get_by_role("button", name="进入情报站", exact=True).click()
-    for _ in range(40):
-        complete = game_page.get_by_role("button", name="完成破译", exact=True)
-        if complete.count():
-            break
-        game_page.get_by_role("button", name="下一页", exact=True).click()
+    browse_all_intel_pages(game_page)
+    complete = game_page.get_by_role("button", name="完成破译", exact=True)
+    expect(complete).to_be_enabled()
     complete.click()
     assert read_archive(game_page)["coins"] == 20
     assert read_archive(game_page)["doubleCorePending"] is True
 
+    game_page.get_by_role("button", name="返回地图", exact=True).click()
     game_page.get_by_role("button", name="终端裂谷", exact=True).click()
     game_page.get_by_role("button", name="开始试炼", exact=True).click()
     answers = answer_key()

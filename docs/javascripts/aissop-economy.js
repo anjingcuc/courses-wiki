@@ -27,7 +27,7 @@
       draft: null,
       lastQuestionOrder: [],
       settledAttempts: [],
-      intel: { completed: false, rewardClaimed: false, visitedPages: [] }
+      intel: { completed: false, rewardClaimed: false, visited: [] }
     };
   }
 
@@ -42,16 +42,25 @@
     var level = state.levels[levelId];
     var defaults = freshLevel();
     if (!level.best || typeof level.best !== "object") level.best = defaults.best;
+    var legacyUnassistedCorrect = level.best.unassistedCorrect === undefined;
+    var legacyUnassistedStars = level.best.unassistedStars === undefined;
     Object.keys(defaults.best).forEach(function (key) {
       if (level.best[key] === undefined) level.best[key] = defaults.best[key];
     });
+    /* T07 及更早档案没有协助道具，既有最佳成绩属于无协助记录。 */
+    if (legacyUnassistedCorrect) level.best.unassistedCorrect = level.best.correct || 0;
+    if (legacyUnassistedStars) level.best.unassistedStars = level.best.stars || 0;
     if (level.draft === undefined) level.draft = null;
     if (!Array.isArray(level.lastQuestionOrder)) level.lastQuestionOrder = [];
     if (!Array.isArray(level.settledAttempts)) level.settledAttempts = [];
     if (!level.intel || typeof level.intel !== "object") level.intel = defaults.intel;
     if (typeof level.intel.completed !== "boolean") level.intel.completed = false;
     if (typeof level.intel.rewardClaimed !== "boolean") level.intel.rewardClaimed = !!level.intel.completed;
-    if (!Array.isArray(level.intel.visitedPages)) level.intel.visitedPages = [];
+    if (!Array.isArray(level.intel.visited)) {
+      level.intel.visited = Array.isArray(level.intel.visitedPages) ? level.intel.visitedPages : [];
+    }
+    /* 读取 T02 早期分支档案时保留字段别名，写入时统一为同一数组。 */
+    level.intel.visitedPages = level.intel.visited;
     return level;
   }
 
@@ -89,14 +98,17 @@
       if (!Number.isInteger(state.inventory.solution[grade]) || state.inventory.solution[grade] < 0) state.inventory.solution[grade] = 0;
     });
     if (!Number.isInteger(state.inventory.doubleCore) || state.inventory.doubleCore < 0) state.inventory.doubleCore = 0;
+    Object.keys(state.levels).forEach(function (levelId) {
+      if (validLevelId(levelId)) getLevel(state, levelId);
+    });
     getLevel(state, state.levelId);
     return syncLegacy(state);
   }
 
   function visitIntel(state, levelId, pageId) {
     var intel = getLevel(state, levelId).intel;
-    if (typeof pageId === "string" && pageId && intel.visitedPages.indexOf(pageId) < 0) {
-      intel.visitedPages.push(pageId);
+    if (typeof pageId === "string" && pageId && intel.visited.indexOf(pageId) < 0) {
+      intel.visited.push(pageId);
     }
     syncLegacy(state);
     return intel;
@@ -242,6 +254,7 @@
     syncLegacy(state);
     return {
       duplicate: false,
+      levelId: levelId,
       correct: correct,
       stars: stars,
       perfect: perfect,

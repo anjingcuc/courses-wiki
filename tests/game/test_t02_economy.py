@@ -183,7 +183,11 @@ def test_clue_and_solution_cards_record_assistance_without_blocking_stars(game_p
     expect(game_page.get_by_role("radio")).to_have_count(3)
     expect(game_page.get_by_role("radio", name=right_answer, exact=True)).to_be_visible()
     archive = read_archive(game_page)
-    assert archive["inventory"] == {"clue": 0, "solution": {"I": 0, "II": 0, "III": 0}, "doubleCore": 0}
+    inventory = archive["inventory"]
+    assert inventory["clue"] == 0
+    assert inventory["solution"] == {"I": 0, "II": 0, "III": 0}
+    assert inventory["doubleCore"] == 0
+    assert inventory["timeChip"] == {"I": 0, "II": 0, "III": 0}
     assert archive["levels"]["terminal-rift"]["draft"]["assisted"] is True
 
     game_page.reload()

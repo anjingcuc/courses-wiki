@@ -187,7 +187,10 @@
     if (!Economy.addItem(state, id, 1)) {
       return { ok: false, reason: "full", message: item.name + "已满（持有上限 " + item.cap + "）：先用掉一些再来领取" };
     }
-    list.splice(index, 1);
+    list = state.drops.pending; // addItem 内部的补形可能换过数组：以当前列表为准
+    index = -1;
+    for (var j = 0; j < list.length; j++) { if (entryId(list[j]) === id) { index = j; break; } }
+    if (index >= 0) list.splice(index, 1);
     Core.saveArchive(state);
     return { ok: true, reason: "", message: "已领取 " + item.name + "，放入道具栏", owned: Economy.countOf(state, id), left: list.length };
   }
@@ -357,7 +360,8 @@
       if (!droppable(id) || !Economy.itemById(id)) return; // 未知条目丢弃（导入时 validate 已拒绝）
       out.push(typeof entry === "string" ? { id: id, at: "" } : { id: id, at: typeof entry.at === "string" ? entry.at : "" });
     });
-    state.drops.pending = out;
+    // 只在形状真的变化时才换数组：别让正在持有旧列表引用的调用方（claim）失联
+    if (JSON.stringify(out) !== JSON.stringify(state.drops.pending)) state.drops.pending = out;
   }
 
   function validateArchive(value) {

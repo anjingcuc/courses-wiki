@@ -716,8 +716,13 @@ body.zg-active .md-content__inner {
 }
 .zg-trial-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+.zg-intel-locate {
+  border-color: var(--zg-cyan);
+  color: var(--zg-cyan);
 }
 .zg-assisted,
 .zg-assisted-badge {

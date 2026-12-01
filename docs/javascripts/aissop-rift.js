@@ -283,7 +283,7 @@
       chipBox.appendChild(chipLabel);
     });
     screen.appendChild(chipBox);
-    screen.appendChild(element("p", "zg-rift-rule", "倒计时采用绝对截止时间；刷新、关闭面板或切换场景不会暂停。答题中仍可使用线索卡与解题卡，本次裂隙会记录协助标记，但不影响主线成绩。主动放弃不返还已使用道具。"));
+    screen.appendChild(element("p", "zg-rift-rule", "倒计时采用绝对截止时间；刷新、关闭面板或切换场景不会暂停。答题中仍可使用线索卡与 I / II / III 级解题卡，本次裂隙会记录协助标记，但不影响主线成绩；III 级定位情报同样不会暂停倒计时。主动放弃不返还已使用道具。"));
     var actions = element("div", "zg-rift-actions");
     actions.appendChild(button("启动裂隙", "zg-primary", function () {
       var selected = screen.querySelector("input[name='rift-chip']:checked");
@@ -406,33 +406,11 @@
     screen.appendChild(status);
     if (draft.chip) screen.appendChild(element("p", "zg-rift-used-chip", "开局已使用 " + draft.chip + " 级延时芯片 · 加时 " + draft.bonusSeconds + " 秒 · 本次仅一枚"));
 
-    /* 规格 §9：裂隙中仍可使用线索卡与解题卡，走与普通试炼同一份道具效果与库存扣减，并把本次草稿标为协助；
-       倒计时是绝对截止时间，重绘本界面不会暂停它。 */
-    var tools = element("div", "zg-trial-tools zg-rift-tools");
-    var clueUsed = draft.clues && draft.clues[question.id];
-    var clueButton = button(clueUsed ? "本题线索已显示" : "使用线索卡（剩余 " + game.state.inventory.clue + "）", "", function () {
-      window.ZhiyuEconomy.useClue(game.state, level.id, question, draft);
-      game.save();
-      renderActive(game);
-    });
-    clueButton.disabled = !!clueUsed || game.state.inventory.clue <= 0;
-    tools.appendChild(clueButton);
-    var solutionUsed = draft.hiddenOptions && draft.hiddenOptions[question.id];
-    var solutionButton = button(solutionUsed ? "本题已隐藏 1 个错误项" : "使用 I 级解题卡（剩余 " + game.state.inventory.solution.I + "）", "", function () {
-      window.ZhiyuEconomy.useSolutionOne(game.state, level.id, question, draft);
-      game.save();
-      renderActive(game);
-    });
-    solutionButton.disabled = !!solutionUsed || game.state.inventory.solution.I <= 0;
-    tools.appendChild(solutionButton);
-    if (draft.assisted) tools.appendChild(element("span", "zg-assisted", "本次将记录协助通关"));
-    screen.appendChild(tools);
-    if (clueUsed) {
-      var hint = element("p", "zg-clue-hint", "原理提示：" + clueUsed);
-      hint.setAttribute("role", "note");
-      hint.setAttribute("aria-label", "原理提示");
-      screen.appendChild(hint);
-    }
+    /* 规格 §9：裂隙与普通试炼共用同一份线索卡 / 三级解题卡入口（itemTools），库存扣减与协助标记走同一逻辑；
+       III 级定位情报也只是打开情报站——倒计时是绝对截止时间，不会因此暂停。 */
+    screen.appendChild(game.itemTools(question, draft, function () { renderActive(game); }));
+    var hint = game.clueHint(draft, question);
+    if (hint) screen.appendChild(hint);
 
     var fieldset = element("fieldset", "zg-question zg-rift-question");
     fieldset.setAttribute("aria-label", "当前题目");

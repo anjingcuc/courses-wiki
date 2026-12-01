@@ -199,25 +199,42 @@
     return { ok: true, alreadyUsed: false, hint: hint, count: state.inventory.clue };
   }
 
-  function useSolutionOne(state, levelId, question, draft) {
+  /* 规格 §8：解题卡 I 隐藏 1 个错误选项；II 隐藏 2 个；III 隐藏 2 个并定位相关情报。
+     选项不足时只能隐藏实际存在且仍能保证作答的错误项——至少保留正确项与一个干扰项。
+     每题最多一张解题卡（任意等级）；库存按所用等级扣减。 */
+  var SOLUTION_HIDE = { I: 1, II: 2, III: 2 };
+
+  function useSolution(state, levelId, question, draft, grade) {
     ensureState(state);
     draft = targetDraft(state, levelId, draft);
     if (!draft || !question) return { ok: false, reason: "no-draft" };
+    grade = SOLUTION_HIDE[grade] ? grade : "I";
     if (!draft.hiddenOptions || typeof draft.hiddenOptions !== "object") draft.hiddenOptions = {};
+    if (!draft.solutionGrade || typeof draft.solutionGrade !== "object") draft.solutionGrade = {};
     if (draft.hiddenOptions[question.id]) {
-      return { ok: true, alreadyUsed: true, hidden: draft.hiddenOptions[question.id], count: state.inventory.solution.I };
+      /* FIX-8 之前的草稿只用过 I 级：补记等级，界面据此折叠状态而不让玩家再扣一张卡。 */
+      if (!draft.solutionGrade[question.id]) draft.solutionGrade[question.id] = "I";
+      var usedGrade = draft.solutionGrade[question.id];
+      return { ok: true, alreadyUsed: true, hidden: draft.hiddenOptions[question.id], grade: usedGrade, count: state.inventory.solution[usedGrade] };
     }
-    if (state.inventory.solution.I <= 0) return { ok: false, reason: "no-item" };
+    if (state.inventory.solution[grade] <= 0) return { ok: false, reason: "no-item", grade: grade };
     var order = draft.optionOrder[question.id] || question.opts.map(function (_, index) { return index; });
     var wrong = order.filter(function (index) { return index !== question.a; });
-    if (!wrong.length) return { ok: false, reason: "no-wrong-option" };
-    var hidden = [wrong[0]];
-    state.inventory.solution.I -= 1;
+    var hideCount = Math.min(SOLUTION_HIDE[grade], Math.max(0, wrong.length - 1));
+    if (!hideCount) return { ok: false, reason: "no-wrong-option", grade: grade };
+    var hidden = wrong.slice(0, hideCount);
+    state.inventory.solution[grade] -= 1;
     draft.assisted = true;
     draft.hiddenOptions[question.id] = hidden;
+    draft.solutionGrade[question.id] = grade;
     if (hidden.indexOf(draft.answers[question.id]) >= 0) delete draft.answers[question.id];
     syncLegacy(state);
-    return { ok: true, alreadyUsed: false, hidden: hidden, count: state.inventory.solution.I };
+    return { ok: true, alreadyUsed: false, hidden: hidden, grade: grade, count: state.inventory.solution[grade], intelRef: grade === "III" ? question.intelRef : undefined };
+  }
+
+  /* 兼容旧调用：I 级解题卡即 useSolution 的 I 级分支。 */
+  function useSolutionOne(state, levelId, question, draft) {
+    return useSolution(state, levelId, question, draft, "I");
   }
 
   function settleTrial(state, levelId, draft, questions) {
@@ -289,9 +306,11 @@
     purchase: purchase,
     armDoubleCore: armDoubleCore,
     useClue: useClue,
+    useSolution: useSolution,
     useSolutionOne: useSolutionOne,
     settleTrial: settleTrial,
     catalog: CATALOG,
-    itemLimit: ITEM_LIMIT
+    itemLimit: ITEM_LIMIT,
+    solutionHide: SOLUTION_HIDE
   };
 }());

@@ -147,6 +147,14 @@
         require(draft.questionOrder.indexOf(id) >= 0);
         require(Number.isInteger(draft.answers[id]) && draft.answers[id] >= 0 && draft.answers[id] <= 3);
       });
+      /* 解题卡等级记录（FIX-8）：键必须是本卷题目，等级只能是 I / II / III。 */
+      if (draft.solutionGrade !== undefined) {
+        require(draft.solutionGrade && typeof draft.solutionGrade === "object" && !Array.isArray(draft.solutionGrade));
+        Object.keys(draft.solutionGrade).forEach(function (id) {
+          require(draft.questionOrder.indexOf(id) >= 0);
+          require(["I", "II", "III"].indexOf(draft.solutionGrade[id]) >= 0);
+        });
+      }
     }
     function validateProgress(progress, levelId) {
       require(progress && typeof progress === "object" && !Array.isArray(progress));
@@ -1468,6 +1476,55 @@
     });
   };
 
+  /* 线索卡与解题卡（I/II/III 级）的使用入口，普通试炼与裂隙共用同一份（规格 §8 / §9）：
+     每级一张按钮、库存为 0 时禁用；本题用过解题卡后折叠为一条状态；III 级额外给出「定位相关情报」入口，跳到该题关联的情报页。 */
+  Game.prototype.itemTools = function (question, draft, onUsed) {
+    var self = this;
+    var tools = element("div", "zg-trial-tools");
+    var clueUsed = draft.clues && draft.clues[question.id];
+    var clueButton = button(clueUsed ? "本题线索已显示" : "使用线索卡（剩余 " + this.state.inventory.clue + "）", "", function () {
+      window.ZhiyuEconomy.useClue(self.state, self.levelId, question, draft);
+      self.save();
+      onUsed();
+    });
+    clueButton.disabled = !!clueUsed || this.state.inventory.clue <= 0;
+    tools.appendChild(clueButton);
+    var hidden = (draft.hiddenOptions && draft.hiddenOptions[question.id]) || [];
+    /* FIX-8 之前的草稿只用过 I 级且没有记录等级：按 I 级展示，不会让玩家再扣一张卡。 */
+    var usedGrade = (draft.solutionGrade && draft.solutionGrade[question.id]) || (hidden.length ? "I" : null);
+    if (usedGrade) {
+      var usedButton = button("本题已隐藏 " + hidden.length + " 个错误项", "", null);
+      usedButton.disabled = true;
+      tools.appendChild(usedButton);
+      if (usedGrade === "III") {
+        var locate = button("定位相关情报", "zg-intel-locate", function () { self.showIntel(question.intelRef, self.levelId); });
+        locate.setAttribute("aria-label", "定位相关情报：" + question.q);
+        tools.appendChild(locate);
+      }
+    } else {
+      ["I", "II", "III"].forEach(function (grade) {
+        var solutionButton = button("使用 " + grade + " 级解题卡（剩余 " + self.state.inventory.solution[grade] + "）", "", function () {
+          window.ZhiyuEconomy.useSolution(self.state, self.levelId, question, draft, grade);
+          self.save();
+          onUsed();
+        });
+        solutionButton.disabled = self.state.inventory.solution[grade] <= 0;
+        tools.appendChild(solutionButton);
+      });
+    }
+    if (draft.assisted) tools.appendChild(element("span", "zg-assisted", "本次将记录协助通关"));
+    return tools;
+  };
+
+  Game.prototype.clueHint = function (draft, question) {
+    var clueUsed = draft.clues && draft.clues[question.id];
+    if (!clueUsed) return null;
+    var hint = element("p", "zg-clue-hint", "原理提示：" + clueUsed);
+    hint.setAttribute("role", "note");
+    hint.setAttribute("aria-label", "原理提示");
+    return hint;
+  };
+
   Game.prototype.renderTrial = function () {
     this.screen.textContent = "";
     var self = this;
@@ -1495,31 +1552,9 @@
     heading.appendChild(status);
     screen.appendChild(heading);
 
-    var tools = element("div", "zg-trial-tools");
-    var clueUsed = draft.clues && draft.clues[question.id];
-    var clueButton = button(clueUsed ? "本题线索已显示" : "使用线索卡（剩余 " + this.state.inventory.clue + "）", "", function () {
-      window.ZhiyuEconomy.useClue(self.state, self.state.levelId, question);
-      self.save();
-      self.renderTrial();
-    });
-    clueButton.disabled = !!clueUsed || this.state.inventory.clue <= 0;
-    tools.appendChild(clueButton);
-    var solutionUsed = draft.hiddenOptions && draft.hiddenOptions[question.id];
-    var solutionButton = button(solutionUsed ? "本题已隐藏 1 个错误项" : "使用 I 级解题卡（剩余 " + this.state.inventory.solution.I + "）", "", function () {
-      window.ZhiyuEconomy.useSolutionOne(self.state, self.state.levelId, question);
-      self.save();
-      self.renderTrial();
-    });
-    solutionButton.disabled = !!solutionUsed || this.state.inventory.solution.I <= 0;
-    tools.appendChild(solutionButton);
-    if (draft.assisted) tools.appendChild(element("span", "zg-assisted", "本次将记录协助通关"));
-    screen.appendChild(tools);
-    if (clueUsed) {
-      var hint = element("p", "zg-clue-hint", "原理提示：" + clueUsed);
-      hint.setAttribute("role", "note");
-      hint.setAttribute("aria-label", "原理提示");
-      screen.appendChild(hint);
-    }
+    screen.appendChild(this.itemTools(question, draft, function () { self.renderTrial(); }));
+    var hint = this.clueHint(draft, question);
+    if (hint) screen.appendChild(hint);
 
     var fieldset = element("fieldset", "zg-question");
     fieldset.setAttribute("aria-label", "当前题目");

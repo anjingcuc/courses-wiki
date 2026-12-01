@@ -24,6 +24,7 @@ nav:
       - 慕课分享: aissop/ppt.md
   - Python 程序设计:
       - 课程主页: python.md
+      - 蟒蛇远征 · 闯关: pyquest.md
       - M0 导论 · AI 时代编程第一课: python/v2/m0.md
       - M1 环境与工具链: python/v2/m1.md
       - M2 语言核心: python/v2/m2.md
@@ -143,3 +144,4 @@ extra_css:
 
 extra_javascript:
   - javascripts/pyv2-loader.js
+  - javascripts/pyquest-loader.js

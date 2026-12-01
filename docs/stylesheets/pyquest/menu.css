@@ -1,0 +1,183 @@
+/* ============================================================
+ * menu.css — 主菜单与面板屏（冒险档案 / 设置 / 关于）
+ * 所有元素都在 1600×900 逻辑坐标内排版，再由舞台整体缩放。
+ * 注意：标题/段落规则带 .pq-root + 元素名，以压过 Material 的
+ *       .md-typeset h1/h2/p（特异度 0,1,1）默认排版。
+ * ============================================================ */
+
+/* ---------- 主菜单 ---------- */
+.pq-menu {
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 110%, rgba(224, 122, 47, 0.22), transparent 55%),
+    radial-gradient(ellipse at 50% -10%, rgba(58, 167, 184, 0.16), transparent 50%);
+}
+.pq-root h1.pq-menu__title {
+  font-size: 88px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+  color: var(--pq-ink);
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.6);
+}
+.pq-root p.pq-menu__subtitle {
+  margin: 8px 0 36px;
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  color: var(--pq-ink-soft);
+}
+.pq-menu__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 320px;
+}
+.pq-menu__actions .pq-btn {
+  min-height: 50px;
+}
+.pq-menu__actions .pq-btn--primary {
+  min-height: 58px;
+  font-size: 20px;
+}
+.pq-root p.pq-menu__note {
+  margin-top: 32px;
+  font-size: 15px;
+  color: var(--pq-ink-soft);
+}
+@media (max-width: 700px), (max-height: 520px) {
+  .pq-menu {
+    padding: 24px 20px;
+  }
+  .pq-root h1.pq-menu__title {
+    font-size: 44px;
+  }
+  .pq-root p.pq-menu__subtitle {
+    font-size: 17px;
+    margin-bottom: 20px;
+  }
+  .pq-menu__actions {
+    width: 100%;
+    max-width: 320px;
+  }
+}
+
+/* ---------- 面板屏通用 ---------- */
+.pq-archive,
+.pq-settings,
+.pq-about {
+  gap: 16px;
+  padding: 40px 48px;
+}
+.pq-root h2.pq-screen__title {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.pq-root p.pq-screen__lead {
+  max-width: 760px;
+  font-size: 18px;
+  color: var(--pq-ink-soft);
+}
+.pq-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+.pq-root .pq-about p + * {
+  margin-top: 10px;
+}
+@media (max-width: 700px) {
+  .pq-archive,
+  .pq-settings,
+  .pq-about {
+    padding: 20px;
+  }
+  .pq-root h2.pq-screen__title {
+    font-size: 28px;
+  }
+  .pq-root p.pq-screen__lead {
+    font-size: 16px;
+  }
+}
+
+/* ---------- 冒险档案 ---------- */
+.pq-archive__facts {
+  display: grid;
+  gap: 6px;
+  max-width: 560px;
+}
+.pq-archive__row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  padding: 8px 14px;
+  border: 1px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.4);
+}
+.pq-root .pq-archive__row dt {
+  color: var(--pq-ink-soft);
+  font-weight: 400;
+}
+.pq-root .pq-archive__row dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 设置 ---------- */
+.pq-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+}
+.pq-switch {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.4);
+}
+.pq-switch__input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--pq-forest);
+  cursor: pointer;
+}
+.pq-switch__text {
+  display: flex;
+  flex-direction: column;
+}
+.pq-switch__label {
+  font-weight: 600;
+}
+.pq-switch__hint {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-switch__input:disabled {
+  cursor: not-allowed;
+}
+.pq-switch__input:disabled + .pq-switch__text {
+  opacity: 0.55;
+}
+.pq-root p.pq-settings__note {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 地图占位（T03 接管） ---------- */
+.pq-map__bar {
+  display: flex;
+  gap: 12px;
+  padding: 16px 20px;
+}

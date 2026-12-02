@@ -232,11 +232,11 @@ def test_embedded_demo_is_skinned_with_the_game_palette(pyquest_page: Page, pyqu
     assert frame.locator("body").evaluate("el => getComputedStyle(el).color") == INK, "正文 = 墨色"
     selector, prop, expected = expect_spec["control"]
     control = frame.locator(selector).first
-    expect(control).to_be_visible()  # 页面自己的脚本把工作台渲染出来再截图
+    control.wait_for(state="attached")  # 页面自己的脚本把工作台渲染出来（控件可能被页面自己的模式逻辑隐藏，不要求可见）
     expect(control).to_have_css(prop, expected), f"{selector} 的 {prop} 应落在游戏调色板内"  # 自动重试：穿过页面自带的背景色过渡
     painted = control.evaluate("(el, prop) => getComputedStyle(el)[prop]", prop)
     assert "2, 132, 199" not in painted and "rgb(255, 255, 255)" != painted, "不再是课件的蓝色 / 纯白"
-    pyquest_page.wait_for_timeout(500)  # 异步渲染（DOM 树 / 代码高亮）落定
+    pyquest_page.wait_for_timeout(800)  # 异步渲染（DOM 树 / 代码高亮 / 3D 场景）落定再截图
     shot(pyquest_page, host, shot_name)
 
 

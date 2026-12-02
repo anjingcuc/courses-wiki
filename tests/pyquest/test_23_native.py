@@ -241,7 +241,7 @@ def test_schema_accepts_demo_native_and_requires_exactly_one_of_src_or_native() 
     data = journey("w01")
     demo = next(b for b in data["beats"] if b["kind"] == "demo")
     demo["native"] = "native-example"
-    demo.pop("src")
+    demo.pop("src", None)  # #84 起 W01 的演示节拍本来就是原生（没有 src）
     assert not validate_journey(data, docs_root=GAME_DIR.parents[1]), validate_journey(data, docs_root=GAME_DIR.parents[1])
 
     both = {**demo, "src": "/python/demos/interpreter.html"}

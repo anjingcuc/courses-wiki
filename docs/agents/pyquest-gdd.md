@@ -282,6 +282,8 @@ W07：`decks: ["w07.html","w07-venv.html"]`，`deckTabs: ["A 段 · 可视化","
 - 页面不出现成绩构成、评分比例、考核方式。
 - 性能预算达标（§6）；四个原生演示各附与原件并列的保真截图；换肤后的嵌入演示与游戏调色板一致（截图比对）。
 
+> **复核状态（2026-12-03，#84 v2 收口，分支 `feature/python-game`）**：六条全部达成——`mkdocs build` 零错误、`linkcheck.py` 只有 3 条既有误报、`sync-week-map.py --check` 无漂移；三视口 15 屏拼图 `docs/agents/pyquest-screens/v2-{1366x768,1920x1080,390x844}.webp`，无障碍扫描（region / dialog / 可访问名称 / 焦点环 / live region / WCAG AA 对比度 / 三处 Esc 焦点归还）通过；SVG 主线流程、16 关 3★ 与 28 成就、损坏导入拒绝由 `test_20` 钉住；禁用文案扫描为零（`test_20` / `test_34`）；性能预算实测与四个原生演示的 9 张并列保真图见 `docs/agents/pyquest-merge-checklist.md` §6 / §4c；全量 `uv run pytest tests/pyquest -q` 绿（390 条）。
+
 ## 20. UI 升级工单（第二轮，ADR-0004；P1 与 P3 末各一次截图检查点）
 
 | 阶段 | 工单 | 依赖 |
@@ -290,5 +292,7 @@ W07：`decks: ["w07.html","w07-venv.html"]`，`deckTabs: ["A 段 · 可视化","
 | P2 整合 | ⑤ 换肤框架（通用皮肤模块 + 3 页变量/硬编码色映射 + 原生演示容器）⑥ 完整课件全窗口模式 + 运行场无框化 ⑦ 原生演示：RAG 检索台 | ⑤→⑥/⑦ |
 | P3 UI v2 | ⑧ 面板/HUD/按钮组件 ⑨ 图标 v2 + 节点徽章立体化 ⑩ 字体与排版（展示字体扩展、Noto Serif SC 子集）⑪ 动效规范与粒子 | ⑧→⑨→⑪；⑩ 独立 |
 | P4 原生化 | ⑫ 原生演示：解释器流水线 ⑬ 原生演示：Base64 ⑭ 原生演示：对象空间 ⑮ 收口（三视口截图、性能实测、无障碍、合并清单更新） | ⑤→⑫/⑬/⑭；⑮ 最后 |
+
+> **状态（2026-12-03）**：① #65 · ② #66 · ③ #68 · ④ #69 · ⑤ #71 · ⑥ #72 · ⑦ #74 · ⑧ #75 · ⑨ #77 · ⑩ #78 · ⑪ #80 · ⑫ #81 · ⑬ #82 · ⑭ #83 · ⑮ #84——十五张全部落地于集成分支 `feature/python-game`（#84 的收口证据：三视口拼图、性能实测、无障碍扫描、合并清单 v2，见 `docs/agents/pyquest-merge-checklist.md` §4b / §4c / §6 / §7；§19 复核状态见上）。
 
 写域与首轮同一约定（`docs/javascripts/pyquest/`、`docs/stylesheets/pyquest/`、`docs/pyquest/assets/`、`scripts/pyquest/`、`tests/pyquest/`），并发 ≤5；检查点交付 1920/1366/390 三视口截图。

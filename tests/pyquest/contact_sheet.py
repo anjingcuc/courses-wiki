@@ -1,9 +1,10 @@
 """把 test-results/screenshots/<宽>x<高>/*.png 拼成每视口一张的 WebP 拼图（≤ 400 KB），供 docs/agents/pyquest-merge-checklist.md 索引。
 
 用法（Pillow 不在项目依赖里，临时带上，不动 uv.lock）：
-    uv run --with pillow python tests/pyquest/contact_sheet.py [--src test-results/screenshots] [--out docs/agents/pyquest-screens]
+    uv run --with pillow python tests/pyquest/contact_sheet.py [--src test-results/screenshots] [--out docs/agents/pyquest-screens] [--prefix v2-]
 
-PNG 来自 tests/pyquest/test_20_acceptance.py::test_viewport_screenshots_are_complete_without_horizontal_overflow。
+PNG 来自 tests/pyquest/test_20_acceptance.py::test_viewport_screenshots_are_complete_without_horizontal_overflow；
+v2 全屏 15 张（test_34_v2_acceptance.py）用 --src test-results/screenshots/v2-acceptance --prefix v2- → v2-<视口>.webp。
 """
 
 from __future__ import annotations
@@ -53,13 +54,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--src", type=Path, default=ROOT / "test-results" / "screenshots")
     parser.add_argument("--out", type=Path, default=ROOT / "docs" / "agents" / "pyquest-screens")
+    parser.add_argument("--prefix", default="", help="输出文件名前缀（v2 全屏拼图用 v2-，与 #59 的三张并存）")
     args = parser.parse_args()
     for name, (thumb_w, cols) in LAYOUT.items():
         pngs = sorted((args.src / name).glob("*.png"))
         if not pngs:
             raise SystemExit(f"缺少 {args.src / name}/*.png：先跑截图测试")
-        size = encode(compose(pngs, thumb_w, cols), args.out / f"{name}.webp")
-        print(f"{name}.webp  {len(pngs)} 张  {size // 1024} KB  {'OK' if size <= MAX_BYTES else '超 400 KB'}")
+        size = encode(compose(pngs, thumb_w, cols), args.out / f"{args.prefix}{name}.webp")
+        print(f"{args.prefix}{name}.webp  {len(pngs)} 张  {size // 1024} KB  {'OK' if size <= MAX_BYTES else '超 400 KB'}")
         if size > MAX_BYTES:
             return 1
     return 0

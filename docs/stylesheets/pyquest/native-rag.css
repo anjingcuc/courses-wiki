@@ -215,7 +215,7 @@
   font-style: normal;
   font-family: var(--pq-font-mono);
   font-weight: 600;
-  color: var(--pq-accent);
+  color: color-mix(in srgb, var(--pq-accent) 55%, var(--pq-ink)); /* 地区色压进墨里：纯地区色（如魔导塔青）对卡纸只有 2.5:1（#84 无障碍扫描） */
 }
 .pq-root .pq-rag__canvas {
   display: block;
@@ -309,7 +309,7 @@
   font-weight: 700;
 }
 .pq-root .pq-rag__prompt .is-q {
-  color: var(--pq-camp);
+  color: var(--pq-camp-ink); /* 营地色压进墨里：纯营地橙对羊皮纸只有 2.4:1（#84 无障碍扫描） */
   font-weight: 600;
 }
 .pq-root .pq-rag__prompt .is-chunk {

@@ -55,12 +55,21 @@ CAMP = "#e07a2f"
 
 
 def open_deck(page: Page, region: Locator, index: int = 0) -> Locator:
-    """点旅程顶栏第 index 个「完整课件」按钮进入模式，返回模式 section（等课件皮肤握手就绪）。"""
+    """点旅程顶栏第 index 个「完整课件」按钮进入模式，返回模式 section（等课件皮肤握手就绪 + 入场推入动画落定）。"""
     region.locator("[data-pq-journey-deck]").nth(index).click()
     mode = page.locator(MODE)
     expect(mode).to_be_visible()
     wait_deck_skinned(page)
+    wait_screen_entered(page, mode)
     return mode
+
+
+def wait_screen_entered(page: Page, section: Locator) -> None:
+    """等 #80 的屏幕推入（0.35 s，section.is-entering，animationend 即移除）落定再量盒子。
+
+    换肤握手可能先于动画结束就绪：此刻 section 还在从右侧 28px 推入、透明度未到 1，
+    量到的盒子比舞台偏几个像素，「铺满舞台」的断言会假失败；截图也是一张半透明的。"""
+    expect(section).not_to_have_class(re.compile(r"\bis-entering\b"), timeout=5_000)
 
 
 def wait_deck_skinned(page: Page) -> None:
@@ -110,7 +119,8 @@ def shot(page: Page, name: str) -> None:
 def test_deck_mode_fills_the_stage_under_the_titlebar_without_modal(pyquest_page: Page, pyquest_url: str) -> None:
     """点「完整课件」进入全窗口模式：section.pq-deck-mode[role=region][aria-label=完整课件] 的盒子与舞台完全重合
     （舞台本就在标题栏之下），没有任何 role=dialog / .pq-modal；标题栏保留并多出「返回旅程」+ 展示字体周标题 + 地区色 +
-    课内进度条；iframe 是换肤课件原件（allowfullscreen）。"""
+    课内进度条；iframe 是换肤课件原件（allowfullscreen）。
+    盒子在入场推入动画（#80，section.is-entering）落定后量：动画期间 section 偏在舞台右侧、半透明，量到的是中途态。"""
     start_game(pyquest_page, pyquest_url)
     region = open_journey(pyquest_page, "w01", W01_TITLE)
     mode = open_deck(pyquest_page, region)
@@ -121,6 +131,9 @@ def test_deck_mode_fills_the_stage_under_the_titlebar_without_modal(pyquest_page
     expect(mode).to_have_attribute("data-pq-deck", "w01.html")
     expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
     expect(pyquest_page.locator(".pq-modal--deck")).to_have_count(0)
+    assert not mode.evaluate("el => el.classList.contains('is-entering') || el.getAnimations().some(a => a.playState === 'running')"), "入场动画已落定：量的是终态"
+    expect(mode).to_have_css("transform", "none")
+    expect(mode).to_have_css("opacity", "1")
 
     stage = pyquest_page.locator("[data-pq-stage]").bounding_box()
     titlebar = pyquest_page.locator(".pq-titlebar").bounding_box()

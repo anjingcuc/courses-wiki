@@ -232,11 +232,11 @@ def test_stepping_through_all_beats_and_answering_checks_completes_once_for_20_c
                 "src", re.compile(r"/pyquest/lab/playground\.html\?id=" + re.escape(b["id"]) + r"$")
             )
         elif b["kind"] == "demo":
-            frame = card.locator("iframe")
-            expect(frame).to_have_attribute("src", re.compile(r"/courses-wiki/python/demos/interpreter\.html$"))
-            expect(frame).to_have_attribute("allowfullscreen", "")
-            expect(frame).to_have_attribute("loading", "lazy")
-            expect(frame).to_have_attribute("title", b["title"])
+            # #84：W01 的解释器演示节拍改为原生演示（native=interpreter-pipeline）——不再建 iframe；标题条写节拍标题，提示照旧
+            assert b["native"] == "interpreter-pipeline" and "src" not in b, "W01 的演示节拍是原生演示（#84）"
+            expect(card.locator("iframe")).to_have_count(0)
+            expect(card.locator("[data-pq-native='interpreter-pipeline']")).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)
+            expect(card.locator(".pq-native__bar .pq-native__title")).to_have_text(b["title"])
             expect(card.locator(".pq-beat__hint")).to_contain_text(b["hint"][:20])
         elif b["kind"] == "scene":
             expect(card.locator(".pq-beat__art svg")).to_have_attribute("aria-hidden", "true")
@@ -489,7 +489,7 @@ def test_w03_journey_renders_fieldnote_cards_and_w07_deck_tabs(pyquest_page: Pag
 
 def test_narrow_viewport_reflows_journey_into_a_scrolling_column(pyquest_page: Page, pyquest_url: str) -> None:
     """390px：旅程占满舞台、顶栏折成多行、无横向溢出；旁白卡收成小头像 + 气泡一行；
-    代码块在卡内横向滚动而不是撑破页面；演示 iframe 不超过 390px；翻到底部能点「下一节拍」。"""
+    代码块在卡内横向滚动而不是撑破页面；原生演示容器不超过 390px；翻到底部能点「下一节拍」。"""
     pyquest_page.set_viewport_size({"width": 390, "height": 844})
     start_game(pyquest_page, pyquest_url)
     region = open_journey(pyquest_page, "w01", "导论 · AI 时代为什么学编程")
@@ -514,8 +514,11 @@ def test_narrow_viewport_reflows_journey_into_a_scrolling_column(pyquest_page: P
 
     demo = next(i for i, b in enumerate(beats) if b["kind"] == "demo")
     jump_to(pyquest_page, region, demo)
-    frame = beat(region).locator("iframe").bounding_box()
-    assert frame and frame["x"] >= 0 and frame["x"] + frame["width"] <= 390, "演示 iframe 完整落在 390px 内"
+    native = beat(region).locator("[data-pq-native='interpreter-pipeline']")  # #84 起是原生演示容器，不是 iframe
+    expect(native).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)
+    box = native.bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390, "原生演示容器完整落在 390px 内"
+    assert native.evaluate("el => el.scrollWidth <= el.clientWidth + 1"), "原生演示内部无横向溢出"
 
     check = check_index(beats, 0)
     jump_to(pyquest_page, region, check)

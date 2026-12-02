@@ -2271,12 +2271,14 @@
     this.propPools = batch.call(this, pools, THREE.AdditiveBlending);
   };
 
-  // 节点底垫：八角石座 + 黄铜环 + 地区色三角旗；16 个锚对象被 pin() 钉住，每帧写进实例矩阵
+  // 节点底垫：八角石座 + 黄铜环 + 地区色三角旗；16 个锚对象被 pin() 钉住，每帧写进实例矩阵。
+  // 石座取暖石 / 羊皮纸色（GDD §14 的 羊皮纸 #e8d5a8 一族）：原先的冷灰 0xd8d2c6 顶面经卡通光照最亮档后是纯白圆盘，
+  // 在草地上像一枚白灯；压暗并加暖后读作徽章脚下的一块旗石（test_34 按像素钉住）。
   Scene.prototype.buildPads = function () {
     var THREE = this.THREE, self = this;
     var padProto = new Proto();
-    padProto.add(THREE, "solid", gCyl(THREE, 36, 42, 8, 8), mat(THREE), 0x9a948c, { jitter: 0.05 });
-    padProto.add(THREE, "solid", gCyl(THREE, 31, 31, 1.5, 8), mat(THREE, 0, 8, 0), 0xd8d2c6, { jitter: 0.04 });
+    padProto.add(THREE, "solid", gCyl(THREE, 36, 42, 8, 8), mat(THREE), 0x5e564c, { jitter: 0.05 });
+    padProto.add(THREE, "solid", gCyl(THREE, 31, 31, 1.5, 8), mat(THREE, 0, 8, 0), 0x827670, { jitter: 0.04 });
     padProto.add(THREE, "solid", gTorus(THREE, 31, 1.6, Math.PI * 2, 16), mat(THREE, 0, 9.5, 0, Math.PI / 2, 0, 0), C.brass, { relief: 0.3 });
     var penProto = new Proto();
     penProto.add(THREE, "solid", gCyl(THREE, 1.2, 1.8, 48, 4), mat(THREE, 32, 0, -16), C.iron);

@@ -59,7 +59,7 @@
       "id": "w01-b08",
       "kind": "demo",
       "title": "交互演示：编译 vs 解释",
-      "src": "/python/demos/interpreter.html",
+      "native": "interpreter-pipeline",
       "hint": "点「播放」或逐步执行，看同一段程序在 C 与 Python 两条流水线上各走哪些步骤。留意 hello.py 为什么「保存即可运行」——下周在工匠镇的「解释器之旅」还会再走一遍这条线。"
     },
     {

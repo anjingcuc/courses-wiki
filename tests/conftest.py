@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import os
+import sys
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
@@ -57,6 +58,20 @@ def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
     setattr(item, f"rep_{report.when}", report)
+
+
+@pytest.fixture(scope="session")
+def browser_type_launch_args(browser_type_launch_args):
+    """Windows 上让无头 Chromium 走本机 GPU（ANGLE/D3D11），而不是 SwiftShader 软件渲染。
+
+    视觉 T03 起地图启用阴影、环境光遮蔽与泛光后处理：软件渲染下每帧要数百毫秒，Playwright 的点击会因
+    元素两帧间位置不稳定而等待，整套用例逼近超时；GPU 下同一场景以正常帧率运行，交付截图也是玩家实际看到的
+    高档画面。没有 GPU 的环境（CI、其它系统）保持默认参数。设 GAME_TEST_GPU=0 可强制回到软件渲染。
+    """
+    args = list(browser_type_launch_args.get("args", []))
+    if sys.platform == "win32" and os.environ.get("GAME_TEST_GPU", "1") != "0":
+        args += ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"]
+    return {**browser_type_launch_args, "args": args}
 
 
 @pytest.fixture(scope="session")

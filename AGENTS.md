@@ -18,9 +18,13 @@ uv run playwright install chromium         # 首次：下载浏览器
 uv run mkdocs build && uv run pytest -m game --browser chromium   # 每次验收
 ```
 
-固定机位截图回归（`tests/game/test_visual_baseline.py`）：`tests/game/screenshots/baseline/` 是 1366×768 基线——Python 演示 `objects` 为三维库升级前（r149）采集，游戏地图 `map` 在视觉 T02（地标标签改为三维投影贴附）重定；容差与依据见 `tests/conftest.py` 的 `BASELINE_MSE_LIMIT`。`SCREENSHOT_RECORD=delivered` 把本次采集写入 `screenshots/delivered/` 作为交付凭证（仍与基线比对）；`SCREENSHOT_RECORD=baseline` 只在有意重定基线时使用。三维库是本地化的 ES Modules（`docs/javascripts/vendor/three/`，import map 在 `overrides/main.html`），不依赖公共 CDN。
+固定机位截图回归（	ests/game/test_visual_baseline.py）：	ests/game/screenshots/baseline/ 是 1366×768 基线——Python 演示 objects 为三维库升级前（r149）采集，游戏地图 map 在视觉 T03（曙光港区精细重建：程序化建筑、阴影、ACES 与后处理）重定；容差与依据见 	ests/conftest.py 的 BASELINE_MSE_LIMIT。SCREENSHOT_RECORD=delivered 把本次采集写入 screenshots/delivered/ 作为交付凭证（仍与基线比对）；SCREENSHOT_RECORD=baseline 只在有意重定基线时使用。三维库是本地化的 ES Modules（docs/javascripts/vendor/three/，import map 在 overrides/main.html），不依赖公共 CDN。
 
-地图节点的对位由三维投影驱动（`aissop-game.js` 的 `startThreeMap`）：标签、异常入口与星尘彩蛋的位置来自 `Vector3.project(camera)`，公开结果是标签上的 `data-anchor-x/y` 与轮廓环 `.zg-focus-ring[data-ring-level]`。浏览器测试核对「标签在建筑上方、可点击、不被面板遮挡」时用 `tests/conftest.py` 的 `assert_projected_label_is_operable` 等助手读这些结果，不写死像素；SVG 降级与窄屏没有投影，仍用各自的网格位置。
+浏览器测试在 Windows 上让无头 Chromium 走本机 GPU（	ests/conftest.py 的 rowser_type_launch_args，ANGLE/D3D11）：地图自 T03 起启用阴影、环境光遮蔽与泛光，软件渲染下每帧数百毫秒，Playwright 的点击会因元素两帧间位置不稳定而等待；GAME_TEST_GPU=0 可强制回到软件渲染。地图按渲染器分档：SwiftShader / llvmpipe 走低档（阴影贴图减半、不做环境光遮蔽、粒子与水面细分减半），档位写在画布的 data-render-tier 上，三档的玩法与可交互性完全一致。
+
+地图节点的对位由三维投影驱动（issop-game.js 的 startThreeMap）：标签、异常信号入口与星尘彩蛋的位置来自 Vector3.project(camera)，公开结果是标签上的 data-anchor-x/y 与轮廓环 .zg-focus-ring[data-ring-level]。浏览器测试核对「标签在建筑上方、可点击、不被面板遮挡」时用 	ests/conftest.py 的 ssert_projected_label_is_operable 等助手读这些结果，不写死像素；SVG 降级与窄屏没有投影，仍用各自的网格位置。
+
+地图的镜头与区域：地图区域带区域视图条（曙光港区 / 系统中枢 / 暗潮深渊 / 地图总览），当前视图写在 .zg-map-field 的 data-view 上；拖拽平移、滚轮以指针为锚缩放，任一输入立即中断运镜，减少动态效果下运镜退化为直接切换（	ests/game/test_visual_region.py 只通过标签锚点核对这些行为）。曙光港区的几何、环境与动态物在 issop-region-dawn.js，共用 issop-lowpoly.js 的倒角挤出、车削、几何合并与顶点色材质；地标本身仍由 startThreeMap 组装进投影与拾取层。
 
 本地检出缺失 LFS 附件时，新建 worktree 用 `GIT_LFS_SKIP_SMUDGE=1`，避免 smudge 被杀毒软件拦截。
 

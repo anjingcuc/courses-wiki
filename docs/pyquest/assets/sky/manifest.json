@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "source": "libtv",
+  "generatedAt": "2026-12-03T02:11:59+0800",
+  "size": [
+    2048,
+    1024
+  ],
+  "quality": 80,
+  "budgetBytes": 614400,
+  "totalBytes": 409232,
+  "file": "clouds.webp",
+  "bytes": 409232,
+  "gpuSize": [
+    512,
+    256
+  ],
+  "tile": 2048,
+  "drift": [
+    9.0,
+    1.5
+  ]
+}

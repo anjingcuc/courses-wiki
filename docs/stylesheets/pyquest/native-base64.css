@@ -1,0 +1,545 @@
+/* ============================================================
+ * native-base64.css — 原生演示：Base64 重排台（#82，native-base64.js）
+ * 羊皮纸内容面 + 游戏调色板（GDD §14）：字符河海青、字节值铜、比特墨色（ASCII 首两位岩灰）、
+ * 重排格地区色、补零岩灰、= 占位危险色、组值森林绿、码表高亮河海青、输出铜金。
+ * 颜色只用 base.css 的 token 与 color-mix() 派生（#75 token 单一来源）；规则只挂在 .pq-root 下。
+ *
+ * 步骤图用 CSS 网格重排原件的 1200×700 SVG：位流行 / 重排行 / 组值行 / 输出行共用同一组列（列数随输入：
+ * 组数 × 6 列 + 1–2 个 = 占位列，由 native-base64.js 写在内联 grid-template-columns；格宽固定、居中），
+ * 比特只需竖直平移 --pq-b64-hop（native-base64.js 按布局测得）就从「8 位一组」落进「6 位一组」的格子里。
+ * 版式三档按容器逻辑宽度（native-base64.js 写 data-pq-b64-layout）：
+ *    wide ≥ 820（实验室操作区 / 展开弹层）：比特 21px、码表 32 列两行、步骤图最宽 760px
+ *    mid  520–819（旅程演示列 ≈ 554px）：比特 15px、码表 16 列四行
+ *    stack < 520（窄屏纵向列）：比特 11px、码表 16 列四行、收紧内边距
+ * ============================================================ */
+
+.pq-root .pq-b64 {
+  --pq-b64-fs-bit: 15px;
+  --pq-b64-bit-h: 30px;
+  --pq-b64-cell: 21px;   /* 位流 / 重排 / 组值 / 输出共用的格宽 */
+  --pq-b64-eqw: 24px;
+  --pq-b64-fs-char: 28px;
+  --pq-b64-fs-byte: 20px;
+  --pq-b64-fs-val: 20px;
+  --pq-b64-fs-out: 28px;
+  --pq-b64-fs-cell: 15px;
+  --pq-b64-fs-idx: 9.5px;
+  --pq-b64-cell-w: 64px;
+  --pq-b64-group: var(--pq-accent, var(--pq-rift-purple));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  color: var(--pq-ink);
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] {
+  --pq-b64-fs-bit: 21px;
+  --pq-b64-bit-h: 34px;
+  --pq-b64-cell: 28px;
+  --pq-b64-eqw: 34px;
+  --pq-b64-fs-char: 34px;
+  --pq-b64-fs-byte: 24px;
+  --pq-b64-fs-val: 26px;
+  --pq-b64-fs-out: 34px;
+  --pq-b64-fs-cell: 18px;
+  --pq-b64-fs-idx: 10px;
+  --pq-b64-cell-w: 86px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] {
+  --pq-b64-fs-bit: 11px;
+  --pq-b64-bit-h: 22px;
+  --pq-b64-cell: 12.5px;
+  --pq-b64-eqw: 15px;
+  --pq-b64-fs-char: 22px;
+  --pq-b64-fs-byte: 17px;
+  --pq-b64-fs-val: 16px;
+  --pq-b64-fs-out: 22px;
+  --pq-b64-fs-cell: 13px;
+  --pq-b64-fs-idx: 9px;
+  --pq-b64-cell-w: 44px;
+}
+/* 重测飞行距离时关掉过渡、比特回到未缩放的原位：不闪一次飞行，量的也是真实矩形 */
+.pq-root .pq-b64.is-measuring,
+.pq-root .pq-b64.is-measuring * {
+  transition: none !important;
+}
+.pq-root .pq-b64.is-measuring .pq-b64__bit {
+  transform: none !important;
+}
+
+/* ---------- 输入行：输入框 · 预设芯片 ---------- */
+.pq-root .pq-b64__input {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+.pq-root .pq-b64__label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-b64__text {
+  width: 7.5em;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-ink);
+  background: var(--pq-paper);
+  color: var(--pq-river-ink);
+  font-family: var(--pq-font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+.pq-root .pq-b64__text:focus-visible {
+  border-color: var(--pq-forest);
+}
+.pq-root .pq-b64__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pq-root .pq-b64__chip {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--pq-radius-pill);
+  border: 1.5px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-white) 55%, transparent);
+  color: var(--pq-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.pq-root .pq-b64__chip:hover {
+  background: var(--pq-white);
+}
+.pq-root .pq-b64__caveat {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 步骤图（羊皮纸台面） ---------- */
+.pq-root .pq-b64__stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: var(--pq-paper);
+}
+.pq-root .pq-b64__row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+/* 位流行的比特要飞到下面的重排行之上：整行抬到上层（比特永远压在格子之上） */
+.pq-root .pq-b64__row[data-pq-b64-row="2"] {
+  position: relative;
+  z-index: 1;
+}
+.pq-root .pq-b64__rowtitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-b64__body {
+  min-width: 0;
+}
+/* 逐行亮起：叶子元素各自淡入（格子 / 比特 / 组值 / 输出另有自己的过渡） */
+.pq-root .pq-b64__reveal {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__reveal {
+  opacity: 1;
+  transform: none;
+}
+
+/* 四条网格共用同一组列（列数由 native-base64.js 按输入写在内联 grid-template-columns：组数 × 6 + = 占位列）：
+   格宽固定、居中；容器更窄时 minmax(0, …) 允许收缩，不溢出 */
+.pq-root .pq-b64__grid {
+  display: grid;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* ① 字符 · ② 字节值：居中的单元格（两行同宽，上下对齐） */
+.pq-root .pq-b64__cells {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.pq-root .pq-b64__char {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--pq-b64-cell-w);
+  height: calc(var(--pq-b64-fs-char) + 30px);
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1.5px solid color-mix(in srgb, var(--pq-river) 55%, transparent);
+  background: color-mix(in srgb, var(--pq-river) 4%, transparent);
+  color: var(--pq-river-ink);
+  font-family: var(--pq-font-mono);
+  font-size: var(--pq-b64-fs-char);
+  font-weight: 700;
+}
+.pq-root .pq-b64__utf8 {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-b64__byte {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--pq-b64-cell-w);
+  font-family: var(--pq-font-mono);
+  line-height: 1.2;
+}
+.pq-root .pq-b64__byte b {
+  font-size: var(--pq-b64-fs-byte);
+  font-weight: 600;
+  color: var(--pq-brass);
+}
+.pq-root .pq-b64__byte small,
+.pq-root .pq-b64__out small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--pq-ink-soft);
+}
+
+/* ③ 位流：每格一位；ASCII 字节首两位灰色；8 位一组在下一行画底线 */
+.pq-root .pq-b64__bit {
+  position: relative;
+  z-index: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--pq-b64-bit-h);
+  padding-bottom: 6px;
+  font-family: var(--pq-font-mono);
+  font-size: var(--pq-b64-fs-bit);
+  font-weight: 600;
+  color: var(--pq-ink);
+  opacity: 0;
+  transform: scale(0.3);
+  transition: transform 0.8s cubic-bezier(0.65, 0, 0.35, 1), opacity 0.25s ease;
+  transition-delay: calc(var(--pq-b64-i, 0) * 20ms);
+}
+.pq-root .pq-b64__bit.is-lead {
+  color: var(--pq-rock);
+}
+.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__bit {
+  opacity: 1;
+  transform: none;
+}
+/* 重排：比特竖直平移一格距离，落进下方 6 位格（原件的「比特飞行重组」） */
+.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__bit[data-pq-b64-fly="true"] {
+  transform: translateY(var(--pq-b64-hop, 0px));
+}
+.pq-root .pq-b64__bracket {
+  grid-row: 2;
+  height: 1.5px;
+  margin: 0 1px;
+  border-radius: 1px;
+  background: var(--pq-rock);
+}
+
+/* ④ 重新分组：6 位一盒（地区色描边，装饰、略窄于 6 列）；格位容器恰好跨 6 列，格位与位流列一一对齐；
+   补零位灰 0；= 占位格危险色 */
+.pq-root .pq-b64__groupbox,
+.pq-root .pq-b64__eqbox {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--pq-b64-bit-h) + 11px);
+  margin: 0 2px;
+  padding: 3px 0;
+  border-radius: 8px;
+  border: 1.5px solid var(--pq-b64-group);
+  background: color-mix(in srgb, var(--pq-b64-group) 7%, transparent);
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+  transition-delay: calc(var(--pq-b64-g, 0) * 60ms + 150ms);
+}
+.pq-root .pq-b64__groupbox {
+  pointer-events: none; /* 只是描边：内容（格位 / 补零）在同列的 .pq-b64__group 里 */
+}
+.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__groupbox,
+.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__eqbox {
+  opacity: 1;
+  transform: none;
+}
+.pq-root .pq-b64__eqbox {
+  border-color: var(--pq-danger);
+  background: color-mix(in srgb, var(--pq-danger) 6%, transparent);
+  color: var(--pq-danger);
+  font-family: var(--pq-font-mono);
+  font-size: calc(var(--pq-b64-fs-bit) + 10px);
+  font-weight: 700;
+}
+.pq-root .pq-b64__group {
+  display: flex;
+  align-items: center;
+  height: calc(var(--pq-b64-bit-h) + 11px);
+  padding: 3px 0;
+}
+.pq-root .pq-b64__slot {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--pq-b64-bit-h);
+  padding-bottom: 6px;
+  font-family: var(--pq-font-mono);
+  font-size: var(--pq-b64-fs-bit);
+  font-weight: 600;
+  color: var(--pq-ink);
+}
+.pq-root .pq-b64__padzero {
+  color: var(--pq-rock);
+  font-weight: 400;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  transition-delay: 600ms;
+}
+.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__padzero {
+  opacity: 1;
+}
+
+/* ⑤ 组值：森林绿，与组盒同列（逐个上浮，原件 i × 0.18 s） */
+.pq-root .pq-b64__val {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--pq-font-mono);
+  font-size: var(--pq-b64-fs-val);
+  font-weight: 700;
+  color: var(--pq-forest);
+  transform: translateY(14px);
+  transition-delay: calc(var(--pq-b64-i, 0) * 180ms);
+}
+.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__val {
+  transform: none;
+}
+
+/* ⑥ 码表：字符 + 下标；本次用到的格子高亮（河海青） */
+.pq-root .pq-b64__table {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 3px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__table {
+  grid-template-columns: repeat(32, minmax(0, 1fr));
+}
+.pq-root .pq-b64__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 0 2px;
+  border-radius: 6px;
+  border: 1.5px solid transparent;
+  color: var(--pq-ink-soft);
+  font-family: var(--pq-font-mono);
+  font-size: var(--pq-b64-fs-cell);
+  line-height: 1.1;
+  transition: background-color 0.35s ease, border-color 0.35s ease;
+}
+.pq-root .pq-b64__cell small {
+  font-size: var(--pq-b64-fs-idx);
+  color: var(--pq-rock);
+}
+.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__cell[data-pq-hit="true"] {
+  border-color: var(--pq-river);
+  background: color-mix(in srgb, var(--pq-river) 15%, transparent);
+  color: var(--pq-ink);
+  font-weight: 700;
+}
+
+/* ⑦ 输出：铜盒，一个组一个字符（逐个落下，原件 0.15 + i × 0.2 s），= 危险色 */
+.pq-root .pq-b64__outgrid {
+  padding: 6px 0;
+  border-radius: 10px;
+  border: 1.5px solid color-mix(in srgb, var(--pq-brass) 55%, transparent);
+  background: color-mix(in srgb, var(--pq-brass) 6%, transparent);
+}
+.pq-root .pq-b64__out {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-family: var(--pq-font-mono);
+  font-size: var(--pq-b64-fs-out);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--pq-brass);
+  transform: translateY(-26px);
+  transition-delay: calc(150ms + var(--pq-b64-i, 0) * 200ms);
+}
+.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__out {
+  transform: none;
+}
+.pq-root .pq-b64__out.is-eq {
+  color: var(--pq-danger);
+}
+
+/* 补位说明：只在走到重排步且输入不足 3 字节时出现 */
+.pq-root .pq-b64__padnote {
+  margin: 2px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--pq-danger);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pq-danger) 6%, transparent);
+  color: var(--pq-ink-soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.pq-root .pq-b64__padnote[hidden] {
+  display: none;
+}
+
+/* 说明行：每步一句（衬线体） */
+.pq-root .pq-b64__caption {
+  min-height: 64px;
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--pq-accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
+  color: var(--pq-ink-soft);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.pq-root .pq-b64__caption b {
+  color: var(--pq-ink);
+}
+.pq-root .pq-b64__caption .pq-b64__eq {
+  color: var(--pq-danger);
+}
+.pq-root .pq-b64__stepidx {
+  display: block;
+  font-family: var(--pq-font-mono);
+  font-size: 11px;
+  color: var(--pq-rock);
+}
+
+/* ---------- 控件：自动播放 · 上一步 · 下一步 · 重置 · 进度 ---------- */
+.pq-root .pq-b64__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.pq-root .pq-b64__progress {
+  flex: 1 1 120px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--pq-parchment-deep);
+  overflow: hidden;
+}
+.pq-root .pq-b64__bar {
+  display: block;
+  width: 14.3%;
+  height: 100%;
+  background: var(--pq-gold);
+  transition: width 0.4s ease;
+}
+.pq-root .pq-b64__stepno {
+  font-family: var(--pq-font-mono);
+  font-size: 12px;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 参考代码：作业②对应 ---------- */
+.pq-root .pq-b64__code {
+  border: 1.5px solid var(--pq-gold-line);
+  border-radius: var(--pq-radius-sm);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
+  overflow: hidden;
+}
+.pq-root .pq-b64__codebar {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--pq-gold-line);
+  color: var(--pq-ink-soft);
+  font-family: var(--pq-font-mono);
+  font-size: 11.5px;
+}
+.pq-root .pq-b64__pre {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--pq-ink);
+  font-family: var(--pq-font-mono);
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre;
+  overflow-x: auto;
+}
+.pq-root .pq-b64__pre .is-k { color: var(--pq-rift-purple); }
+.pq-root .pq-b64__pre .is-s { color: var(--pq-forest); }
+.pq-root .pq-b64__pre .is-f { color: var(--pq-river-ink); }
+.pq-root .pq-b64__pre .is-c { color: var(--pq-rock); }
+
+/* ---------- 版式三档（见文件头） ---------- */
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__grid {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__controls .pq-btn {
+  min-height: 40px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__stage {
+  padding: 10px 8px 10px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__label {
+  flex-basis: 100%;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__caption {
+  font-size: 14px;
+}
+
+/* 旅程正文是「居中 + overflow:auto」的弹性列：内容比它高时顶部会被裁掉且滚不到（flex 居中的已知问题）。
+    只在挂着本原生演示的那一拍改为顶对齐，让整拍都能滚到。 */
+.pq-root .pq-journey__body:has([data-pq-native="base64-encoder"]) {
+  justify-content: flex-start;
+}
+
+/* 实验室操作区高度固定且 overflow:hidden：工具条留在外面，舞台自己滚动，码表与输出都滚得到 */
+.pq-root .pq-lab-scene__challenge .pq-native[data-pq-native="base64-encoder"] .pq-native__stage {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  overflow-y: auto;
+}
+
+/* 窄屏（≤700px，游戏纵向滚动列） */
+@media (max-width: 700px) {
+  .pq-root .pq-b64 {
+    gap: 10px;
+  }
+  .pq-root .pq-native[data-pq-native="base64-encoder"] .pq-native__stage {
+    padding: 10px 10px 12px;
+  }
+}

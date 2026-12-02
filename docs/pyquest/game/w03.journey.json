@@ -103,7 +103,7 @@
       "id": "w03-b13",
       "kind": "demo",
       "title": "Manim 风格演示：Base64 编码原理",
-      "src": "/python/demos/base64.html",
+      "native": "base64-encoder",
       "hint": "字节 → 比特流 → 6 位重排 → 查表的每一步动画，支持自定义输入实时重算——经典作业「手搓 Base64」的算法本质，先混个眼熟。"
     },
     {

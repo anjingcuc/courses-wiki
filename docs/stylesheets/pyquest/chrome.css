@@ -737,3 +737,35 @@
     display: none;
   }
 }
+
+/* ---------- 10. 图标 v2 落在钢板上（#77，GDD §14 / refs §2「大尺寸插画图标坐在深色钢板上」）----------
+   只追加尺寸与投影，不改 #75 的钢板本体；窄屏的尺寸覆盖放在同一断点里，避免压过第 5 / 9 节的 ≤700px 规则。 */
+.pq-root .pq-icon-btn .pq-icon {
+  width: 22px;
+  height: 22px;
+  filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--pq-ink) 60%, transparent));
+}
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost .pq-icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: -0.25em;
+  filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--pq-ink) 60%, transparent));
+}
+/* 钢板图标按钮：图标底下一圈淡淡的地区金光（与 .pq-state 的光晕同一手法） */
+.pq-root .pq-icon-plate::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 23px 0;
+  border-radius: 6px;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--pq-gold) 22%, transparent), transparent 68%);
+}
+@media (max-width: 700px) {
+  .pq-root .pq-icon-btn .pq-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .pq-root .pq-icon-plate::after {
+    inset: 0 0 21px 0;
+  }
+}

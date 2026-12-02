@@ -373,12 +373,18 @@ FOCUS_READ_JS = """(sel) => {
 
 
 def focus_ring(page: Page, sel: str) -> dict:
-    """键盘模态下聚焦并等过渡结束（按钮的 box-shadow 有 0.12s 过渡，立即读到的是旧值）再读焦点态。"""
+    """键盘模态下聚焦并等过渡结束（按钮的 box-shadow 有 0.12s 过渡，立即读到的是旧值）再读焦点态。
+    #80 起焦点环还有 150 ms 的 outline-color 淡入（WAAPI）：同样等它落定再读（上限 2 s，不会被无限动画卡住）。"""
     page.evaluate(FOCUS_APPLY_JS, sel)
     try:
         page.wait_for_function("sel => getComputedStyle(document.querySelector(sel)).boxShadow.includes('0px 0px 0px 2px')", arg=sel, timeout=2000)
     except Exception:  # noqa: BLE001 - 等不到衬边也继续读：让下面的断言给出明确的失败值
         pass
+    page.evaluate(
+        "sel => Promise.race([Promise.all(document.querySelector(sel).getAnimations().map(a => a.finished.catch(() => {}))),"
+        " new Promise(resolve => setTimeout(resolve, 2000))])",
+        sel,
+    )
     return page.evaluate(FOCUS_READ_JS, sel)
 
 

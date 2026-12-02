@@ -638,9 +638,12 @@
       return;
     }
     play("coin");
-    var steps = Math.min(result.coins, 36), stepMs = 1200 / steps, shown = 0;
+    // 0.8 s 计数到终值（GDD §14）：时长取动效 token --pq-dur-coin（motion.js 读 base.css），样式表未就绪时用同名兜底值。
+    // 显示值按实际流逝时间算（而不是每拍固定加一截）：setTimeout 有漂移，按拍累加会拖到 1 s 以上
+    var total = window.PyQuestMotion && typeof window.PyQuestMotion.duration === "function" ? window.PyQuestMotion.duration("coin") : 800;
+    var stepMs = total / Math.min(result.coins, 36), start = performance.now();
     var tick = function () {
-      shown = Math.min(result.coins, shown + Math.ceil(result.coins / steps));
+      var shown = Math.min(result.coins, Math.ceil((result.coins * (performance.now() - start)) / total));
       node.textContent = "+" + shown;
       if (shown < result.coins) session.timers.push(setTimeout(tick, stepMs));
       else play("coin");

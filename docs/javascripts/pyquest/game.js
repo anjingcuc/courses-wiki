@@ -25,6 +25,9 @@
  *     .pq-loading / .pq-trial__empty / .pq-drops__empty / .pq-beat__placeholder 加 .pq-state 与
  *     --pq-state-art（PyQuestArt 图标 data URL）——其它模块的占位元素（.pq-loading / .pq-trial__empty /
  *     .pq-drops__empty / .pq-beat__placeholder / 课程旅程加载失败的 .pq-alert）不用自己处理。
+ *   - 动效规范（#80，GDD §14）：Game#show 建屏后给 section 加 is-entering（0.35 s 推入，样式在 motion.css、
+ *     时长 token 在 base.css），动画结束即移除；.pq-reduced-motion 时不加。game.coinTarget（标题栏金币胶囊）
+ *     是金币精灵的飞行终点与 HUD 脉冲目标。时长 / 减弱判断统一走 window.PyQuestMotion（motion.js）。
  * ============================================================ */
 (function () {
   "use strict";
@@ -43,6 +46,7 @@
     this.titlebar = root.querySelector("[data-pq-titlebar]");
     this.modalHost = root.querySelector("[data-pq-modal]");
     this.coinValue = root.querySelector("[data-pq-coin-value]");
+    this.coinTarget = root.querySelector("[data-pq-coins]"); // 标题栏金币胶囊：金币精灵的飞行终点与 HUD 脉冲目标（#80 motion.js）
     this.settingsBtn = root.querySelector("[data-pq-settings]");
     this.fullscreenBtn = root.querySelector("[data-pq-fullscreen]");
     this.state = null;            // 当前冒险档案（无档案时为 null）
@@ -170,8 +174,27 @@
     section.setAttribute("aria-label", label);
     this.screen.appendChild(section);
     this.current = methodName;
+    enterScreen(this, section);
     return section;
   };
+
+  // 屏幕切换 0.35 s 推入（GDD §14 · #80）：进场 section 加 is-entering，样式与时长 token 在 motion.css / base.css；
+  // 动画结束或被取消即移除。动效减弱（.pq-reduced-motion 由 applyMotion 维护）时没有动画，不加类。
+  // 只动 transform / opacity：焦点仍在 section 里，布局盒不变。
+  function enterScreen(game, section) {
+    if (game.root.classList.contains("pq-reduced-motion")) return;
+    section.classList.add("is-entering");
+    var done = function (event) {
+      if (event && (event.target !== section || event.animationName !== "pq-screen-enter")) return; // 后代自己的动画不算
+      section.classList.remove("is-entering");
+      section.removeEventListener("animationend", done);
+      section.removeEventListener("animationcancel", done);
+    };
+    section.addEventListener("animationend", done);
+    section.addEventListener("animationcancel", done);
+    var ms = window.PyQuestMotion && typeof window.PyQuestMotion.duration === "function" ? window.PyQuestMotion.duration("screen") : 350;
+    window.setTimeout(done, ms + 80); // 兜底：样式表未就绪或动画被别的规则杀掉时也要摘掉类
+  }
 
   // 标题栏上下文：全窗口模式（完整课件）把「返回 + 标题 + 进度」挂进标题栏、放在金币之前；
   // 传 null 复位（移除片段、去掉 pq-titlebar--context 与模式写上的地区色）。片段本身由调用方构建。
@@ -578,7 +601,8 @@
     { sel: ".pq-beat__placeholder", icon: "lab" },
     { sel: "[data-pq-journey-state='error'] > .pq-alert", icon: "phantom" },
   ];
-  var PLATE_ART = { "data-pq-shop-entry": "coin", "data-pq-hall-entry": "tier-master", "data-pq-labs-entry": "lab", "data-pq-drops-entry": "scroll" };
+  // 钢板图标按钮用的图标 v2（#77）：集市 / 荣耀殿堂 / 实验室用外壳图标，「待领取」（掉落）用卷轴
+  var PLATE_ART = { "data-pq-shop-entry": "shop", "data-pq-hall-entry": "hall", "data-pq-labs-entry": "labs", "data-pq-drops-entry": "scroll" };
 
   // 地区色：课程旅程的 section 自带 --pq-accent；试炼 / 裂隙的 section 没有，按当前关卡的地区补上，插画光晕才是地区色的
   function regionAccent() {

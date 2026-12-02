@@ -60,7 +60,7 @@
       "id": "w10-b08",
       "kind": "demo",
       "title": "交互模拟：RAG 检索增强生成",
-      "src": "/python/demos/rag.html",
+      "native": "rag-retrieval",
       "hint": "输入问题、拖动 top-k、关掉右上角 RAG 开关——直接对比「纯大模型幻觉回答」与「有据回答」的差别。课后玩透它，记录一次幻觉对比。"
     },
     {

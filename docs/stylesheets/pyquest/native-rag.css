@@ -1,0 +1,460 @@
+/* ============================================================
+ * native-rag.css — 原生演示：RAG 检索台（#74，native-rag.js）
+ * 羊皮纸内容面 + 游戏调色板（GDD §14）：墨色点、河海青问题向量、金色命中；
+ * 规则只挂在 .pq-root 下；容器逻辑宽度 < 820px（旅程的演示列）时主区单列（data-pq-rag-layout=stack）。
+ * ============================================================ */
+
+.pq-root .pq-rag {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  color: var(--pq-ink);
+}
+
+/* ---------- 提问行：输入 · 预设芯片 · RAG 开关 · 提问 ---------- */
+.pq-root .pq-rag__ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+.pq-root .pq-rag__input {
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-ink);
+  background: #fbf4e3;
+  color: var(--pq-ink);
+  font: inherit;
+  font-size: 16px;
+}
+.pq-root .pq-rag__input:focus-visible {
+  border-color: var(--pq-forest);
+}
+.pq-root .pq-rag__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pq-root .pq-rag__chip {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--pq-ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.pq-root .pq-rag__chip:hover {
+  background: #fff;
+}
+.pq-root .pq-rag__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px 0 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.45);
+  color: var(--pq-ink-soft);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.pq-root .pq-rag__toggle-track {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pq-ink-soft);
+  background: var(--pq-parchment-deep);
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+.pq-root .pq-rag__toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pq-ink-soft);
+  transition: left 0.25s ease, background 0.25s ease;
+}
+.pq-root .pq-rag__toggle[aria-checked="true"] {
+  color: var(--pq-ink);
+}
+.pq-root .pq-rag__toggle[aria-checked="true"] .pq-rag__toggle-track {
+  border-color: var(--pq-gold);
+  background: rgba(227, 163, 59, 0.35);
+}
+.pq-root .pq-rag__toggle[aria-checked="true"] .pq-rag__toggle-track::after {
+  left: 22px;
+  background: var(--pq-gold);
+}
+.pq-root .pq-rag__toggle-text {
+  font-weight: 600;
+}
+.pq-root .pq-rag__go {
+  min-height: 44px;
+  margin-left: auto;
+}
+
+/* ---------- 七段流水线（ol 的选择器带标签名：压过 Material 的 .md-typeset ol:not([hidden]) display:flow-root） ---------- */
+.pq-root ol.pq-rag__pipe {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 14px;
+}
+.pq-root .pq-rag__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: 8px 6px;
+  text-align: center;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--pq-ink-soft);
+  transition: border-color 0.35s ease, background 0.35s ease, box-shadow 0.35s ease;
+}
+.pq-root .pq-rag__stage:not(:last-child)::after {
+  content: "→";
+  position: absolute;
+  right: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--pq-rock);
+  font-size: 16px;
+  font-weight: 700;
+}
+.pq-root .pq-rag__stage-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--pq-ink);
+  white-space: nowrap;
+}
+.pq-root .pq-rag__stage-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--pq-ink);
+  font-family: var(--pq-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transition: background 0.35s ease;
+}
+.pq-root .pq-rag__stage-sub {
+  font-family: var(--pq-font-mono);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pq-root .pq-rag__stage[data-pq-on="true"] {
+  border-color: var(--pq-accent, var(--pq-gold));
+  background: rgba(227, 163, 59, 0.16);
+  box-shadow: 0 0 0 3px rgba(227, 163, 59, 0.18);
+}
+.pq-root .pq-rag__stage[data-pq-on="true"] .pq-rag__stage-num {
+  background: var(--pq-gold);
+}
+.pq-root .pq-rag__stage[data-pq-on="true"] .pq-rag__stage-sub {
+  color: var(--pq-ink);
+}
+
+/* ---------- 主区：语义向量空间 | 组装出的 Prompt → 生成 ---------- */
+.pq-root .pq-rag__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.pq-root .pq-rag[data-pq-rag-layout="stack"] .pq-rag__main {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pq-root .pq-rag__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: #fbf4e3;
+}
+.pq-root h3.pq-rag__panel-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.pq-root .pq-rag__topk-label {
+  font-style: normal;
+  font-family: var(--pq-font-mono);
+  font-weight: 600;
+  color: var(--pq-accent, var(--pq-forest));
+}
+.pq-root .pq-rag__canvas {
+  display: block;
+  width: 100%;
+  height: 330px;
+  border-radius: 10px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: var(--pq-parchment);
+}
+.pq-root .pq-rag__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-rag__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pq-root .pq-rag__legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--pq-ink);
+}
+.pq-root .pq-rag__legend-dot.is-doc { background: var(--pq-ink); }
+.pq-root .pq-rag__legend-dot.is-query { background: var(--pq-river); }
+.pq-root .pq-rag__legend-dot.is-hit { background: var(--pq-gold); }
+
+.pq-root .pq-rag__topk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-rag__topk input[type="range"] {
+  flex: 0 1 180px;
+  min-width: 120px;
+  min-height: 32px;
+  margin: 0;
+  accent-color: var(--pq-forest);
+  cursor: pointer;
+}
+.pq-root .pq-rag__topk-text {
+  font-family: var(--pq-font-mono);
+  font-weight: 600;
+  color: var(--pq-ink);
+}
+
+.pq-root .pq-rag__docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 28px;
+}
+.pq-root .pq-rag__doc {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--pq-river);
+  background: rgba(58, 167, 184, 0.12);
+  color: var(--pq-ink);
+  font-family: var(--pq-font-mono);
+  font-size: 13px;
+}
+.pq-root .pq-rag__doc.is-cut {
+  border-style: dashed;
+}
+.pq-root .pq-rag__prompt {
+  margin: 0;
+  padding: 12px 14px;
+  min-height: 150px;
+  max-height: 260px;
+  overflow: auto;
+  border-radius: 10px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: var(--pq-parchment);
+  color: var(--pq-ink);
+  font-family: var(--pq-font-mono);
+  font-size: 13.5px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.pq-root .pq-rag__prompt .is-hl {
+  color: var(--pq-forest);
+  font-weight: 700;
+}
+.pq-root .pq-rag__prompt .is-q {
+  color: var(--pq-camp);
+  font-weight: 600;
+}
+.pq-root .pq-rag__prompt .is-chunk {
+  color: var(--pq-forest);
+}
+
+/* 回答：有据（青描边）/ 幻觉（危险色） */
+.pq-root .pq-rag__answer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 70px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(58, 167, 184, 0.6);
+  background: rgba(58, 167, 184, 0.08);
+  color: var(--pq-ink);
+  font-size: 15px;
+  line-height: 1.75;
+}
+.pq-root .pq-rag__answer.is-hallu {
+  border-color: rgba(178, 58, 58, 0.6);
+  background: rgba(178, 58, 58, 0.06);
+  color: #6b2222;
+}
+.pq-root .pq-rag__placeholder {
+  color: var(--pq-ink-soft);
+  font-size: 14px;
+}
+.pq-root .pq-rag__cite {
+  display: inline-block;
+  margin-right: 2px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--pq-gold);
+  background: rgba(227, 163, 59, 0.22);
+  color: var(--pq-ink);
+  font-family: var(--pq-font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.pq-root .pq-rag__source,
+.pq-root .pq-rag__warn {
+  font-family: var(--pq-font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.pq-root .pq-rag__source {
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-rag__warn {
+  color: var(--pq-danger);
+  font-weight: 600;
+}
+
+/* 说明行：每个阶段一句 */
+.pq-root .pq-rag__caption {
+  min-height: 48px;
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--pq-accent, var(--pq-gold));
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.4);
+  color: var(--pq-ink-soft);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.pq-root .pq-rag__caption b {
+  color: var(--pq-ink);
+}
+
+/* ---------- 版式三档（按容器逻辑宽度，native-rag.js 写 data-pq-rag-layout）----------
+   wide ≥ 820（实验室操作区 / 展开弹层）：主区两栏、画布 330px
+   mid  520–819（旅程演示列 ≈ 554px）：主区两窄栏、画布压到 190px、流水线只留阶段名——整拍尽量少滚动
+   stack < 520（窄屏纵向列）：主区单列、流水线自动换行、隐藏跨行箭头 */
+.pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__main {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+}
+.pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__canvas {
+  height: 190px;
+}
+.pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__input {
+  flex-basis: 100%;
+}
+.pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__go {
+  margin-left: 0;
+}
+.pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__stage-name {
+  font-size: 13px;
+  gap: 0;
+}
+.pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__stage-num {
+  display: none; /* 单元格只有 ~70px：阶段序号交给说明行的「阶段 n」 */
+}
+.pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__stage-sub {
+  display: none;
+}
+.pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__prompt {
+  min-height: 120px;
+  max-height: 200px;
+}
+.pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__topk input[type="range"] {
+  flex: 1 1 100px;
+}
+
+.pq-root .pq-rag[data-pq-rag-layout="stack"] .pq-rag__main {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pq-root .pq-rag[data-pq-rag-layout="stack"] .pq-rag__canvas {
+  height: 260px;
+}
+.pq-root .pq-rag[data-pq-rag-layout="stack"] .pq-rag__pipe {
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+}
+.pq-root .pq-rag[data-pq-rag-layout="stack"] .pq-rag__stage::after {
+  content: none;
+}
+.pq-root .pq-rag[data-pq-rag-layout="stack"] .pq-rag__go {
+  margin-left: 0;
+}
+.pq-root .pq-rag[data-pq-rag-layout="stack"] .pq-rag__input {
+  flex-basis: 100%;
+}
+
+/* 旅程正文是「居中 + overflow:auto」的弹性列：内容比它高时顶部会被裁掉且滚不到（flex 居中的已知问题）。
+   只在挂着本原生演示的那一拍改为顶对齐，让整拍都能滚到。 */
+.pq-root .pq-journey__body:has([data-pq-native="rag-retrieval"]) {
+  justify-content: flex-start;
+}
+
+/* 实验室操作区高度固定且 overflow:hidden：工具条留在外面，舞台自己滚动，回答与说明行都滚得到 */
+.pq-root .pq-lab-scene__challenge .pq-native[data-pq-native="rag-retrieval"] .pq-native__stage {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  overflow-y: auto;
+}
+
+/* 窄屏（≤700px，游戏纵向滚动列） */
+@media (max-width: 700px) {
+  .pq-root .pq-rag {
+    gap: 12px;
+  }
+  .pq-root .pq-rag__prompt {
+    max-height: 220px;
+  }
+}

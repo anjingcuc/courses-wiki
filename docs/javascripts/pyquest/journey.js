@@ -609,7 +609,7 @@
     if (!current || event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     var section = current.section;
     if (!section.isConnected || !section.contains(event.target)) return;
-    if (event.target.closest("iframe")) return;
+    if (event.target.closest("iframe, [data-pq-native]")) return; // 原生演示（#71/#74）里的方向键归演示自己（如滑块）
     event.preventDefault();
     showBeat(current, current.index + (event.key === "ArrowRight" ? 1 : -1));
   });

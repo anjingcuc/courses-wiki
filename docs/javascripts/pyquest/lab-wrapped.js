@@ -1,5 +1,5 @@
 /* ============================================================
- * lab-wrapped.js — 七个「包装场景」：嵌入现有演示（iframe）+ 1 道验证题
+ * lab-wrapped.js — 七个「包装场景」：演示 + 1 道验证题
  *
  * GDD §11：包装演示的场景 = iframe 演示 + 1 道验证题（奖励要求验证题答对，杜绝「点开即得」）。
  * 每个场景通过 PyQuestLabs.register({ id, scenes }) 追加到 labs.js 预置的实验室里；
@@ -12,8 +12,8 @@
  *   lab-m3 爬虫靶场    m3-selectors     ← /python/demos/crawler-web-bp.html（加载后滚到 #sc-selectors 工作台）
  *                      m3-pipeline      ← /python/demos/w07-visualization-lab.html?mode=pipeline
  *   lab-m4 工匠诊所    m4-venv-conflict ← /python/demos/w07-venv-lab.html?mode=conflict
- *   lab-m5 魔导工坊    m5-rag-retrieval ← /python/demos/rag.html（#59 收口补缺：GDD §11 的「RAG 检索台」；
- *                                        成就 rag-handmade 以 /^m5-rag/ 或标题含 RAG 识别本场景。
+ *   lab-m5 魔导工坊    m5-rag-retrieval ← 原生演示 rag-retrieval（#74：按 rag.html 在游戏内重制，不再嵌 iframe；
+ *                                        kind="native"。成就 rag-handmade 以 /^m5-rag/ 或标题含 RAG 识别本场景。
  *                                        本文件先于 lab-react.js 加载，所以场景顺序与 GDD §11 一致：RAG · ReAct）
  *
  * 演示页的站点 URL 由 PyQuestCore.siteRoot 在「打开场景时」拼接（加载器在全部模块加载完
@@ -24,6 +24,8 @@
  *
  * 换肤（#71）：iframe 经 PyQuestSkin.apply 包进 div.pq-skin[data-pq-skin-host=demo]（工具条 + 展开），
  * 同源加载后注入游戏皮肤；容器是操作区（.pq-lab-scene__challenge）的 flex 子项，样式在 skin.css。
+ * 原生演示（#74）：wrapped({ native }) 的场景不建 iframe，操作区挂 PyQuestNative.mount 的容器
+ * div.pq-native[data-pq-native=<id>]（同一套工具条 / 重置 / 展开；切屏由 native.js 的屏幕钩子卸载）。
  * ============================================================ */
 (function () {
   "use strict";
@@ -56,14 +58,14 @@
       brief: data.brief,
       hint: data.hint,
       explanation: data.question.explain,
-      kind: "wrapped",
+      kind: data.native ? "native" : "wrapped", // 原生演示承载的包装场景（#74）与 iframe 包装场景区分
       validateDraft: validateDraft,
       showScene: function (lab, scene, frame) { renderWrapped(frame, scene, data); },
     };
   }
 
   /* ============================================================
-   * 渲染：iframe 演示（操作区）+ 四选一验证题（侧栏；原生 radio 组，键盘可操作）
+   * 渲染：演示（操作区：iframe 换肤嵌入 / 原生演示容器）+ 四选一验证题（侧栏；原生 radio 组，键盘可操作）
    *   提交 → recordAttempt → 判定 → 答对 completeScene / frame.pass；答错 frame.fail
    * ============================================================ */
 
@@ -72,33 +74,47 @@
     Core.ensureArchiveShape(game.state);
     var q = data.question;
 
-    // 演示：站点根相对地址在打开场景时拼接（加载器在模块加载完之后才注入站点根）
-    var iframe = document.createElement("iframe");
-    iframe.className = "pq-lab-demo";
-    iframe.title = data.frameTitle;
-    iframe.src = Core.siteRoot + data.src;
-    iframe.setAttribute("allowfullscreen", "");
-    iframe.setAttribute("allow", "fullscreen");
-    // 换肤（#71）：先于下面的定位监听注册——load 时皮肤先注入，定位按换肤后的布局算（页眉隐藏会改变滚动位置）；
-    // 地区色由皮肤模块从场景 section 的 --pq-accent 读取。皮肤模块缺失时退回裸 iframe。
-    var skin = window.PyQuestSkin && typeof PyQuestSkin.apply === "function"
-      ? PyQuestSkin.apply(iframe, { kind: "demo", page: data.src, title: data.frameTitle })
-      : null;
-    // 不用 #fragment 定位：浏览器的原生片段滚动会穿过 iframe 把游戏自己的 overflow:hidden 容器也滚走；
-    // 改为同源加载后在 iframe 内部滚到目标场景，并把游戏容器的 scrollTop 归零兜底
-    iframe.addEventListener("load", function () {
-      // 兜底：任何嵌入页若仍触发穿 frame 的滚动，把游戏侧整条祖先链的 scrollTop 归零
-      for (var node = frame.screen; node && node !== document.body; node = node.parentNode) {
-        if (node.scrollTop) node.scrollTop = 0;
+    if (data.native) {
+      // 原生演示（#74）：不建 iframe，操作区挂 PyQuestNative 容器；演示 id 须已由 native-*.js 注册
+      var Native = window.PyQuestNative;
+      if (Native && typeof Native.mount === "function") {
+        Native.mount(frame.challenge, {
+          id: data.native,
+          title: data.frameTitle,
+          ctx: { game: game, lab: lab, scene: scene, frame: frame },
+        });
+      } else {
+        frame.challenge.appendChild(Core.element("p", "pq-alert", "原生演示容器未加载"));
       }
-      if (!data.anchor || !iframe.contentDocument) return;
-      var target = iframe.contentDocument.getElementById(data.anchor);
-      if (!target) return;
-      var win = iframe.contentWindow;
-      var top = target.getBoundingClientRect().top + (win && (win.scrollY || win.pageYOffset) || 0);
-      if (win && typeof win.scrollTo === "function") win.scrollTo(0, Math.max(0, top));
-    });
-    frame.challenge.appendChild(skin ? skin.el : iframe);
+    } else {
+      // 演示：站点根相对地址在打开场景时拼接（加载器在模块加载完之后才注入站点根）
+      var iframe = document.createElement("iframe");
+      iframe.className = "pq-lab-demo";
+      iframe.title = data.frameTitle;
+      iframe.src = Core.siteRoot + data.src;
+      iframe.setAttribute("allowfullscreen", "");
+      iframe.setAttribute("allow", "fullscreen");
+      // 换肤（#71）：先于下面的定位监听注册——load 时皮肤先注入，定位按换肤后的布局算（页眉隐藏会改变滚动位置）；
+      // 地区色由皮肤模块从场景 section 的 --pq-accent 读取。皮肤模块缺失时退回裸 iframe。
+      var skin = window.PyQuestSkin && typeof PyQuestSkin.apply === "function"
+        ? PyQuestSkin.apply(iframe, { kind: "demo", page: data.src, title: data.frameTitle })
+        : null;
+      // 不用 #fragment 定位：浏览器的原生片段滚动会穿过 iframe 把游戏自己的 overflow:hidden 容器也滚走；
+      // 改为同源加载后在 iframe 内部滚到目标场景，并把游戏容器的 scrollTop 归零兜底
+      iframe.addEventListener("load", function () {
+        // 兜底：任何嵌入页若仍触发穿 frame 的滚动，把游戏侧整条祖先链的 scrollTop 归零
+        for (var node = frame.screen; node && node !== document.body; node = node.parentNode) {
+          if (node.scrollTop) node.scrollTop = 0;
+        }
+        if (!data.anchor || !iframe.contentDocument) return;
+        var target = iframe.contentDocument.getElementById(data.anchor);
+        if (!target) return;
+        var win = iframe.contentWindow;
+        var top = target.getBoundingClientRect().top + (win && (win.scrollY || win.pageYOffset) || 0);
+        if (win && typeof win.scrollTo === "function") win.scrollTo(0, Math.max(0, top));
+      });
+      frame.challenge.appendChild(skin ? skin.el : iframe);
+    }
 
     // 题序：草稿里有就沿用（刷新后不变），否则用档案种子洗一次并立刻记入草稿（尚未选择也保留顺序）
     var draft = game.state.labs[lab.id].drafts[scene.id];
@@ -296,9 +312,9 @@
     scenes: [wrapped({
       id: "m5-rag-retrieval",
       title: "RAG 检索台",
-      src: "python/demos/rag.html",
+      native: "rag-retrieval", // #74：原生演示（native-rag.js），不再嵌 rag.html
       frameTitle: "交互模拟 · RAG 检索增强生成",
-      brief: "点「提问 →」看一遍完整链路：知识库 → 切分 → 向量化 → 提问 → 检索 top-k → 拼接 Prompt → 生成，盯住右侧「组装出的 Prompt」里被拼进去的资料块和回答末尾的引用编号。然后拖动 top-k 滑块从 3 调到 1 再提问，看语义空间里黄色的命中块和 Prompt 里的资料怎么变；最后点右上角开关关掉 RAG 再提问，看看没有资料佐证时模型编出了什么——这就是幻觉。三件事都做完再来答题。",
+      brief: "点「提问 →」看一遍完整链路：知识库 → 切分 → 向量化 → 提问 → 检索 top-k → 拼接 Prompt → 生成，盯住「组装出的 Prompt」面板里被拼进去的资料块和回答末尾的引用编号。然后拖动 top-k 滑块从 3 调到 1 再提问，看语义空间里金色的命中块和 Prompt 里的资料怎么变；最后点「RAG 开启」开关关掉 RAG 再提问，看看没有资料佐证时模型编出了什么——这就是幻觉。三件事都做完再来答题。",
       hint: "回看关掉 RAG 后底部说明：阶段 4 检索与阶段 5 拼接都没有亮起，流水线直接跳到了生成。",
       question: {
         q: "关掉 RAG 开关再点「提问」，流水线停在哪几步、回答变成了什么？",

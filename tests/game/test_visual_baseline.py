@@ -4,7 +4,7 @@ Python 三维演示（objects.html）此前没有任何测试；升级到 ES Mod
 输出默认改为 sRGB，文字与光晕的 CanvasTexture 若不标注色彩空间会变淡。这里先把升级前的画面
 采集为基线入库，升级后重调光强，再用同一夹具比对，偏差超出容差即失败。
 
-固定机位的依据（见 notes/three185-localize.md 第 4 节）：
+固定机位的依据（升级前探索 objects.html 源码核实）：
 - objects.html 的相机初值等于目标值，无指针输入时从第 0 帧起静止，机位完全由源码常量决定；
   动画循环纯帧计数驱动（t += 0.016），GSAP 补间与 setTimeout 只在点击「下一步」后触发。
   因此冻结页面时钟、只在 run_for 时推进，画面就是「已渲染帧数」的确定函数。
@@ -36,7 +36,15 @@ def test_python_objects_demo_matches_pre_upgrade_baseline(frozen_scene_page: Pag
     for _ in range(8):
         next_button.click()
     page.clock.run_for(SETTLE_MS)
-    baseline.assert_matches("objects-1366x768", page.screenshot(full_page=True))
+    shot = page.screenshot(full_page=True)
+    baseline.assert_matches("objects-1366x768", shot)
+    # 画布贴图的色彩空间：漏标 sRGB 只让文字变淡，整幅 MSE 仅 +3，抓不住，所以局部断言。
+    # 「float·3.14」标签最深处亮度须与基线一致（实测：标注 121，漏标 169）。
+    label_box = (830, 195, 930, 235)
+    assert abs(baseline.darkest(shot, label_box) - baseline.darkest(baseline.reference("objects-1366x768"), label_box)) <= 20
+    # 浮点数对象周围的光晕环同理（实测：标注 MSE 10.5，漏标 75.9）。
+    halo = baseline.ring_mask((894, 275), 40, 80)
+    baseline.assert_matches("objects-1366x768", shot, mask=halo, limit=40.0)
 
 
 def test_game_map_overview_matches_pre_upgrade_baseline(scene_page: Page, game_url: str, baseline) -> None:

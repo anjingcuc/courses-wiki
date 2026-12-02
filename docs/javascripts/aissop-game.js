@@ -10,19 +10,13 @@
   var activeGame = null;
   var threePromise = null;
 
+  /* 三维库按需以 ES Module 动态加载：'three' 由主题层 import map（overrides/main.html）解析为本地文件，
+     不走公共 CDN；加载失败仍走等距插画降级，与此前脚本加载失败的路径一致。 */
   function loadThree() {
-    if (window.THREE) return Promise.resolve(window.THREE);
     if (!threePromise) {
-      threePromise = new Promise(function (resolve, reject) {
-        var script = document.createElement("script");
-        script.src = jsRoot + "vendor/three.min.js";
-        script.async = true;
-        script.onload = function () { resolve(window.THREE); };
-        script.onerror = function () {
-          threePromise = null;
-          reject(new Error("本地渲染组件不可用"));
-        };
-        document.head.appendChild(script);
+      threePromise = import("three").catch(function () {
+        threePromise = null;
+        throw new Error("本地渲染组件不可用");
       });
     }
     return threePromise;
@@ -708,8 +702,11 @@
     var camera = new THREE.OrthographicCamera(-11 * aspect, 11 * aspect, 11, -11, 0.1, 120);
     camera.position.set(13, 15, 19);
     camera.lookAt(0, 0, 0);
-    scene.add(new THREE.HemisphereLight(0x9aefff, 0x101126, 1.35));
-    var keyLight = new THREE.DirectionalLight(0xa9c8ff, 1.2);
+    /* r155 起光照为物理模式：辐照度不再乘 π，管线改为线性空间计算、sRGB 输出；升级前的观感是在 sRGB 数值空间
+       做光照、高光逐通道裁剪发白，按 1366×768 固定机位截图基线重新标定（T01）：
+       半球光 1.35 → 1.35·3π、方向光 1.2 → 1.2·2.4π（整幅 MSE 69.5 → 10.8）。 */
+    scene.add(new THREE.HemisphereLight(0x9aefff, 0x101126, 1.35 * 3 * Math.PI));
+    var keyLight = new THREE.DirectionalLight(0xa9c8ff, 1.2 * 2.4 * Math.PI);
     keyLight.position.set(4, 12, 8);
     scene.add(keyLight);
 

@@ -279,20 +279,20 @@
       } else if (beat.native) {
         box.appendChild(Core.element("p", "pq-alert", "原生演示容器未加载"));
       } else {
-      var frame = document.createElement("iframe");
-      frame.className = "pq-beat__frame";
-      frame.title = beat.title || "嵌入演示";
-      frame.src = Core.siteRoot + beat.src.replace(/^\//, ""); // 站点根相对 → 绝对（子路径由加载器推导）
-      frame.setAttribute("allowfullscreen", "");
-      frame.setAttribute("allow", "fullscreen");
-      frame.setAttribute("loading", "lazy");
-      frame.setAttribute("data-pq-demo-src", beat.src);
-      // 换肤（#71）：同源加载后注入游戏皮肤，外面套去边框的游戏容器（工具条 + 展开）；
-      // 地区色由皮肤模块从 section 的 --pq-accent 读取。皮肤模块缺失时退回裸 iframe。
-      var skin = window.PyQuestSkin && typeof PyQuestSkin.apply === "function"
-        ? PyQuestSkin.apply(frame, { kind: "demo", page: beat.src, title: frame.title })
-        : null;
-      box.appendChild(skin ? skin.el : frame);
+        var frame = document.createElement("iframe");
+        frame.className = "pq-beat__frame";
+        frame.title = beat.title || "嵌入演示";
+        frame.src = Core.siteRoot + beat.src.replace(/^\//, ""); // 站点根相对 → 绝对（子路径由加载器推导）
+        frame.setAttribute("allowfullscreen", "");
+        frame.setAttribute("allow", "fullscreen");
+        frame.setAttribute("loading", "lazy");
+        frame.setAttribute("data-pq-demo-src", beat.src);
+        // 换肤（#71）：同源加载后注入游戏皮肤，外面套去边框的游戏容器（工具条 + 展开）；
+        // 地区色由皮肤模块从 section 的 --pq-accent 读取。皮肤模块缺失时退回裸 iframe。
+        var skin = window.PyQuestSkin && typeof PyQuestSkin.apply === "function"
+          ? PyQuestSkin.apply(frame, { kind: "demo", page: beat.src, title: frame.title })
+          : null;
+        box.appendChild(skin ? skin.el : frame);
       }
       if (beat.hint) box.appendChild(paragraphs(Core.element("div", "pq-beat__hints"), beat.hint, "pq-beat__hint"));
       article.appendChild(box);
@@ -527,6 +527,7 @@
     if (index < 0 || index >= beats.length) return;
     view.index = index;
     var beat = beats[index];
+    if (view.native) { view.native.destroy(); view.native = null; } // 原生演示：换拍即卸载（切屏由 native.js 的屏幕钩子兜底）
     Core.clear(view.body);
     var article = renderBeat(view, index);
     view.body.appendChild(article);

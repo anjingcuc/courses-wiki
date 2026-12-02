@@ -68,6 +68,7 @@
     "javascripts/pyquest/rift.js",
     "javascripts/pyquest/achievements.js",
     "javascripts/pyquest/skin.js",
+    "javascripts/pyquest/native.js",
   ];
 
   function assetUrl(path) { return siteRoot + path + "?v=" + VER; }

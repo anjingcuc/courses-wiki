@@ -185,8 +185,14 @@ def test_native_beat_tears_down_on_beat_change_and_screen_change(pyquest_page: P
 JOURNEY_RE = re.compile(r"/pyquest/game/w01\.journey\.json$")
 
 
+def fresh_archive(page: Page) -> None:
+    """每次导航前清掉冒险档案：重载后菜单始终是「开始游戏」（about:blank 上读不了 localStorage，所以用 init 脚本）。"""
+    page.add_init_script("try { localStorage.removeItem('pyquest:archive:v1'); } catch (e) { /* about:blank */ }")
+
+
 def open_native(page: Page, pyquest_url: str, native_id: str, index: int) -> Locator:
-    """重载页面（旅程 JSON 在页面内按周缓存）、换掉路由拦截里的原生 id，打开对应节拍的原生容器。"""
+    """重载页面（旅程 JSON 在页面内按周缓存）、换掉路由拦截里的原生 id，打开对应节拍的原生容器。
+    调用前先用 fresh_archive() 登记清档脚本：否则上一轮开过的游戏会让菜单变成「继续游戏」。"""
     page.unroute(JOURNEY_RE)
     data = rewrite_journey(page, "w01", native_id, index)
     enter_map(page, pyquest_url, None)
@@ -200,23 +206,25 @@ def test_native_container_shows_loading_and_error_states(pyquest_page: Page, pyq
     """mount 返回 Promise：先 loading（加载提示），resolve 后 ready；mount 抛错 → error（role=alert 的可读信息），
     此时「展开」不可用；未注册的 id 同样是 error 态而不是白屏；注册了 reset 的原生演示「重置」调用它自己的 reset()。"""
     index = next(i for i, b in enumerate(journey("w01")["beats"]) if b["kind"] == "demo")
+    fresh_archive(pyquest_page)
     host = open_native(pyquest_page, pyquest_url, "native-slow", index)
     expect(host).to_have_attribute("data-pq-native", "native-slow")
     expect(host).to_have_attribute("data-pq-native-state", "loading")
-    expect(host.locator("[data-pq-native-stage] .pq-loading")).to_be_visible()
+    expect(host.locator("[data-pq-native-status] .pq-loading")).to_be_visible()
     expect(host).to_have_attribute("data-pq-native-state", "ready", timeout=5_000)
-    expect(host.locator("[data-pq-native-stage] .pq-loading")).to_have_count(0)
+    expect(host.locator("[data-pq-native-status] .pq-loading")).to_have_count(0)
+    expect(host.locator("[data-pq-native-status]")).to_be_hidden()
 
     host = open_native(pyquest_page, pyquest_url, "native-boom", index)
     expect(host).to_have_attribute("data-pq-native-state", "error")
-    alert = host.locator("[data-pq-native-stage] [role='alert']")
+    alert = host.locator("[data-pq-native-status] [role='alert']")
     expect(alert).to_be_visible()
     expect(alert).to_contain_text("暂时无法打开")
     expect(host.locator(".pq-native__bar").get_by_role("button", name=re.compile(r"^展开"))).to_be_disabled()
 
     host = open_native(pyquest_page, pyquest_url, "native-missing", index)
     expect(host).to_have_attribute("data-pq-native-state", "error")
-    expect(host.locator("[data-pq-native-stage] [role='alert']")).to_contain_text("native-missing")
+    expect(host.locator("[data-pq-native-status] [role='alert']")).to_contain_text("native-missing")
 
     host = open_native(pyquest_page, pyquest_url, "native-reset", index)
     expect(host).to_have_attribute("data-pq-native-state", "ready")
@@ -239,8 +247,8 @@ def test_schema_accepts_demo_native_and_requires_exactly_one_of_src_or_native() 
     both = {**demo, "src": "/python/demos/interpreter.html"}
     bad = {**demo, "native": "Native Example"}
     neither = {k: v for k, v in demo.items() if k != "native"}
-    for mutate in (both, bad, neither):
+    for mutate, fragment in ((both, "二选一"), (bad, "必须是原生演示 id"), (neither, "之一")):
         sample = json.loads(json.dumps(data))
         sample["beats"] = [mutate if b["kind"] == "demo" else b for b in sample["beats"]]
         errors = validate_journey(sample)
-        assert errors and any("demo" in e for e in errors), (mutate, errors)
+        assert errors and any(fragment in e for e in errors), (mutate, errors)

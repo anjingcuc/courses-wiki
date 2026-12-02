@@ -7,6 +7,8 @@
   - 无 HTML 标签规则只约束「展示文本」字段（q/explain/text/body/title/hint/caption/brief/context）；
     code/expect/note 是程序文本，合法地包含 < >（如 <class 'dict'>、if x < 3）。
   - demo.src 是站点根相对路径，可带查询串（?mode=…）；解析到 docs/ 下再判断文件是否存在。
+  - demo 节拍二选一（#71 原生演示）：嵌入演示带 src，原生演示带 native（PyQuestNative.register 的 id）；
+    id 是否已注册由浏览器端测试用 PyQuestNative.has(id) 核对（纯数据校验器不认识 JS 注册表）。
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # 题源锚点：课件页内 1-based 幻灯片序号（封面为 #1）；W07 B 段课件用 w07-venv#N
 SOURCE_RE = re.compile(r"^(w\d{2}|w07-venv)#\d+$")
 DECK_RE = re.compile(r"^w\d{2}(-[a-z0-9]+)?\.html$")
+# 原生演示 id：与 docs/javascripts/pyquest/native.js 的 ID_RE 一致
+NATIVE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 # 标签形态：<tag ...> 或 </tag>；< 3、<class 'dict'> 之类的「<字母」后无「>」闭合不算
 HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^<>]*>")
 # 行内代码（反引号）是允许的展示形式，其中的 < > 不算标签
@@ -44,7 +48,7 @@ BEAT_REQUIRED: dict[str, tuple[str, ...]] = {
     "narration": ("text",),
     "point": ("title", "body"),
     "code": ("title", "code", "note"),
-    "demo": ("src",),
+    "demo": (),  # src / native 二选一，在 _check_demo 里判定
     "playground": ("code", "expect"),
     "check": ("q", "opts", "a", "explain"),
     "fieldnote": ("date", "text", "context"),
@@ -53,7 +57,7 @@ BEAT_REQUIRED: dict[str, tuple[str, ...]] = {
 BEAT_OPTIONAL: dict[str, tuple[str, ...]] = {
     "narration": ("speaker",),
     "point": ("code",),
-    "demo": ("title", "hint"),
+    "demo": ("title", "hint", "src", "native"),
     "playground": ("title",),
 }
 
@@ -288,6 +292,18 @@ def _check_fieldnote(beat: dict, where: str, week: str | None, errors: list[str]
 
 
 def _check_demo(beat: dict, where: str, docs_root: Path | str | None, errors: list[str], label: str) -> None:
+    """嵌入演示（src）与原生演示（native，#71）二选一。"""
+    has_src, native = "src" in beat, beat.get("native")
+    if not has_src and native is None:
+        errors.append(_tag(label, f"{where} 的 demo 节拍需要 src（站点根相对路径）或 native（原生演示 id）之一"))
+        return
+    if has_src and native is not None:
+        errors.append(_tag(label, f"{where} 的 demo 节拍 src 与 native 只能二选一"))
+        return
+    if native is not None:
+        if not _is_str(native) or not NATIVE_ID_RE.match(native):
+            errors.append(_tag(label, f"{where}.native 必须是原生演示 id（小写字母、数字、连字符，如 native-example）"))
+        return
     src = beat.get("src")
     if not _is_relative_path_ok(src):
         errors.append(_tag(label, f"{where}.src 必须是站点根相对路径（如 /python/demos/objects.html）"))

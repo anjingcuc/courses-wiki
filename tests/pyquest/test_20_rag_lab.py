@@ -1,9 +1,10 @@
-"""T20 · 收口补缺 ①：GDD §11 M5 魔导工坊的「RAG 检索台（包 rag.html）」包装场景。
+"""T20 · 收口补缺 ①：GDD §11 M5 魔导工坊的「RAG 检索台」包装场景。
 
 集成分支上 PyQuestLabs 的 lab-m5 只有人肉 ReAct 一个场景，PyQuestAchievements 的 `rag-handmade`
 （手搓 RAG）一直在殿堂里显示「即将开放」。本文件钉住：场景 `m5-rag-retrieval` 按包装场景契约注册
-（iframe 嵌 /python/demos/rag.html + 1 道四选一验证题 + 解析），验证题答对才算完成、首次 +50、重复 0；
-完成后 `rag-handmade` 由状态推导解锁并可在荣耀殿堂领取一次。
+（演示 + 1 道四选一验证题 + 解析；#74 起演示改为原生演示 rag-retrieval，kind=native，不再嵌 rag.html 的 iframe），
+验证题答对才算完成、首次 +50、重复 0；完成后 `rag-handmade` 由状态推导解锁并可在荣耀殿堂领取一次。
+原生演示本身的交互（提问 / top-k / RAG 开关）由 test_27_native_rag.py 覆盖。
 
 接缝（seam 1）：对构建后的 site/ 以真实 /courses-wiki/ 前缀在真实浏览器中驱动实验室总览 / 场景 / 殿堂；
 PyQuestLabs 注册表与 PyQuestAchievements.evaluate 是工单明文公开给 #59 的接口。
@@ -87,8 +88,8 @@ def rag_handmade(page: Page, rag_done: bool) -> dict:
 
 
 def test_rag_scene_is_registered_as_a_wrapped_scene_and_drives_rag_handmade(pyquest_page: Page, pyquest_url: str) -> None:
-    """注册契约：lab-m5 追加 m5-rag-retrieval「RAG 检索台」，kind=wrapped，简报点名 rag.html 的任务
-    （切分→向量化→检索→拼接→生成；调 top-k；关掉 RAG 看幻觉），带验证题解析与草稿校验；
+    """注册契约：lab-m5 追加 m5-rag-retrieval「RAG 检索台」，kind=native（#74：原生演示承载的包装场景），
+    简报点名任务（切分→向量化→检索→拼接→生成；调 top-k；关掉 RAG 看幻觉），带验证题解析与草稿校验；
     rag-handmade 随这一场景的完成状态推导（未完成显示 0 / 1，不再是「即将开放」）。"""
     open_game(pyquest_page, pyquest_url)
     contract = pyquest_page.evaluate(
@@ -97,9 +98,10 @@ def test_rag_scene_is_registered_as_a_wrapped_scene_and_drives_rag_handmade(pyqu
                                  validateDraft: typeof s.validateDraft, showScene: typeof s.showScene }; }""",
         SCENE_ID,
     )
-    assert contract is not None, "lab-m5 必须注册 m5-rag-retrieval（GDD §11：RAG 检索台，包 rag.html）"
+    assert contract is not None, "lab-m5 必须注册 m5-rag-retrieval（GDD §11：RAG 检索台）"
     assert contract["id"] == SCENE_ID and contract["title"] == SCENE_TITLE
-    assert contract["kind"] == "wrapped", "与其他包装场景同一契约"
+    assert contract["kind"] == "native", "原生演示承载的包装场景（#74），不再是 iframe 包装"
+    assert pyquest_page.evaluate("() => PyQuestNative.has('rag-retrieval')"), "场景引用的原生演示已注册"
     for token in ("切分", "向量化", "检索", "拼接", "生成", "top-k", "RAG", "幻觉"):
         assert token in contract["brief"], f"简报要点到任务：{token}"
     assert contract["explanation"], "验证题带解析"
@@ -112,7 +114,7 @@ def test_rag_scene_is_registered_as_a_wrapped_scene_and_drives_rag_handmade(pyqu
 
 
 def test_rag_scene_needs_the_right_answer_pays_fifty_once_and_resolves_rag_handmade(pyquest_page: Page, pyquest_url: str) -> None:
-    """W01–W08 通关档案进魔导工坊：RAG 检索台 = 简报 + iframe 演示 + 四选一验证题。答错只给反馈、不发金币；
+    """W01–W08 通关档案进魔导工坊：RAG 检索台 = 简报 + 原生演示（操作区，无 iframe）+ 四选一验证题。答错只给反馈、不发金币；
     答对才完成、解析展开、+50 且只发一次；重做 +0。完成后 rag-handmade 解锁，殿堂里可领取 50 金币一次。"""
     import_fixture_and_continue(pyquest_page, pyquest_url, load_fixture("archive-w01-w08-done.json"))
     assert coin_value(pyquest_page) == 1240
@@ -121,9 +123,10 @@ def test_rag_scene_needs_the_right_answer_pays_fifty_once_and_resolves_rag_handm
     scene = enter_rag_scene(pyquest_page)
     expect(scene).to_have_attribute("data-pq-scene-id", SCENE_ID)
     expect(scene.locator(".pq-lab-scene__brief")).to_contain_text("top-k")
-    frame = scene.locator("iframe.pq-lab-demo")
-    expect(frame).to_have_attribute("src", re.compile(r"/courses-wiki/python/demos/rag\.html$"))
-    assert "RAG" in frame.get_attribute("title"), "iframe 有可读标题"
+    expect(scene.locator("iframe")).to_have_count(0), "原生演示：场景里没有 iframe"
+    demo = scene.locator("[data-pq-challenge] [data-pq-native='rag-retrieval']")
+    expect(demo).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)
+    assert "RAG" in (demo.locator(".pq-native__title").inner_text()), "演示容器有可读标题"
     radios = scene.get_by_role("radio")
     expect(radios).to_have_count(4)
     expect(radios.first).to_have_attribute("name", "pq-lab-opt-" + SCENE_ID)

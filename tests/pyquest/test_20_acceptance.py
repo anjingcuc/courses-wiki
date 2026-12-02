@@ -787,7 +787,9 @@ def test_viewport_screenshots_are_complete_without_horizontal_overflow(pyquest_p
     lab.locator("[data-pq-scene='m5-rag-retrieval']").get_by_role("button", name=re.compile(r"^(开始|继续|再做一次)$")).click()
     scene = region(page, "RAG 检索台")
     expect(scene).to_have_attribute("data-pq-scene-id", "m5-rag-retrieval")
-    page.frame_locator(f"{GAME} iframe.pq-lab-demo").locator("#goBtn").wait_for(timeout=15_000)  # 演示加载完成
+    expect(scene.locator("[data-pq-challenge] [data-pq-native='rag-retrieval']")).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)  # 原生演示就绪（#74）
+    scene.locator("[data-pq-rag-ask]").click()
+    expect(scene.locator("[data-pq-rag]")).to_have_attribute("data-pq-rag-state", "done", timeout=15_000)  # 走完一遍链路再截图
     shot("08-lab")
 
     assert sorted(p.name for p in out.glob("*.png")) == [f"{name}.png" for name in SHOTS], "\n".join(hits)

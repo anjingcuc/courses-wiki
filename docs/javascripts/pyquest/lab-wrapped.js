@@ -7,7 +7,8 @@
  *
  * 场景 id 与归属（#53 / #56 / #57 的对接表）
  *   lab-m1 解释器之旅  m1-interpreter   ← /python/demos/interpreter.html
- *   lab-m2 对象空间    m2-objects       ← /python/demos/objects.html
+ *   lab-m2 对象空间    m2-objects       ← 原生演示 object-space（#83：按 objects.html 在游戏内重制，不再嵌 iframe；
+ *                                        kind="native"。原生演示在游戏自己的三维内存空间里逐条执行语句）
  *                      m2-base64        ← /python/demos/base64.html
  *   lab-m3 爬虫靶场    m3-selectors     ← /python/demos/crawler-web-bp.html（加载后滚到 #sc-selectors 工作台）
  *                      m3-pipeline      ← /python/demos/w07-visualization-lab.html?mode=pipeline
@@ -201,9 +202,9 @@
       wrapped({
         id: "m2-objects",
         title: "名字绑定与 is / ==",
-        src: "python/demos/objects.html",
+        native: "object-space", // #83：原生演示（native-objects.js），不再嵌 objects.html
         frameTitle: "交互演示 · 一切皆对象",
-        brief: "在 3D 内存空间里逐行执行 objects_demo.py：点「下一步 →」走到 b = a，数一数绿色的字符串对象有几个、名字 a 和 b 各连向哪里；再走到最后两行 a == e, a is e，看 e 连到的是老对象还是新对象。8 行全部走完再来答题。",
+        brief: "在 3D 内存空间里逐条执行语句：点预设「a = \"hello\"」看绿色多面体诞生、名字 a 连过去；再点「b = a」，数一数绿色的字符串对象有几个、名字 a 和 b 各连向哪里；然后点「a = \"world\"」看 a 的线怎么换、b 还连着谁；最后点「c = \"hello\"」，对比「a is c」与「a == c」的判定芯片——拖拽或用视角按钮旋转，点对象查信息卡。做完再来答题。",
         hint: "回看 b = a 那一步的说明：两个名字、一个对象——赋值不创建新对象。",
         question: {
           q: "执行 b = a 之后，下列说法正确的是？",

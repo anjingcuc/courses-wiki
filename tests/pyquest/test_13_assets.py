@@ -3,7 +3,7 @@
 
 接缝：对构建后的 site/ 以真实 /courses-wiki/ 前缀在真实浏览器中驱动；
 PyQuestArt 是工单明文公开给 #50（Three.js）/ #53（集市）/ #58（成就）的接口，也算接缝。
-资产体积按 GDD §14：底图 ≤ 1.5 MB、字体 ≤ 40 KB、全部资产 ≤ 2.5 MB。
+资产体积按 GDD §14：底图 ≤ 1.5 MB、展示字体 ≤ 80 KB（#78 扩展到全部标题与主按钮）、全部资产 ≤ 2.5 MB。
 """
 
 from __future__ import annotations
@@ -93,7 +93,8 @@ def test_assets_ship_within_budget() -> None:
     font = SITE_ASSETS / "fonts" / "pq-display.woff2"
     if font.is_file():
         assert font.read_bytes()[:4] == b"wOF2", "必须是 WOFF2"
-        assert font.stat().st_size <= 40_000, "字体子集 ≤ 40 KB"
+        # #78 把展示字体扩展到全部屏幕标题 + 主按钮文案：预算 80 KB（原 40 KB 只够 40 个标题字）
+        assert font.stat().st_size <= 80_000, "字体子集 ≤ 80 KB"
 
     for skin in SKINS:
         assert (SITE_ASSETS / "skins" / f"{skin}.svg").is_file(), f"缺少皮肤 {skin}.svg"
@@ -254,7 +255,7 @@ def test_map_still_renders_when_base_map_is_missing(pyquest_page: Page, pyquest_
 
 
 def test_display_font_loads_only_on_game_page_and_only_on_titles(pyquest_page: Page, pyquest_server: str, network_log: list[str]) -> None:
-    """标题字体只在游戏页加载，且只挂在标题 / 地区名上：正文与按钮仍是正文字体。"""
+    """标题字体只在游戏页加载，且只挂在标题 / 地区名 / 主按钮上：正文与次按钮仍是正文字体（#78 扩展了主按钮）。"""
     font = SITE_ASSETS / "fonts" / "pq-display.woff2"
     if not font.is_file():
         pytest.skip("展示字体未能下载：已按工单回退到系统展示字体栈")
@@ -271,8 +272,10 @@ def test_display_font_loads_only_on_game_page_and_only_on_titles(pyquest_page: P
     expect(title).to_have_class(re.compile(r"\bpq-display\b"))
     assert "PQ Display" in title.evaluate("el => getComputedStyle(el).fontFamily")
     assert "PQ Display" in pyquest_page.locator(f"{GAME} .pq-logo").evaluate("el => getComputedStyle(el).fontFamily"), "标题栏 LOGO 也是标题"
-    for selector in [".pq-menu__subtitle", ".pq-menu__note", ".pq-menu__actions .pq-btn"]:
+    for selector in [".pq-menu__subtitle", ".pq-menu__note", ".pq-menu__actions .pq-btn:not(.pq-btn--primary)"]:
         assert "PQ Display" not in pyquest_page.locator(f"{GAME} {selector}").first.evaluate("el => getComputedStyle(el).fontFamily"), selector
+    # #78：主按钮文案用展示字体（次按钮不换）
+    assert "PQ Display" in pyquest_page.locator(f"{GAME} .pq-menu__actions .pq-btn--primary").first.evaluate("el => getComputedStyle(el).fontFamily")
 
     # 地区名（SVG 地图上的 text）也用展示字体
     start_game(pyquest_page, f"{pyquest_server}pyquest/")

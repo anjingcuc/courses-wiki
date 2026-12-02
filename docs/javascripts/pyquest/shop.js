@@ -220,7 +220,7 @@
 
   function buildGroup(game, title, note, items) {
     var group = Core.element("section", "pq-shop__group");
-    var heading = Core.element("h3", "pq-shop__group-title", title);
+    var heading = Core.element("h3", "pq-shop__group-title pq-display", title);
     if (note) heading.appendChild(Core.element("span", "pq-shop__group-note", note));
     group.appendChild(heading);
     var grid = Core.element("div", "pq-shop__grid");

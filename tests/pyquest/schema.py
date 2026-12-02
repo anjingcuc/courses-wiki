@@ -33,7 +33,9 @@ NATIVE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 # 课件用 iframe 嵌了原件、旅程用原生演示承接时，靠这张表认定「已承接」；后续原生演示（解释器 / Base64 / 对象空间）在此追加。
 NATIVE_SOURCE: dict[str, str] = {
     "rag-retrieval": "rag.html",
-    "base64-encoder": "base64.html",
+    "interpreter-pipeline": "interpreter.html",  # #81：W02 旅程的解释器演示节拍
+    "object-space": "objects.html",  # #83：对象空间（native-objects.js）
+    "base64-encoder": "base64.html",  # #82：W03 旅程的 Base64 演示节拍
 }
 # 标签形态：<tag ...> 或 </tag>；< 3、<class 'dict'> 之类的「<字母」后无「>」闭合不算
 HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^<>]*>")

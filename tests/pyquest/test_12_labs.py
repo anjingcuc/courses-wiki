@@ -30,6 +30,8 @@ LABS = {
     "lab-m6": ("M6", "联调哨塔"), "lab-m7": ("M7", "星象台"),
 }
 # 本工单交付的 6 个包装场景：场景 id → (实验室, 演示页路径)
+# （m1-interpreter 自 #81 起挂原生演示 interpreter-pipeline、m2-objects 自 #83 起挂原生演示 object-space，
+#   路径只是它们在游戏内重制的原件；见 test_29_native_interpreter.py / test_32_native_objects.py）
 WRAPPED = {
     "m1-interpreter": ("lab-m1", "/python/demos/interpreter.html"),
     "m2-objects": ("lab-m2", "/python/demos/objects.html"),
@@ -38,7 +40,7 @@ WRAPPED = {
     "m3-pipeline": ("lab-m3", "/python/demos/w07-visualization-lab.html?mode=pipeline"),
     "m4-venv-conflict": ("lab-m4", "/python/demos/w07-venv-lab.html?mode=conflict"),
 }
-NATIVE_WRAPPED = {"m2-base64"}  # #82 起由原生演示 base64-encoder 承载（kind=native，不再嵌 iframe）；路径指它重制的原件
+NATIVE_SCENES = {"m1-interpreter": "interpreter-pipeline", "m2-objects": "object-space", "m2-base64": "base64-encoder"}  # 原生演示承载的包装场景（kind=native，#81 / #83 / #82）；WRAPPED 里的路径指它重制的原件
 SCENE_SHAPE = {"done": False, "attempts": 0}
 
 
@@ -337,8 +339,8 @@ def submit(page: Page):
 
 
 def test_wrapped_scene_needs_correct_verification_and_rewards_fifty_once(pyquest_page: Page, pyquest_url: str) -> None:
-    """W01–W02 通关 → M2 对象空间开放。场景 = 简报 + iframe 演示 + 四选一验证题：答错只给反馈与提示、
-    不发金币、场景未完成；答对才完成，解析展开，+50 金币且发奖音效只响一次；重做 +0。"""
+    """W01–W02 通关 → M2 对象空间开放。场景 = 简报 + 演示（#83 起为原生演示 object-space：操作区挂 PyQuestNative 容器、
+    无 iframe）+ 四选一验证题：答错只给反馈与提示、不发金币、场景未完成；答对才完成，解析展开，+50 金币且发奖音效只响一次；重做 +0。"""
     import_fixture_and_continue(pyquest_page, pyquest_url, load_fixture("archive-w01-w02-done.json"))
     pyquest_page.evaluate(SPY_SFX)
     assert coin_value(pyquest_page) == 145
@@ -346,12 +348,12 @@ def test_wrapped_scene_needs_correct_verification_and_rewards_fifty_once(pyquest
     scene = enter_scene(pyquest_page, "lab-m2", "m2-objects", "对象空间", "名字绑定与 is / ==")
     expect(scene).to_have_attribute("data-pq-scene-id", "m2-objects")
     expect(scene.get_by_role("button", name="返回实验室", exact=True)).to_be_visible()
-    expect(scene.locator(".pq-lab-scene__brief")).to_contain_text("objects_demo.py")
+    expect(scene.locator(".pq-lab-scene__brief")).to_contain_text("逐条执行语句")
 
-    frame = scene.locator("iframe.pq-lab-demo")
-    expect(frame).to_have_attribute("src", re.compile(r"/courses-wiki/python/demos/objects\.html$"))
-    expect(frame).to_have_attribute("allowfullscreen", "")
-    assert "一切皆对象" in frame.get_attribute("title"), "iframe 有可读标题"
+    expect(scene.locator("iframe")).to_have_count(0), "原生演示：场景里没有 iframe"
+    demo = scene.locator("[data-pq-challenge] [data-pq-native='object-space']")
+    expect(demo).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)
+    assert "一切皆对象" in demo.locator(".pq-native__title").inner_text(), "演示容器有可读标题"
     expect(scene.locator("button[data-pq-item='scroll']")).to_be_disabled(), "知识卷轴按钮渲染为禁用（#53 启用）"
     expect(scene.locator("[data-pq-explanation]")).to_be_hidden()
 
@@ -435,7 +437,7 @@ def test_draft_persists_across_reload_and_scenes_need_no_external_network(pyques
     seed0 = archive_in_browser(pyquest_page)["rngState"]
 
     scene = enter_scene(pyquest_page, "lab-m1", "m1-interpreter", "解释器之旅", "编译 vs 解释流水线")
-    expect(scene.locator("iframe.pq-lab-demo")).to_have_attribute("src", re.compile(r"/courses-wiki/python/demos/interpreter\.html$"))
+    expect(scene.locator("[data-pq-challenge] [data-pq-native='interpreter-pipeline']")).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)  # 原生演示（#81）
     first_order = option_texts(scene)
     assert sorted(first_order) == sorted([
         "先编译成机器码 hello.exe，再由 CPU 直接执行", "先编译成字节码（.pyc 只是它的缓存），再由 PVM 逐条解释执行",
@@ -485,7 +487,7 @@ def test_draft_persists_across_reload_and_scenes_need_no_external_network(pyques
     assert not [url for url in network_log if "jsdelivr" in url or "pyodide" in url]
     game_urls = [url for url in network_log if re.search(r"/(python/demos|javascripts/pyquest|stylesheets/pyquest)/", url)]
     assert game_urls and {url.split("/")[2] for url in game_urls} == {pyquest_url.split("/")[2]}
-    assert any(url.endswith("/courses-wiki/python/demos/interpreter.html") for url in network_log), "演示从本站加载"
+    assert any(re.search(r"/javascripts/pyquest/native-interpreter\.js", url) for url in network_log), "演示（原生演示脚本）从本站加载"
 
 
 # ---------------------------------------------------------------- 键盘 / 窄屏 / 嵌入演示的滚动边界
@@ -545,7 +547,7 @@ def test_scene_completes_with_keyboard_only(pyquest_page: Page, pyquest_url: str
     pyquest_page.keyboard.press("Enter")
     scene = pyquest_page.get_by_role("region", name="编译 vs 解释流水线", exact=True)
     expect(scene).to_be_visible()
-    expect(scene.locator("iframe.pq-lab-demo")).to_be_visible()
+    expect(scene.locator("[data-pq-challenge] [data-pq-native='interpreter-pipeline']")).to_be_visible()  # 原生演示（#81），无 iframe
 
     radios = "input[name='pq-lab-opt-m1-interpreter']"
     tab_until(pyquest_page, radios)
@@ -567,7 +569,7 @@ def test_scene_completes_with_keyboard_only(pyquest_page: Page, pyquest_url: str
 
 
 def test_narrow_viewport_hub_and_scene_stay_operable_without_horizontal_scroll(pyquest_page: Page, pyquest_url: str) -> None:
-    """390×844：总览与场景纵向排列，可滚动操作；无横向溢出；演示 iframe 与题目都在视口宽度内。"""
+    """390×844：总览与场景纵向排列，可滚动操作；无横向溢出；演示（m2-objects 自 #83 起为原生演示容器）与题目都在视口宽度内。"""
     pyquest_page.set_viewport_size({"width": 390, "height": 844})
     import_fixture_and_continue(pyquest_page, pyquest_url, load_fixture("archive-w01-w02-done.json"))
     hub = open_hub(pyquest_page)
@@ -585,7 +587,9 @@ def test_narrow_viewport_hub_and_scene_stay_operable_without_horizontal_scroll(p
     assert pyquest_page.evaluate("document.documentElement.scrollWidth") <= page_width, "场景页无横向溢出"
     host = pyquest_page.locator(f"{GAME} [data-pq-screen]")
     assert host.evaluate("el => el.scrollWidth") <= host.evaluate("el => el.clientWidth") + 0.5, "屏幕宿主不横向滚动"
-    frame_box = scene.locator("iframe.pq-lab-demo").bounding_box()
+    demo = scene.locator("[data-pq-challenge] [data-pq-native='object-space']")
+    expect(demo).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)
+    frame_box = demo.bounding_box()
     assert frame_box and frame_box["x"] >= 0 and frame_box["x"] + frame_box["width"] <= page_width + 0.5
     scene.get_by_role("radio", name=re.compile(r"^没有新对象")).check()
     submit(pyquest_page).click()
@@ -618,10 +622,12 @@ def test_registry_contract_merges_scenes_and_frame_pass_completes_custom_scene(p
     expected = {}
     for scene_id, (lab_id, _) in WRAPPED.items():
         expected.setdefault(lab_id, []).append(scene_id)
+    # m1-interpreter（#81）/ m2-objects（#83）由原生演示承载（kind=native）；其余仍是 iframe 包装（kind=wrapped）
+    kinds = {scene_id: ("native" if scene_id in NATIVE_SCENES else "wrapped") for scene_id in WRAPPED}
     for lab_id, scene_ids in expected.items():
         got = [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED]  # 本工单的包装场景；其余由 #56 / #57 等追加
         assert [s["id"] for s in got] == scene_ids, f"{lab_id} 的包装场景顺序"
-        assert all(s["ok"] and s["kind"] == ("native" if s["id"] in NATIVE_WRAPPED else "wrapped") and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got)
+        assert all(s["ok"] and s["kind"] == kinds[s["id"]] and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got), "包装场景 kind=wrapped；原生演示承载的 kind=native，契约字段相同"
     for lab_id in ("lab-m0", "lab-m5", "lab-m6", "lab-m7"):
         # 包装场景只归 m1–m4；这几个实验室的场景由 #56 / #57 等按注册表追加（不写死有没有）
         assert not [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED], f"{lab_id} 不含本工单的包装场景"

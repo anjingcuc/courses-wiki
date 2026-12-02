@@ -49,7 +49,7 @@
       "id": "w03-b07",
       "kind": "demo",
       "title": "3D 演示：一切皆对象 · 内存空间",
-      "src": "/python/demos/objects.html",
+      "native": "object-space",
       "hint": "在 Python 里数据和行为是绑在一起的：`type(name)` 告诉你它是 str 类的一个对象，`name.upper()` 是对象自带的方法，`name[1:4]` 是切片。逐行执行代码，在 3D 内存空间里看对象诞生、名字绑定、a is b 与 a == b 的区别——可拖拽旋转、点击对象查信息卡。记住两件事：字符串不可变，所有「修改」都返回新串；== 比较值，is 比较身份，判断 None 一律用 is。"
     },
     {

@@ -1,13 +1,15 @@
 /* ============================================================
  * lab-wrapped.js — 七个「包装场景」：演示 + 1 道验证题
  *
- * GDD §11：包装演示的场景 = iframe 演示 + 1 道验证题（奖励要求验证题答对，杜绝「点开即得」）。
+ * GDD §11：包装演示的场景 = 演示（iframe 换肤嵌入 / 原生演示）+ 1 道验证题（奖励要求验证题答对，杜绝「点开即得」）。
  * 每个场景通过 PyQuestLabs.register({ id, scenes }) 追加到 labs.js 预置的实验室里；
  * 题目、选项与解析只在本文件（闭包），注册表只拷贝契约字段。
  *
  * 场景 id 与归属（#53 / #56 / #57 的对接表）
- *   lab-m1 解释器之旅  m1-interpreter   ← /python/demos/interpreter.html
- *   lab-m2 对象空间    m2-objects       ← /python/demos/objects.html
+ *   lab-m1 解释器之旅  m1-interpreter   ← 原生演示 interpreter-pipeline（#81：按 interpreter.html 在游戏内重制，不再嵌 iframe；
+ *                                        kind="native"。旅程 W01 仍嵌入原件，不在该工单范围）
+ *   lab-m2 对象空间    m2-objects       ← 原生演示 object-space（#83：按 objects.html 在游戏内重制，不再嵌 iframe；
+ *                                        kind="native"。原生演示在游戏自己的三维内存空间里逐条执行语句）
  *                      m2-base64        ← 原生演示 base64-encoder（#82：按 base64.html 在游戏内重制，不再嵌 iframe；
  *                                        kind="native"）
  *   lab-m3 爬虫靶场    m3-selectors     ← /python/demos/crawler-web-bp.html（加载后滚到 #sc-selectors 工作台）
@@ -178,7 +180,7 @@
     scenes: [wrapped({
       id: "m1-interpreter",
       title: "编译 vs 解释流水线",
-      src: "python/demos/interpreter.html",
+      native: "interpreter-pipeline", // #81：原生演示（native-interpreter.js），不再嵌 interpreter.html
       frameTitle: "交互演示 · 编译 vs 解释",
       brief: "同一段「向世界问好」沿两条路线走 8 步。点「播放」或「下一步 →」，盯住右侧 Python 路线：hello.py 在被执行之前先变成了什么、.pyc 又是干什么用的。走完 0 → 8 全部步骤再来答题。",
       hint: "回看第 2 步：右侧的 .pyc 只是缓存；真正逐条取指执行的是第 3 步的 PVM。",
@@ -202,9 +204,9 @@
       wrapped({
         id: "m2-objects",
         title: "名字绑定与 is / ==",
-        src: "python/demos/objects.html",
+        native: "object-space", // #83：原生演示（native-objects.js），不再嵌 objects.html
         frameTitle: "交互演示 · 一切皆对象",
-        brief: "在 3D 内存空间里逐行执行 objects_demo.py：点「下一步 →」走到 b = a，数一数绿色的字符串对象有几个、名字 a 和 b 各连向哪里；再走到最后两行 a == e, a is e，看 e 连到的是老对象还是新对象。8 行全部走完再来答题。",
+        brief: "在 3D 内存空间里逐条执行语句：点预设「a = \"hello\"」看绿色多面体诞生、名字 a 连过去；再点「b = a」，数一数绿色的字符串对象有几个、名字 a 和 b 各连向哪里；然后点「a = \"world\"」看 a 的线怎么换、b 还连着谁；最后点「c = \"hello\"」，对比「a is c」与「a == c」的判定芯片——拖拽或用视角按钮旋转，点对象查信息卡。做完再来答题。",
         hint: "回看 b = a 那一步的说明：两个名字、一个对象——赋值不创建新对象。",
         question: {
           q: "执行 b = a 之后，下列说法正确的是？",

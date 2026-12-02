@@ -2,9 +2,9 @@
 
 通用皮肤模块 PyQuestSkin：同源 iframe 加载后注入 style[data-pq-skin]——游戏调色（.pq-root 的 --pq-*）
 覆盖页面自己的设计 token 与硬编码色、字体、按钮/输入样式、隐藏页眉与回链、羊皮纸底色；外层用去边框的
-游戏容器（标题 + 地区色 + 展开）包住。5 个嵌入演示（课程旅程 demo 节拍 + 实验室包装场景）与迷你运行场
-宿主页全部走同一模块（rag.html 自 #74、base64.html 自 #82 起改为原生演示，见 test_27_native_rag.py / test_30_native_base64.py）；
-演示原件与 pyv2 组件不改一行。
+游戏容器（标题 + 地区色 + 展开）包住。4 个嵌入演示（课程旅程 demo 节拍 + 实验室包装场景）与迷你运行场
+宿主页全部走同一模块（rag.html 自 #74、objects.html 自 #83、base64.html 自 #82 起改为原生演示，见 test_27_native_rag.py /
+test_32_native_objects.py / test_30_native_base64.py）；演示原件与 pyv2 组件不改一行。
 
 接缝（seam 1）：对构建后的 site/ 以真实 /courses-wiki/ 前缀在真实浏览器中驱动，断言玩家可见的 UI——
 iframe 文档里的 style[data-pq-skin]、计算后的底色 / 主按钮色落在游戏调色板内、页眉与回链不可见、
@@ -172,14 +172,14 @@ def test_journey_demo_is_skinned_in_a_frameless_game_container(pyquest_page: Pag
     assert int(pyquest_page.locator(f"{GAME} [data-pq-coin-value]").inner_text()) == 0, "看演示、展开都不发金币"
 
 
-# ---------------------------------------------------------------- 5 个嵌入演示：旅程 demo 节拍 + 实验室包装场景
-# （rag.html 自 #74 起改为原生演示 rag-retrieval；base64.html 自 #82 起改为原生演示 base64-encoder，
-#   见 test_27_native_rag.py / test_30_native_base64.py）
+# ---------------------------------------------------------------- 4 个嵌入演示：旅程 demo 节拍 + 实验室包装场景
+# （rag.html 自 #74 起改为原生演示 rag-retrieval；objects.html 自 #83 起改为原生演示 object-space；
+#   base64.html 自 #82 起改为原生演示 base64-encoder，见 test_27_native_rag.py / test_32_native_objects.py /
+#   test_30_native_base64.py）
 
 # 每页的宿主：旅程（周 + 解锁所需档案）或实验室包装场景（档案 + lab / scene id）
 HOSTS = {
     "interpreter.html": dict(journey="w01", fixture=None),
-    "objects.html": dict(journey="w03", fixture="archive-w01-w02-done.json"),
     "w07-visualization-lab.html": dict(journey="w07", fixture="archive-w01-w08-done.json"),
     "w07-venv-lab.html": dict(journey="w07", fixture="archive-w01-w08-done.json"),
     "crawler-web-bp.html": dict(lab="lab-m3", scene="m3-selectors", fixture="archive-w01-w08-done.json"),
@@ -187,7 +187,6 @@ HOSTS = {
 # 每页必须消失的页眉 / 回链，以及一个主控件换肤后应有的计算色（游戏调色板里的已知色；属性名随控件而定）
 EXPECT = {
     "interpreter.html": dict(hide=[".top"], control=(".ctrl button.primary", "background-color", GOLD)),
-    "objects.html": dict(hide=[".top"], control=(".ctrls button.primary", "background-color", GOLD)),
     "w07-visualization-lab.html": dict(hide=[".lab-header"], control=(".btn.primary", "background-color", "rgb(43, 123, 191)")),  # 港口渔村地区色
     "w07-venv-lab.html": dict(hide=[".lab-header"], control=(".btn.primary", "background-color", "rgb(107, 63, 160)")),  # 王城靛
     "crawler-web-bp.html": dict(hide=[".reader-hero", ".reader-back"], control=(".pg-tag", "color", "rgb(43, 123, 191)")),  # 工作台标签 = 地区色
@@ -201,7 +200,7 @@ def open_demo(page: Page, pyquest_url: str, name: str) -> tuple[Locator, Locator
     if "journey" in spec:
         week = spec["journey"]
         data = journey(week)
-        index, beat = next((i, b) for i, b in enumerate(data["beats"]) if b["kind"] == "demo" and b["src"].split("?")[0].endswith(name))
+        index, beat = next((i, b) for i, b in enumerate(data["beats"]) if b["kind"] == "demo" and b.get("src", "").split("?")[0].endswith(name))  # 原生 demo 节拍没有 src
         region = open_journey(page, week)
         region.locator("[data-pq-journey-tick]").nth(index).click()
         host = region.locator(f"[data-pq-beat='{beat['id']}'] [data-pq-skin-host='demo']")
@@ -213,7 +212,7 @@ def open_demo(page: Page, pyquest_url: str, name: str) -> tuple[Locator, Locator
 
 @pytest.mark.parametrize("name", list(HOSTS))
 def test_embedded_demo_is_skinned_with_the_game_palette(pyquest_page: Page, pyquest_url: str, name: str) -> None:
-    """5 个嵌入演示逐一：皮肤容器（工具条）接替 iframe；iframe 文档里 style[data-pq-skin] 就绪后，页眉与回链
+    """4 个嵌入演示逐一：皮肤容器（工具条）接替 iframe；iframe 文档里 style[data-pq-skin] 就绪后，页眉与回链
     不可见、底色是羊皮纸（不是页面自带的 #fff / #f8fafc / #f4f7fb）、文字是墨色、主按钮换到游戏调色板
     （pyv2 页日落金；W07 两页用地区色 / 王城靛；爬虫页的预设芯片透出羊皮纸）。每页一张截图。"""
     expect_spec = EXPECT[name]

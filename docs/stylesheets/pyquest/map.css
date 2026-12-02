@@ -8,7 +8,7 @@
 /* ---------- 地图区域与工具条（工具条的木 / 钢表面与钢板按钮在 chrome.css） ---------- */
 .pq-map {
   overflow: hidden;
-  background: var(--pq-map-sea);
+  background: var(--pq-map-sea); /* 深海色（token --pq-map-sea）：与 SVG 浮雕的海面同色，总览留白处不突兀 */
 }
 .pq-map__bar {
   position: absolute;
@@ -56,6 +56,43 @@
 @keyframes pq-cloud-drift {
   from { transform: translateX(-36px); }
   to { transform: translateX(36px); }
+}
+
+/* ---------- SVG 浮雕降级（#69）的「生命感」：河面高光流动、篝火摇曳、炊烟上升、灯塔光束扫动 ----------
+   全部是 CSS 动画：动效减弱（系统偏好或用户开关）时 base.css 关掉全部动画，浮雕本身（面、色阶、阴影）仍完整。 */
+.pq-relief__river-highlight {
+  animation: pq-river-flow 3.2s linear infinite;
+}
+@keyframes pq-river-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -360; } /* 短划周期 70 + 110 = 180，两周期无缝 */
+}
+.pq-relief__flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: pq-flame-flicker 0.9s ease-in-out infinite alternate;
+}
+@keyframes pq-flame-flicker {
+  from { transform: scale(1, 1) skewX(0deg); }
+  to { transform: scale(0.9, 1.1) skewX(-5deg); }
+}
+.pq-relief__smoke {
+  transform-box: fill-box;
+  animation: pq-smoke-rise 4s ease-out infinite;
+}
+@keyframes pq-smoke-rise {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  20% { opacity: 0.5; }
+  100% { transform: translateY(-72px) scale(1.5); opacity: 0; }
+}
+.pq-relief__beam {
+  transform-box: fill-box;
+  transform-origin: 0% 50%; /* 楔尖 = 灯室 */
+  animation: pq-beam-sweep 7s ease-in-out infinite alternate;
+}
+@keyframes pq-beam-sweep {
+  from { transform: rotate(-38deg); }
+  to { transform: rotate(38deg); }
 }
 
 /* ---------- 关卡节点叠层（HTML，不随大陆缩放） ---------- */

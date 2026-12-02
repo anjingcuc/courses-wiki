@@ -21,14 +21,16 @@
  *     header.sl-top 隐藏，body/全屏底色羊皮纸）、浮动 button[data-pq-deck-back]「返回游戏」
  *     （挂在 .pyv2-slides 内，全屏时仍可见）、Esc 转发关闭、课件内链接不在 iframe 内导航。
  *     跨源（课件被导航到别处）时不注入。顶栏 tab 的 aria-selected 随弹层同步；关闭后全部 false。
- *   PyQuestDeck.skinCss(accent, palette) → 皮肤样式文本（纯函数）
+ *   PyQuestDeck.skinCss(accent, palette) → 皮肤样式文本（纯函数；即 PyQuestSkin.css("deck", …)——
+ *     #71 起皮肤 CSS 与调色读取都在通用皮肤模块 skin.js，本文件只保留课件弹层与「返回游戏」等课件专属行为）
  *
  * 迷你运行场
  *   hooks.after("showJourneyBeat", { game, id, journey, index, beat, article })：
  *     playground 节拍的 div[data-pq-playground-placeholder] 换成
- *     div.pq-beat__playground[data-pq-playground=beat.id] > iframe.pq-playground__frame
- *       [data-pq-playground-host=beat.id][src=站点根 + pyquest/lab/playground.html?id=beat.id]
- *     放在 pre.pq-beat__code 之前（只读代码保留为复制源）。
+ *     div.pq-beat__playground[data-pq-playground=beat.id] > div.pq-skin[data-pq-skin-host=playground]
+ *       > iframe.pq-playground__frame[data-pq-playground-host=beat.id][src=站点根 + pyquest/lab/playground.html?id=beat.id]
+ *     放在 pre.pq-beat__code 之前（只读代码保留为复制源）；宿主页同源加载后由 PyQuestSkin 注入
+ *     无框皮肤（kind: playground，不建工具条——组件自带标题条）。
  *   握手：宿主页 DOMContentLoaded 后 postMessage({type:'pq-playground-ready', id})；
  *     游戏回传 {type:'pq-playground', id, code, expect, title}（targetOrigin = 本站源），
  *     iframe load 时也补发一次；宿主页 1.5s 内没收到则按 ?id= 读旅程 JSON 兜底。
@@ -49,104 +51,23 @@
   var READY = "pq-playground-ready";
   var SEND = "pq-playground";
 
-  /* ---------- 调色 ---------- */
+  /* ---------- 调色（#71：皮肤 CSS 与调色读取都在 skin.js，这里只做转发；加载顺序上 skin.js 在本文件之后，所以调用时才取） ---------- */
 
-  // GDD §14 调色兜底：正常从 .pq-root 的 --pq-* token 读取（base.css 是单一事实源）
-  var FALLBACK = {
-    parchment: "#f3e7c9", parchmentDeep: "#e8d5a8", ink: "#2b1d0e",
-    forest: "#2f6b3a", gold: "#e3a33b", rock: "#8a7a66", danger: "#b23a3a", camp: "#e07a2f",
-  };
-  // 羊皮纸家族里 token 表没有的几档：卡纸（比羊皮纸亮一档）、金线褐、墨的弱化档、王城靛（GDD §2）
-  var PAPER = "#fbf4e3", BORDER = "#d9c79c", BORDER_2 = "#b89f6a", MUTED = "#6b5a42", INDIGO = "#6b3fa0", INDIGO_DEEP = "#56328a";
+  var CAMP = "#e07a2f"; // 关卡缺地区信息时的强调色兜底（GDD §2 启程营地）
 
   function palette() {
-    var root = document.querySelector(".pq-root");
-    var cs = root ? window.getComputedStyle(root) : null;
-    function pick(token, fallback) {
-      var v = cs ? cs.getPropertyValue(token).trim() : "";
-      return /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : fallback;
-    }
-    return {
-      parchment: pick("--pq-parchment", FALLBACK.parchment),
-      parchmentDeep: pick("--pq-parchment-deep", FALLBACK.parchmentDeep),
-      ink: pick("--pq-ink", FALLBACK.ink),
-      forest: pick("--pq-forest", FALLBACK.forest),
-      gold: pick("--pq-gold", FALLBACK.gold),
-      rock: pick("--pq-rock", FALLBACK.rock),
-      danger: pick("--pq-danger", FALLBACK.danger),
-    };
-  }
-
-  function hexToRgb(hex) {
-    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-    return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [0, 0, 0];
-  }
-  function shade(hex, factor) { // 变暗：强调色的 deep 档
-    return "#" + hexToRgb(hex).map(function (c) { return Math.round(c * factor).toString(16).padStart(2, "0"); }).join("");
-  }
-  function rgba(hex, alpha) {
-    var rgb = hexToRgb(hex);
-    return "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," + alpha + ")";
+    var skin = window.PyQuestSkin;
+    return skin ? skin.palette() : null;
   }
   function accentOf(view) {
-    return (view && view.region && /^#[0-9a-f]{6}$/i.test(view.region.accent || "") && view.region.accent.toLowerCase()) || FALLBACK.camp;
+    return (view && view.region && /^#[0-9a-f]{6}$/i.test(view.region.accent || "") && view.region.accent.toLowerCase()) || CAMP;
   }
-
   // 课件 CSS（pyv2.css）:root 的 20 个 token 全部覆盖；pyv2.css 里写死的白/蓝也一并落到羊皮纸与墨
   function skinCss(accent, p) {
-    var deep = shade(accent, 0.72);
-    var body = "body.sl-page,.pyv2-slides:fullscreen";
-    return [
-      ":root{",
-      "--pyv2-bg:" + p.parchment + ";",
-      "--pyv2-bg-soft:" + p.parchmentDeep + ";",
-      "--pyv2-surface:" + PAPER + ";",
-      "--pyv2-surface-2:" + p.parchmentDeep + ";",
-      "--pyv2-border:" + BORDER + ";",
-      "--pyv2-border-2:" + BORDER_2 + ";",
-      "--pyv2-sky:" + accent + ";",
-      "--pyv2-sky-deep:" + deep + ";",
-      "--pyv2-violet:" + INDIGO + ";",
-      "--pyv2-violet-deep:" + INDIGO_DEEP + ";",
-      "--pyv2-green:" + p.forest + ";",
-      "--pyv2-red:" + p.danger + ";",
-      "--pyv2-amber:" + p.gold + ";",
-      "--pyv2-text:" + p.ink + ";",
-      "--pyv2-body:" + p.ink + ";",
-      "--pyv2-muted:" + MUTED + ";",
-      "--pyv2-muted-2:" + p.rock + ";",
-      "--pyv2-grad:linear-gradient(92deg, " + accent + ", " + p.gold + ");",
-      "--pyv2-radius:14px;",
-      '--pyv2-font-mono:"JetBrains Mono","Fira Mono",ui-monospace,"Cascadia Code",Consolas,monospace;',
-      "}",
-      "header.sl-top{display:none !important;}", // 课件自带头部：周次/站内导航由游戏接管
-      ".pyv2-slides{height:100vh !important;}", // 头部隐藏后课件铺满
-      body + "{background:" + p.parchment + ";}",
-      ".pyv2-slides section.slide::-webkit-scrollbar-thumb{background:" + BORDER_2 + ";}",
-      ".slide code{background:" + rgba(accent, 0.12) + ";color:" + deep + ";}",
-      ".slide table th{background:" + rgba(accent, 0.1) + ";color:" + deep + ";}",
-      ".slide table tr:nth-child(even) td{background:" + rgba(p.ink, 0.035) + ";}",
-      ".slide .scard,.flowline .node,.slide .demo-frame,.slide.cover .meta span,.slide .ext-svg{background:" + PAPER + ";}",
-      ".slide .scard:hover{border-color:" + rgba(accent, 0.4) + ";}",
-      ".slide .scard .tag,.slide .lab{color:" + deep + ";background:" + rgba(accent, 0.12) + ";}",
-      ".slide .scard .tag.v{color:" + INDIGO_DEEP + ";background:" + rgba(INDIGO, 0.12) + ";}",
-      ".slide .scard .tag.g{color:" + p.forest + ";background:" + rgba(p.forest, 0.12) + ";}",
-      ".slide .scard .tag.r{color:" + p.danger + ";background:" + rgba(p.danger, 0.1) + ";}",
-      ".slide.cover .meta span,.flowline .node{color:" + MUTED + ";}",
-      ".flowline .node.hot{border-color:" + accent + ";color:" + deep + ";background:" + rgba(accent, 0.1) + ";}",
-      ".flowline .arrow{color:" + p.rock + ";}",
-      ".slide .demo-frame .frame-tag{color:" + deep + ";background:" + rgba(PAPER, 0.92) + ";border-color:" + rgba(accent, 0.35) + ";}",
-      ".slide pre{background:" + p.ink + ";color:" + p.parchment + ";}", // 代码块：墨底羊皮纸字
-      ".slide pre .c{color:" + rgba(p.parchment, 0.55) + ";}",
-      ".sl-bar{background:" + rgba(PAPER, 0.94) + ";}",
-      ".pq-deck-back{position:absolute;left:16px;bottom:18px;z-index:32;min-height:38px;padding:0 18px;border-radius:999px;" +
-        "border:1.5px solid " + p.ink + ";background:" + p.parchment + ";color:" + p.ink + ";" +
-        'font:600 14px/1 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 24px ' + rgba(p.ink, 0.18) + ";}",
-      ".pq-deck-back:hover{background:#fff;}",
-      ".pq-deck-back:focus-visible{outline:3px solid " + p.gold + ";outline-offset:2px;}",
-    ].join("\n");
+    var skin = window.PyQuestSkin;
+    if (!skin) { console.error("[pyquest] skin.js 未加载：课件皮肤不可用"); return ""; }
+    return skin.css("deck", { accent: accent, palette: p || palette() });
   }
-
   /* ---------- 完整课件弹层 ---------- */
 
   var seq = 0;
@@ -393,7 +314,12 @@
     frame.className = "pq-beat__frame pq-playground__frame";
     frame.setAttribute("data-pq-playground-host", beat.id);
     frame.title = "迷你运行场：" + (beat.title || "运行场");
-    host.appendChild(frame);
+    // 换肤（#71）：无框代码面板——皮肤容器不建工具条（组件自带标题条），宿主页同源加载后注入；
+    // 地区色由皮肤模块从 section 的 --pq-accent 读取。皮肤模块缺失时退回裸 iframe。
+    var skin = window.PyQuestSkin && typeof PyQuestSkin.apply === "function"
+      ? PyQuestSkin.apply(frame, { kind: "playground", page: HOST_PATH, title: frame.title, toolbar: false })
+      : null;
+    host.appendChild(skin ? skin.el : frame);
 
     var placeholder = article.querySelector("[data-pq-playground-placeholder]");
     var code = article.querySelector("pre.pq-beat__code");

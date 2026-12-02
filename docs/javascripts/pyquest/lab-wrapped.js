@@ -21,6 +21,9 @@
  *
  * 草稿（每个场景一份，记入 archive.labs[lab].drafts[sceneId]）
  *   { order: number[4], selected: number|null }   order = 展示位 → 选项下标 的排列（档案种子洗出，可复现）
+ *
+ * 换肤（#71）：iframe 经 PyQuestSkin.apply 包进 div.pq-skin[data-pq-skin-host=demo]（工具条 + 展开），
+ * 同源加载后注入游戏皮肤；容器是操作区（.pq-lab-scene__challenge）的 flex 子项，样式在 skin.css。
  * ============================================================ */
 (function () {
   "use strict";
@@ -76,6 +79,11 @@
     iframe.src = Core.siteRoot + data.src;
     iframe.setAttribute("allowfullscreen", "");
     iframe.setAttribute("allow", "fullscreen");
+    // 换肤（#71）：先于下面的定位监听注册——load 时皮肤先注入，定位按换肤后的布局算（页眉隐藏会改变滚动位置）；
+    // 地区色由皮肤模块从场景 section 的 --pq-accent 读取。皮肤模块缺失时退回裸 iframe。
+    var skin = window.PyQuestSkin && typeof PyQuestSkin.apply === "function"
+      ? PyQuestSkin.apply(iframe, { kind: "demo", page: data.src, title: data.frameTitle })
+      : null;
     // 不用 #fragment 定位：浏览器的原生片段滚动会穿过 iframe 把游戏自己的 overflow:hidden 容器也滚走；
     // 改为同源加载后在 iframe 内部滚到目标场景，并把游戏容器的 scrollTop 归零兜底
     iframe.addEventListener("load", function () {
@@ -90,7 +98,7 @@
       var top = target.getBoundingClientRect().top + (win && (win.scrollY || win.pageYOffset) || 0);
       if (win && typeof win.scrollTo === "function") win.scrollTo(0, Math.max(0, top));
     });
-    frame.challenge.appendChild(iframe);
+    frame.challenge.appendChild(skin ? skin.el : iframe);
 
     // 题序：草稿里有就沿用（刷新后不变），否则用档案种子洗一次并立刻记入草稿（尚未选择也保留顺序）
     var draft = game.state.labs[lab.id].drafts[scene.id];

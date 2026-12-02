@@ -1,0 +1,208 @@
+/* ============================================================
+ * skin.css — 换肤容器（#71，skin.js）：去边框的游戏容器 + 工具条 + 「展开」弹层
+ * 规则只挂在 .pq-root 下；iframe 文档里的皮肤（token / 字体 / 按钮 / 页眉）由 skin.js 注入，不在这里。
+ * 容器接替 iframe 成为布局子项：旅程 demo 的网格列、实验室操作区的 flex 子项、运行场节拍；
+ * 各处原本写给 iframe 的尺寸规则（16:9、撑满、420px）在这里落到容器内的 iframe 上。
+ * ============================================================ */
+
+/* ---------- 容器与工具条 ---------- */
+.pq-root .pq-skin {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 14px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: var(--pq-parchment);
+  box-shadow: 0 10px 28px rgba(43, 29, 14, 0.18);
+  overflow: hidden;
+}
+.pq-root .pq-skin__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--pq-gold-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), transparent), var(--pq-parchment);
+}
+.pq-root .pq-skin__accent {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--pq-ink);
+  background: var(--pq-accent, var(--pq-camp));
+  box-shadow: inset -2px -2px 0 rgba(43, 29, 14, 0.18); /* 左上光源的内高光 */
+}
+.pq-root .pq-skin__title {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--pq-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pq-root .pq-skin__expand {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.pq-root .pq-skin__frame {
+  position: relative;
+  flex: 1 1 auto; /* 容器有确定高度（实验室操作区）时撑满；旅程里容器由 iframe 的 16:9 决定高度 */
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.pq-root .pq-skin__frame > iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: var(--pq-parchment); /* 加载中也是羊皮纸，不闪深色 */
+}
+.pq-root .pq-skin__frame > iframe:focus-visible {
+  outline: 3px solid var(--pq-gold);
+  outline-offset: -3px;
+}
+
+/* ---------- 旅程 demo 节拍：容器是网格第一列，iframe 仍是 16:9 ---------- */
+.pq-root .pq-beat__demo .pq-skin iframe.pq-beat__frame {
+  aspect-ratio: 16 / 9;
+  max-height: 560px;
+}
+
+/* ---------- 实验室包装场景：容器是操作区的 flex 子项，撑满高度 ---------- */
+.pq-root .pq-lab-scene__challenge .pq-skin {
+  flex: 1;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.pq-root .pq-lab-scene__challenge .pq-skin iframe.pq-lab-demo {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+/* ---------- 运行场：无框代码面板（组件自带标题条），无工具条、无边框 ---------- */
+.pq-root .pq-skin--playground {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.pq-root .pq-beat__frame.pq-playground__frame,
+.pq-root .pq-skin--playground iframe.pq-playground__frame {
+  height: 420px;
+  aspect-ratio: auto;
+  max-height: none;
+  border: 0;
+  background: var(--pq-parchment);
+}
+@media (max-width: 700px) {
+  .pq-root .pq-beat__frame.pq-playground__frame,
+  .pq-root .pq-skin--playground iframe.pq-playground__frame {
+    height: 440px;
+  }
+}
+
+/* ---------- 「展开」弹层：宽弹层，不随舞台缩放，铺满可用高度 ---------- */
+.pq-root .pq-modal.pq-modal--skin {
+  width: min(1440px, 100%);
+  height: 100%;
+  padding: 14px 18px 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pq-root .pq-modal--skin h2.pq-modal__title {
+  margin-bottom: 10px;
+  font-size: 18px;
+  line-height: 1.4;
+}
+.pq-root .pq-modal--skin .pq-modal__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pq-root .pq-modal--skin .pq-modal__actions {
+  margin-top: 10px;
+}
+.pq-root .pq-skin--expanded {
+  flex: 1;
+  min-height: 0;
+  box-shadow: none;
+}
+.pq-root .pq-skin--expanded iframe {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---------- 原生演示容器（native.js，#71）：外壳复用 .pq-skin / .pq-skin__bar ---------- */
+.pq-root .pq-native__status {
+  display: none;
+}
+.pq-root .pq-native[data-pq-native-state="loading"] .pq-native__status,
+.pq-root .pq-native[data-pq-native-state="error"] .pq-native__status {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  padding: 16px 20px;
+  text-align: center;
+}
+.pq-root .pq-native[data-pq-native-state="loading"] .pq-native__stage,
+.pq-root .pq-native[data-pq-native-state="error"] .pq-native__stage {
+  display: none;
+}
+.pq-root .pq-native__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 420px;
+  padding: 16px 18px 18px;
+}
+.pq-root .pq-native__bar .pq-btn {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.pq-root .pq-native__bar .pq-native__reset {
+  margin-left: auto; /* 标题占满，重置 / 展开 靠右 */
+}
+.pq-root .pq-native__bar .pq-native__title {
+  flex: 0 1 auto;
+}
+.pq-root .pq-native__bar [hidden] {
+  display: none;
+}
+/* 「展开」弹层里的实例：撑满弹层正文，不再套一层边框 */
+.pq-root .pq-native-modal {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.pq-root .pq-native-modal .pq-native {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.pq-root .pq-native-modal .pq-native__stage {
+  min-height: 0;
+}

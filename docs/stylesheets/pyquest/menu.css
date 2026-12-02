@@ -12,16 +12,17 @@
   padding: 40px;
   text-align: center;
   background:
-    radial-gradient(ellipse at 50% 110%, rgba(224, 122, 47, 0.22), transparent 55%),
-    radial-gradient(ellipse at 50% -10%, rgba(58, 167, 184, 0.16), transparent 50%);
+    radial-gradient(ellipse at 50% 110%, color-mix(in srgb, var(--pq-camp) 22%, transparent), transparent 55%),
+    radial-gradient(ellipse at 50% -10%, color-mix(in srgb, var(--pq-river) 16%, transparent), transparent 50%);
 }
+/* 标题：古铜金字浮雕（gold-ink 在羊皮纸上达 AA；高光在上、暗边在下） */
 .pq-root h1.pq-menu__title {
   font-size: 88px;
   font-weight: 800;
   letter-spacing: 0.14em;
   line-height: 1.1;
-  color: var(--pq-ink);
-  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.6);
+  color: var(--pq-gold-ink);
+  text-shadow: 0 1px 0 color-mix(in srgb, var(--pq-white) 60%, transparent), 0 -1px 0 var(--pq-brass);
 }
 .pq-root p.pq-menu__subtitle {
   margin: 8px 0 36px;
@@ -29,11 +30,12 @@
   letter-spacing: 0.08em;
   color: var(--pq-ink-soft);
 }
+/* 操作板是木 / 钢 chrome 板（chrome.css），按钮坐在板上 */
 .pq-menu__actions {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  width: 320px;
+  width: 340px;
 }
 .pq-menu__actions .pq-btn {
   min-height: 50px;
@@ -117,7 +119,7 @@
   padding: 8px 14px;
   border: 1px solid var(--pq-gold-line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
 }
 .pq-root .pq-archive__row dt {
   color: var(--pq-ink-soft);
@@ -143,7 +145,7 @@
   padding: 12px 14px;
   border: 1px solid var(--pq-gold-line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
 }
 .pq-switch__input {
   flex: none;
@@ -183,7 +185,7 @@
   padding: 12px 14px;
   border: 1px solid var(--pq-gold-line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
 }
 .pq-root p.pq-settings__legend {
   font-weight: 600;
@@ -205,7 +207,7 @@
   padding: 4px 14px 4px 8px;
   border-radius: 12px;
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--pq-white) 55%, transparent);
   color: var(--pq-ink);
   font: inherit;
   font-size: 15px;
@@ -213,7 +215,7 @@
   transition: background 0.12s ease, border-color 0.12s ease;
 }
 .pq-skin-choice:hover {
-  background: #fff;
+  background: var(--pq-white);
 }
 .pq-skin-choice svg.pq-skin-choice__icon {
   width: 30px;
@@ -228,16 +230,9 @@
 }
 .pq-skin-choice.is-active {
   border-color: var(--pq-forest);
-  background: rgba(47, 107, 58, 0.12);
+  background: color-mix(in srgb, var(--pq-forest) 12%, transparent);
 }
 .pq-root .pq-skin-choice.is-active .pq-skin-choice__state {
   color: var(--pq-forest);
   font-weight: 600;
-}
-
-/* ---------- 地图占位（T03 接管） ---------- */
-.pq-map__bar {
-  display: flex;
-  gap: 12px;
-  padding: 16px 20px;
 }

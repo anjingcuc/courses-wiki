@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
-from test_08_map import GAME, cleared_level, node, read_view, wait_view_settled
+from test_08_map import GAME, cleared_level, node, read_view
 from test_09_trial import ARCHIVE_KEY, base_archive, back_to_map, enter_trial, play, settle, start_game as start_game_motion
 from test_11_map3d import CANVAS, INSTRUMENT_WEBGL, enter_map_webgl, map3d, open_game, wait_camera_settled
 
@@ -97,12 +97,13 @@ def copy_checkpoint(source: Path) -> Path | None:
 
 
 def test_sky_dome_and_painted_cloud_layer_exist_and_load_after_first_paint(pyquest_page: Page, pyquest_url: str) -> None:
-    """磁盘：一张 2048×1024 带 alpha 的手绘云层 WebP ≤ 600 KB + 清单；运行时：穹顶与云层在场景挂好时就存在
-    （程序化云团），云层贴图只在首帧之后才请求，到位后替换为手绘云（高配 512×256 上传，显存总账 ≤ 6 MB）。"""
+    """磁盘：一张 2048×1024 带 alpha 的手绘云层 WebP（≤ 清单预算 370 KB，全部美术资产 ≤ 2.5 MB 总账之内）+ 清单；
+    运行时：穹顶与云层在场景挂好时就存在（程序化云团），云层贴图只在首帧之后才请求，到位后替换为手绘云
+    （高配 512×256 上传，显存总账 ≤ 6 MB）。"""
     manifest = json.loads((SKY_ASSETS / "manifest.json").read_text(encoding="utf-8"))
     data = (SKY_ASSETS / manifest["file"]).read_bytes()
     assert webp_info(data) == (2048, 1024, True), webp_info(data)
-    assert len(data) <= 600 * 1024, f"云层 {len(data) / 1024:.0f} KB 超 600 KB"
+    assert manifest["budgetBytes"] <= 600 * 1024 and len(data) <= manifest["budgetBytes"], f"云层 {len(data) / 1024:.0f} KB 超预算 {manifest['budgetBytes']}"
     assert manifest["bytes"] == len(data) and manifest["source"] in ("libtv", "procedural"), manifest
 
     page = pyquest_page

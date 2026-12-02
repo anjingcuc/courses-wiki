@@ -17,8 +17,10 @@ make_materials.py 同一套两条路：
         [--out docs/pyquest/assets/sky] [--cache <原始 PNG 缓存目录>] [--project <libtv 画布 uuid>]
     uv run --with pillow --with numpy python scripts/pyquest/make_sky.py --check   # 校验清单、尺寸、alpha 与预算
 
-体积：文件 ≤ 600 KB；运行时按清单 gpuSize 缩小后上传（高配 512×256 = 0.5 MB 显存，低配再减半），
-显存总账（含 7 张手绘材质）仍 ≤ 6 MB。
+体积：文件 ≤ 370 KB（全部美术资产 ≤ 2.5 MB 的总账里，材质之后只剩这么多）；运行时按清单 gpuSize 缩小后上传
+（高配 512×256 = 0.5 MB 显存，低配再减半），显存总账（含 7 张手绘材质）仍 ≤ 6 MB。
+缓存：模型原始 PNG 放在 --cache（默认 ~/.cache/pyquest-sky，不进仓库）；再跑时直接用缓存重新抠图 / 编码，
+--regenerate 才重新出图。
 """
 
 from __future__ import annotations
@@ -40,7 +42,7 @@ WIDTH, HEIGHT = 2048, 1024
 GPU_SIZE = (512, 256)
 TILE = 2048  # 运行时一张云图覆盖的大陆单位（与像素 1:1；云团 ≈ 200–500 单位宽）
 DRIFT = (9.0, 1.5)  # 云层漂移速度（大陆单位 / 秒）：自西向东、略向南
-BUDGET_BYTES = 600 * 1024
+BUDGET_BYTES = 370 * 1024  # 全部美术资产 ≤ 2.5 MB（GDD §14，test_13_assets 守卫）：材质 507 KB + 底图 / 字体 / 皮肤后只剩这么多
 QUALITY = 80
 KEY_HEX = "#7fb8d8"
 PROMPT = (
@@ -182,31 +184,37 @@ def write_manifest(out_dir: Path, size: int, source: str, quality: int, generate
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def run(mode: str, out_dir: Path, cache: Path, project: str | None) -> None:
+def run(mode: str, out_dir: Path, cache: Path, project: str | None, regenerate: bool = False) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     source = "procedural"
     rgba = None
     if mode == "procedural":
         rgba = procedural()
     else:
-        use_libtv = libtv_available()
-        if not use_libtv:
-            print("libtv CLI 不可用 → 程序化兜底")
+        cached = cache / "sky-clouds.png"
+        if cached.is_file() and not regenerate:
+            print(f"[sky] 用缓存的模型原图 {cached}（--regenerate 可重新出图）")
+            rgba = chroma_key(np.asarray(Image.open(cached).convert("RGB").resize((WIDTH, HEIGHT), Image.LANCZOS), np.float32) / 255)
+            source = "libtv"
         else:
-            try:
-                project = ensure_project(project)
-                t0 = time.time()
-                print("[sky] libtv 生成中 …", flush=True)
-                path = generate(project, cache)
-                if path is None:
-                    print("  生成失败 → 程序化兜底")
-                else:
-                    img = Image.open(path).convert("RGB").resize((WIDTH, HEIGHT), Image.LANCZOS)
-                    rgba = chroma_key(np.asarray(img, np.float32) / 255)
-                    source = "libtv"
-                    print(f"  {path.stat().st_size // 1024} KB，{time.time() - t0:.0f}s")
-            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-                print(f"libtv 画布不可用（{error}）→ 程序化兜底")
+            use_libtv = libtv_available()
+            if not use_libtv:
+                print("libtv CLI 不可用 → 程序化兜底")
+            else:
+                try:
+                    project = ensure_project(project)
+                    t0 = time.time()
+                    print("[sky] libtv 生成中 …", flush=True)
+                    path = generate(project, cache)
+                    if path is None:
+                        print("  生成失败 → 程序化兜底")
+                    else:
+                        img = Image.open(path).convert("RGB").resize((WIDTH, HEIGHT), Image.LANCZOS)
+                        rgba = chroma_key(np.asarray(img, np.float32) / 255)
+                        source = "libtv"
+                        print(f"  {path.stat().st_size // 1024} KB，{time.time() - t0:.0f}s")
+                except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                    print(f"libtv 画布不可用（{error}）→ 程序化兜底")
         if rgba is None:
             rgba = procedural()
     processed = make_seamless(rgba)
@@ -256,11 +264,12 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--cache", type=Path, default=Path.home() / ".cache" / "pyquest-sky", help="模型原始 PNG 的缓存目录（不进仓库）")
     parser.add_argument("--project", help="libtv 画布 uuid（缺省新建一张）")
+    parser.add_argument("--regenerate", action="store_true", help="忽略缓存的模型原图，重新用 libtv 出图")
     parser.add_argument("--check", action="store_true", help="只校验清单、尺寸、alpha 与预算")
     args = parser.parse_args()
     if args.check:
         raise SystemExit(check(args.out))
-    run(args.mode, args.out, args.cache, args.project)
+    run(args.mode, args.out, args.cache, args.project, args.regenerate)
 
 
 if __name__ == "__main__":

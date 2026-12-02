@@ -1,9 +1,9 @@
-"""T16 · 完整课件 + 迷你运行场（#54）
+"""T16 · 完整课件 + 迷你运行场（#54；#72 起完整课件是全窗口模式）
 
-课程旅程的「完整课件」在游戏内弹层（role=dialog）以同源 iframe 打开该周周课件原件，加载后注入
-皮肤（覆盖 20 个 --pyv2-* token 为游戏调色、隐藏课件自带头部、加「返回游戏」）；课件自身的翻页与
-F 全屏可用；打开不计金币、不改旅程完成状态。W07 两个 tab（旅程顶栏 + 弹层内）各打开对应课件。
-运行场节拍由宿主页 docs/pyquest/lab/playground.html 承载 pyv2 运行场组件：代码经 postMessage
+课程旅程的「完整课件」以**全窗口模式**（section.pq-screen.pq-deck-mode，不是弹层；模式契约见 test_26_deck_mode.py）
+通过同源 iframe 打开该周周课件原件，加载后注入皮肤（覆盖 20 个 --pyv2-* token 为游戏调色、隐藏课件自带头部、
+加「返回旅程」）；课件自身的翻页与 F 全屏可用；打开不计金币、不改旅程完成状态。W07 两个 tab（旅程顶栏 + 模式内）
+各打开对应课件。运行场节拍由宿主页 docs/pyquest/lab/playground.html 承载 pyv2 运行场组件：代码经 postMessage
 握手送达，CDN 不可达时提示「运行场需要联网」且不影响旅程完成判定。
 
 接缝（seam 1）：对构建后的 site/ 以真实 /courses-wiki/ 前缀在真实浏览器中驱动，断言玩家可见的 UI。
@@ -108,12 +108,24 @@ def site_root(pyquest_url: str) -> str:
     return pyquest_url[: -len("pyquest/")]
 
 
-def deck_dialog(page: Page) -> Locator:
-    return page.get_by_role("dialog", name=re.compile("^完整课件"))
+def deck_mode(page: Page) -> Locator:
+    """完整课件全窗口模式（#72）：舞台内的 section，不是 role=dialog。"""
+    return page.locator("section.pq-deck-mode")
 
 
 def deck_frame(page: Page) -> FrameLocator:
-    return page.frame_locator("[data-pq-modal] iframe.pq-deck__frame")
+    return page.frame_locator("section.pq-deck-mode iframe.pq-deck__frame")
+
+
+def deck_back(page: Page) -> Locator:
+    """标题栏上的「返回旅程」（课件文档内还有一个浮动的同名按钮，在 iframe 里，这里只找父文档）。"""
+    return page.locator(f"{GAME} .pq-titlebar [data-pq-deck-return]")
+
+
+def wait_journey_ready(page: Page, level: str, title: str) -> Locator:
+    region = page.get_by_role("region", name=f"课程旅程 {level.upper()} · {title}", exact=True)
+    expect(region).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
+    return region
 
 
 def wait_deck_skinned(frame: FrameLocator) -> None:
@@ -136,11 +148,11 @@ def cdn_reachable(timeout: float = 6.0) -> bool:
 # ---------------------------------------------------------------- 完整课件：W01
 
 
-def test_w01_deck_opens_in_game_modal_with_skin_and_returns_without_coins(pyquest_page: Page, pyquest_url: str) -> None:
-    """新档案进入 W01 旅程：「完整课件」可用（提示不再是即将开放），点击弹出 role=dialog 的宽弹层，
-    内含同源 iframe（src 为 w01.html 原件、allowfullscreen）；加载后注入 style[data-pq-skin]：20 个 token
-    换成羊皮纸/墨色与地区强调色，课件自带头部隐藏；课件可翻页、F 全屏；iframe 内「返回游戏」与 Esc
-    都能关闭弹层；全程金币不变、旅程状态不变。"""
+def test_w01_deck_opens_as_full_window_mode_with_skin_and_returns_without_coins(pyquest_page: Page, pyquest_url: str) -> None:
+    """新档案进入 W01 旅程：「完整课件」可用（提示不再是即将开放），点击进入全窗口模式——section.pq-deck-mode 铺满舞台、
+    没有 role=dialog；内含同源 iframe（src 为 w01.html 原件、allowfullscreen）；加载后注入 style[data-pq-skin]：20 个 token
+    换成羊皮纸/墨色与地区强调色，课件自带头部隐藏；课件可翻页、F 全屏；iframe 内「返回旅程」与 Esc
+    都回到旅程；全程金币不变、旅程状态不变。"""
     start_game(pyquest_page, pyquest_url)
     region = open_journey(pyquest_page, "w01", W01_TITLE)
     before = coins(pyquest_page)
@@ -151,17 +163,19 @@ def test_w01_deck_opens_in_game_modal_with_skin_and_returns_without_coins(pyques
     expect(region.locator("[data-pq-journey-tab]")).to_have_count(0)
 
     deck_btn.click()
-    dialog = deck_dialog(pyquest_page)
-    expect(dialog).to_be_visible()
-    expect(dialog).to_have_class(re.compile(r"\bpq-modal--deck\b"))
-    frame_el = dialog.locator("iframe.pq-deck__frame")
+    mode = deck_mode(pyquest_page)
+    expect(mode).to_be_visible()
+    expect(pyquest_page.get_by_role("dialog")).to_have_count(0), "完整课件不是弹窗"
+    frame_el = mode.locator("iframe.pq-deck__frame")
     expect(frame_el).to_have_attribute("src", f"{site_root(pyquest_url)}python/v2/slides/w01.html")
     expect(frame_el).to_have_attribute("allowfullscreen", "")
     expect(frame_el).to_have_attribute("allow", "fullscreen")
     expect(frame_el).to_have_attribute("title", re.compile("完整课件"))
     expect(frame_el).to_have_attribute("tabindex", "0")
-    box = dialog.bounding_box()
-    assert box and box["width"] >= 900, "课件弹层是宽弹层（不随舞台缩放）"
+    stage = pyquest_page.locator(f"{GAME} [data-pq-stage]").bounding_box()
+    box = mode.bounding_box()
+    assert box and stage and all(abs(box[k] - stage[k]) <= 1 for k in ("x", "y", "width", "height")), "课件模式铺满舞台"
+    assert box["width"] >= 1200, "1366 宽视口下舞台接近全宽"
 
     frame = deck_frame(pyquest_page)
     wait_deck_skinned(frame)
@@ -188,7 +202,7 @@ def test_w01_deck_opens_in_game_modal_with_skin_and_returns_without_coins(pyques
     deck_page_frame.evaluate("() => document.exitFullscreen()")
     deck_page_frame.wait_for_function("() => !document.fullscreenElement")
 
-    # 课件内链接（模块页 / 演示 / 笔记）不在 iframe 内导航：新标签页打开，课件留在弹层里
+    # 课件内链接（模块页 / 演示 / 笔记）不在 iframe 内导航：新标签页打开，课件留在模式里
     frame.locator("body").click(position={"x": 5, "y": 5})
     pyquest_page.keyboard.press("End")
     expect(frame.locator(".sl-count")).to_have_text(re.compile(r"^13 / 13$"))
@@ -199,20 +213,22 @@ def test_w01_deck_opens_in_game_modal_with_skin_and_returns_without_coins(pyques
     popup.close()
     expect(frame.locator(".sl-count")).to_have_text(re.compile(r"^13 / 13$")), "课件没有被链接替换"
 
-    # iframe 内浮动「返回游戏」关闭弹层
+    # iframe 内浮动「返回旅程」回到课程旅程
     back = frame.locator("[data-pq-deck-back]")
-    expect(back).to_have_text("返回游戏")
+    expect(back).to_have_text("返回旅程")
     expect(back).to_be_visible()
     back.click()
-    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    expect(deck_mode(pyquest_page)).to_have_count(0)
+    region = wait_journey_ready(pyquest_page, "w01", W01_TITLE)
 
-    # Esc（焦点在课件内时经握手转发）同样关闭
+    # Esc（焦点在课件内时经握手转发）同样回到旅程
     deck_btn.click()
-    expect(deck_dialog(pyquest_page)).to_be_visible()
+    expect(deck_mode(pyquest_page)).to_be_visible()
     wait_deck_skinned(deck_frame(pyquest_page))
     deck_frame(pyquest_page).locator("body").click(position={"x": 5, "y": 5})
     pyquest_page.keyboard.press("Escape")
-    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    expect(deck_mode(pyquest_page)).to_have_count(0)
+    region = wait_journey_ready(pyquest_page, "w01", W01_TITLE)
 
     expect(region).to_have_attribute("data-pq-journey-state", "ready")
     assert region.get_attribute("data-pq-journey-completed") == "false"
@@ -225,9 +241,9 @@ def test_w01_deck_opens_in_game_modal_with_skin_and_returns_without_coins(pyques
 
 
 def test_w07_deck_tabs_each_open_the_right_deck_and_selection_moves(pyquest_page: Page, pyquest_url: str) -> None:
-    """W07（两份课件）：旅程顶栏两个 tab 可用；点 A 段 tab 打开 w07.html 且 aria-selected 落在 A；
-    弹层内自己的 tablist 切到 B 段 → iframe 改为 w07-venv.html，弹层与顶栏的 aria-selected 同步移动；
-    关闭后顶栏 tab 全部回到未选中；再点 B 段 tab / 第二个「完整课件」按钮都直接打开 B 段课件。金币不变。"""
+    """W07（两份课件）：旅程顶栏两个 tab 可用；点 A 段 tab 进入全窗口模式打开 w07.html 且模式内 aria-selected 落在 A；
+    模式内自己的 tablist 切到 B 段 → iframe 改为 w07-venv.html，aria-selected 与标题栏标题随之移动；
+    返回后顶栏 tab 全部回到未选中；再点 B 段 tab / 第二个「完整课件」按钮都直接打开 B 段课件。金币不变。"""
     import_fixture_and_continue(pyquest_page, pyquest_url, "archive-w01-w08-done.json")
     region = open_journey(pyquest_page, "w07", W07_TITLE)
     before = coins(pyquest_page)
@@ -236,52 +252,52 @@ def test_w07_deck_tabs_each_open_the_right_deck_and_selection_moves(pyquest_page
     for i in range(2):
         expect(tabs.nth(i)).to_be_enabled()
         expect(tabs.nth(i)).to_have_attribute("aria-selected", "false")
-        expect(tabs.nth(i)).to_have_attribute("aria-haspopup", "dialog")
+        expect(tabs.nth(i)).not_to_have_attribute("aria-haspopup"), "进入的是屏幕模式，不是弹层"
     decks = region.locator("[data-pq-journey-deck]")
     for i in range(2):
         expect(decks.nth(i)).to_be_enabled()
 
     tabs.nth(0).click()
-    dialog = deck_dialog(pyquest_page)
-    expect(dialog).to_be_visible()
-    expect(dialog.locator("iframe.pq-deck__frame")).to_have_attribute("src", f"{site_root(pyquest_url)}python/v2/slides/w07.html")
-    expect(tabs.nth(0)).to_have_attribute("aria-selected", "true")
-    expect(tabs.nth(1)).to_have_attribute("aria-selected", "false")
-    modal_tabs = dialog.locator("[role='tablist'] [role='tab'][data-pq-deck-tab]")
-    expect(modal_tabs).to_have_count(2)
-    expect(modal_tabs.nth(0)).to_have_text("A 段 · 数据可视化")
-    expect(modal_tabs.nth(1)).to_have_text("B 段 · 虚拟环境与依赖管理")
-    expect(modal_tabs.nth(0)).to_have_attribute("aria-selected", "true")
-    expect(modal_tabs.nth(0)).to_have_attribute("aria-controls", dialog.locator("iframe.pq-deck__frame").get_attribute("id") or "")
+    mode = deck_mode(pyquest_page)
+    expect(mode).to_be_visible()
+    expect(mode.locator("iframe.pq-deck__frame")).to_have_attribute("src", f"{site_root(pyquest_url)}python/v2/slides/w07.html")
+    mode_tabs = mode.locator("[role='tablist'] [role='tab'][data-pq-deck-tab]")
+    expect(mode_tabs).to_have_count(2)
+    expect(mode_tabs.nth(0)).to_have_text("A 段 · 数据可视化")
+    expect(mode_tabs.nth(1)).to_have_text("B 段 · 虚拟环境与依赖管理")
+    expect(mode_tabs.nth(0)).to_have_attribute("aria-selected", "true")
+    expect(mode_tabs.nth(0)).to_have_attribute("aria-controls", mode.locator("iframe.pq-deck__frame").get_attribute("id") or "")
+    title = pyquest_page.locator(f"{GAME} .pq-titlebar [data-pq-titlebar-context] .pq-titlebar__context-title")
+    expect(title).to_contain_text("A 段")
     wait_deck_skinned(deck_frame(pyquest_page))
     expect(deck_frame(pyquest_page).locator("section.slide")).to_have_count(13)
 
-    modal_tabs.nth(1).click()
-    expect(dialog.locator("iframe.pq-deck__frame")).to_have_attribute("src", f"{site_root(pyquest_url)}python/v2/slides/w07-venv.html")
-    expect(modal_tabs.nth(1)).to_have_attribute("aria-selected", "true")
-    expect(modal_tabs.nth(0)).to_have_attribute("aria-selected", "false")
-    expect(tabs.nth(1)).to_have_attribute("aria-selected", "true"), "顶栏 tab 的选中态随弹层移动"
-    expect(tabs.nth(0)).to_have_attribute("aria-selected", "false")
-    expect(dialog.locator("h2.pq-modal__title")).to_contain_text("B 段")
+    mode_tabs.nth(1).click()
+    expect(mode.locator("iframe.pq-deck__frame")).to_have_attribute("src", f"{site_root(pyquest_url)}python/v2/slides/w07-venv.html")
+    expect(mode_tabs.nth(1)).to_have_attribute("aria-selected", "true")
+    expect(mode_tabs.nth(0)).to_have_attribute("aria-selected", "false")
+    expect(title).to_contain_text("B 段"), "标题栏标题随 tab 移动"
     wait_deck_skinned(deck_frame(pyquest_page))
     expect(deck_frame(pyquest_page).locator("section.slide")).to_have_count(18)
-    expect(deck_frame(pyquest_page).locator("[data-pq-deck-back]")).to_have_text("返回游戏")
+    expect(deck_frame(pyquest_page).locator("[data-pq-deck-back]")).to_have_text("返回旅程")
 
-    dialog.get_by_role("button", name="返回游戏", exact=True).click()
-    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    deck_back(pyquest_page).click()
+    expect(deck_mode(pyquest_page)).to_have_count(0)
+    region = wait_journey_ready(pyquest_page, "w07", W07_TITLE)
     for i in range(2):
-        expect(tabs.nth(i)).to_have_attribute("aria-selected", "false"), "关闭后顶栏 tab 回到未选中"
+        expect(region.locator("[data-pq-journey-tab]").nth(i)).to_have_attribute("aria-selected", "false"), "返回后顶栏 tab 回到未选中"
 
-    tabs.nth(1).click()
-    expect(deck_dialog(pyquest_page).locator("iframe.pq-deck__frame")).to_have_attribute("src", re.compile(r"/w07-venv\.html$"))
+    region.locator("[data-pq-journey-tab]").nth(1).click()
+    expect(deck_mode(pyquest_page).locator("iframe.pq-deck__frame")).to_have_attribute("src", re.compile(r"/w07-venv\.html$"))
     pyquest_page.keyboard.press("Escape")
-    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    expect(deck_mode(pyquest_page)).to_have_count(0)
+    region = wait_journey_ready(pyquest_page, "w07", W07_TITLE)
 
-    decks.nth(1).click()
-    expect(deck_dialog(pyquest_page).locator("iframe.pq-deck__frame")).to_have_attribute("src", re.compile(r"/w07-venv\.html$"))
-    expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
-    deck_dialog(pyquest_page).get_by_role("button", name="返回游戏", exact=True).click()
-    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    region.locator("[data-pq-journey-deck]").nth(1).click()
+    expect(deck_mode(pyquest_page).locator("iframe.pq-deck__frame")).to_have_attribute("src", re.compile(r"/w07-venv\.html$"))
+    expect(deck_mode(pyquest_page).locator("[data-pq-deck-tab]").nth(1)).to_have_attribute("aria-selected", "true")
+    deck_back(pyquest_page).click()
+    expect(deck_mode(pyquest_page)).to_have_count(0)
     assert coins(pyquest_page) == before
 
 

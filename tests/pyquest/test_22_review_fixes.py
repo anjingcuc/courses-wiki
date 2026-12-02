@@ -194,7 +194,8 @@ def test_lab_hub_and_lab_screen_show_a_complete_badge_and_level_panel_says_done(
 
 @pytest.mark.parametrize("width, height", [(390, 844), (700, 844)])
 def test_narrow_dialogs_fill_the_viewport(pyquest_page: Page, pyquest_url: str, width: int, height: int) -> None:
-    """≤700px：关卡面板、标题栏设置弹窗、完整课件弹层的外框都等于视口（inset 0、无圆角）；1366px 下关卡面板仍是 680px 居中的卡片。"""
+    """≤700px：关卡面板、标题栏设置弹窗的外框都等于视口（inset 0、无圆角）；完整课件是全窗口模式（#72）：
+    section 铺满舞台且课件框架不横向溢出；1366px 下关卡面板仍是 680px 居中的卡片。"""
     pyquest_page.set_viewport_size({"width": width, "height": height})
     continue_with(pyquest_page, pyquest_url, load_fixture("archive-w01-w02-done.json"))
     viewport = viewport_box(pyquest_page)
@@ -214,9 +215,11 @@ def test_narrow_dialogs_fill_the_viewport(pyquest_page: Page, pyquest_url: str, 
     journey = pyquest_page.locator(f"{GAME} section.pq-journey")
     expect(journey).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
     journey.get_by_role("button", name="完整课件", exact=True).first.click()
-    deck = pyquest_page.locator(f"{GAME} [data-pq-deck-modal]")
+    deck = pyquest_page.locator(f"{GAME} [data-pq-deck-mode]")
     expect(deck).to_be_visible()
-    assert same_box(deck.bounding_box(), viewport), f"课件弹层铺满视口：{deck.bounding_box()}"
+    expect(pyquest_page.get_by_role("dialog")).to_have_count(0), "完整课件不是弹窗"
+    stage = pyquest_page.locator(f"{GAME} [data-pq-stage]").bounding_box()
+    assert same_box(deck.bounding_box(), stage), f"课件全窗口模式铺满舞台：{deck.bounding_box()} vs {stage}"
     assert deck.locator("iframe.pq-deck__frame").bounding_box()["width"] <= width, "课件框架不横向溢出"
 
 
@@ -248,15 +251,15 @@ def test_narrow_achievement_toast_sits_at_the_bottom_of_the_screen(pyquest_page:
     expect(notice).to_have_count(0)
 
 
-# ---------------------------------------------------------------- J：SCREEN_NAMES 补齐 → 课件弹层在任何屏幕切换时自动关闭
+# ---------------------------------------------------------------- J：SCREEN_NAMES 补齐 → 课件模式在任何屏幕切换时自动拆掉
 
 
-def test_every_routed_screen_is_registered_and_closes_the_deck_modal(pyquest_page: Page, pyquest_url: str) -> None:
+def test_every_routed_screen_is_registered_and_tears_down_the_deck_mode(pyquest_page: Page, pyquest_url: str) -> None:
     """SCREEN_NAMES 含游戏真正路由到的每个 show*（试炼 showTrial / 结算 showResult 过去漏登记）；
-    课件弹层打开后，切到任何一个已登记屏幕（含 showTrial / showResult）弹层自动关闭。"""
+    完整课件全窗口模式打开后，切到任何一个已登记屏幕（含 showTrial / showResult）模式与标题栏上下文自动拆除。"""
     continue_with(pyquest_page, pyquest_url, load_fixture("archive-w01-w02-done.json"))
     screen_names = pyquest_page.evaluate("PyQuestCore.SCREEN_NAMES")
-    for name in ("showTrial", "showResult", "showRift", "showRiftResult", "showHall", "showShop", "showLabs", "showLab", "showJourney"):
+    for name in ("showTrial", "showResult", "showRift", "showRiftResult", "showHall", "showShop", "showLabs", "showLab", "showJourney", "showDeck"):
         assert name in screen_names, f"{name} 必须登记在 SCREEN_NAMES"
 
     def open_deck_from_journey() -> None:
@@ -264,18 +267,20 @@ def test_every_routed_screen_is_registered_and_closes_the_deck_modal(pyquest_pag
         journey = pyquest_page.locator(f"{GAME} section.pq-journey")
         expect(journey).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
         journey.get_by_role("button", name="完整课件", exact=True).first.click()
-        deck = pyquest_page.locator(f"{GAME} [data-pq-deck-modal]")
-        expect(deck).to_be_visible()
+        expect(pyquest_page.locator(f"{GAME} [data-pq-deck-mode]")).to_be_visible()
+        expect(pyquest_page.locator(f"{GAME} [data-pq-titlebar-context]")).to_have_count(1)
 
     open_deck_from_journey()
     for name in screen_names:
         if name == "showLevelPanel":
             continue
         pyquest_page.evaluate("name => PyQuestGame.active.show(name, '屏幕', 'screen')", name)
-        expect(pyquest_page.get_by_role("dialog")).to_have_count(0), f"切到 {name} 时课件弹层没有自动关闭"
+        expect(pyquest_page.locator(f"{GAME} [data-pq-deck-mode]")).to_have_count(0), f"切到 {name} 时课件模式没有拆除"
+        expect(pyquest_page.locator(f"{GAME} [data-pq-titlebar-context]")).to_have_count(0), f"切到 {name} 时标题栏上下文没有复位"
         open_deck_from_journey()
-    pyquest_page.get_by_role("dialog").get_by_role("button", name="返回游戏", exact=True).click()
-    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    pyquest_page.locator(f"{GAME} [data-pq-deck-return]").click()
+    expect(pyquest_page.locator(f"{GAME} [data-pq-deck-mode]")).to_have_count(0)
+    expect(pyquest_page.locator(f"{GAME} section.pq-journey")).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
 
 
 def test_source_scan_routed_screen_names_are_all_registered() -> None:

@@ -1,7 +1,11 @@
 /* ============================================================
  * native-rag.css — 原生演示：RAG 检索台（#74，native-rag.js）
- * 羊皮纸内容面 + 游戏调色板（GDD §14）：墨色点、河海青问题向量、金色命中；
- * 规则只挂在 .pq-root 下；容器逻辑宽度 < 820px（旅程的演示列）时主区单列（data-pq-rag-layout=stack）。
+ * 羊皮纸内容面 + 游戏调色板（GDD §14）：墨色点、河海青问题向量、金色命中。
+ * 颜色只用 base.css 的 token 与 color-mix() 派生（#75 token 单一来源）；规则只挂在 .pq-root 下。
+ * 版式三档按容器逻辑宽度（native-rag.js 写 data-pq-rag-layout）：
+   wide ≥ 820（实验室操作区 / 展开弹层）：主区两栏、画布 330px
+   mid  520–819（旅程演示列 ≈ 554px）：主区两窄栏、画布压到 190px、流水线只留阶段名——整拍尽量少滚动
+   stack < 520（窄屏纵向列）：主区单列、流水线自动换行、隐藏跨行箭头
  * ============================================================ */
 
 .pq-root .pq-rag {
@@ -27,7 +31,7 @@
   padding: 0 14px;
   border-radius: 12px;
   border: 1.5px solid var(--pq-ink);
-  background: #fbf4e3;
+  background: var(--pq-paper);
   color: var(--pq-ink);
   font: inherit;
   font-size: 16px;
@@ -43,9 +47,9 @@
 .pq-root .pq-rag__chip {
   min-height: 34px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--pq-radius-pill);
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--pq-white) 55%, transparent);
   color: var(--pq-ink);
   font: inherit;
   font-size: 14px;
@@ -53,7 +57,7 @@
   transition: background 0.12s ease;
 }
 .pq-root .pq-rag__chip:hover {
-  background: #fff;
+  background: var(--pq-white);
 }
 .pq-root .pq-rag__toggle {
   display: inline-flex;
@@ -61,9 +65,9 @@
   gap: 10px;
   min-height: 44px;
   padding: 0 14px 0 8px;
-  border-radius: 999px;
+  border-radius: var(--pq-radius-pill);
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.45);
+  background: color-mix(in srgb, var(--pq-white) 45%, transparent);
   color: var(--pq-ink-soft);
   font: inherit;
   font-size: 15px;
@@ -74,7 +78,7 @@
   flex: none;
   width: 44px;
   height: 24px;
-  border-radius: 999px;
+  border-radius: var(--pq-radius-pill);
   border: 1.5px solid var(--pq-ink-soft);
   background: var(--pq-parchment-deep);
   transition: background 0.25s ease, border-color 0.25s ease;
@@ -95,7 +99,7 @@
 }
 .pq-root .pq-rag__toggle[aria-checked="true"] .pq-rag__toggle-track {
   border-color: var(--pq-gold);
-  background: rgba(227, 163, 59, 0.35);
+  background: color-mix(in srgb, var(--pq-gold) 35%, transparent);
 }
 .pq-root .pq-rag__toggle[aria-checked="true"] .pq-rag__toggle-track::after {
   left: 22px;
@@ -130,7 +134,7 @@
   text-align: center;
   border-radius: 12px;
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
   color: var(--pq-ink-soft);
   transition: border-color 0.35s ease, background 0.35s ease, box-shadow 0.35s ease;
 }
@@ -173,9 +177,9 @@
   white-space: nowrap;
 }
 .pq-root .pq-rag__stage[data-pq-on="true"] {
-  border-color: var(--pq-accent, var(--pq-gold));
-  background: rgba(227, 163, 59, 0.16);
-  box-shadow: 0 0 0 3px rgba(227, 163, 59, 0.18);
+  border-color: var(--pq-accent);
+  background: color-mix(in srgb, var(--pq-gold) 16%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pq-gold) 18%, transparent);
 }
 .pq-root .pq-rag__stage[data-pq-on="true"] .pq-rag__stage-num {
   background: var(--pq-gold);
@@ -191,9 +195,6 @@
   gap: 14px;
   align-items: start;
 }
-.pq-root .pq-rag[data-pq-rag-layout="stack"] .pq-rag__main {
-  grid-template-columns: minmax(0, 1fr);
-}
 .pq-root .pq-rag__panel {
   display: flex;
   flex-direction: column;
@@ -203,7 +204,7 @@
   padding: 12px 14px 14px;
   border-radius: 14px;
   border: 1.5px solid var(--pq-gold-line);
-  background: #fbf4e3;
+  background: var(--pq-paper);
 }
 .pq-root h3.pq-rag__panel-title {
   font-size: 16px;
@@ -214,13 +215,13 @@
   font-style: normal;
   font-family: var(--pq-font-mono);
   font-weight: 600;
-  color: var(--pq-accent, var(--pq-forest));
+  color: var(--pq-accent);
 }
 .pq-root .pq-rag__canvas {
   display: block;
   width: 100%;
   height: 330px;
-  border-radius: 10px;
+  border-radius: var(--pq-radius-sm);
   border: 1.5px solid var(--pq-gold-line);
   background: var(--pq-parchment);
 }
@@ -279,7 +280,7 @@
   padding: 4px 10px;
   border-radius: 8px;
   border: 1.5px solid var(--pq-river);
-  background: rgba(58, 167, 184, 0.12);
+  background: color-mix(in srgb, var(--pq-river) 12%, transparent);
   color: var(--pq-ink);
   font-family: var(--pq-font-mono);
   font-size: 13px;
@@ -293,7 +294,7 @@
   min-height: 150px;
   max-height: 260px;
   overflow: auto;
-  border-radius: 10px;
+  border-radius: var(--pq-radius-sm);
   border: 1.5px solid var(--pq-gold-line);
   background: var(--pq-parchment);
   color: var(--pq-ink);
@@ -322,17 +323,17 @@
   gap: 6px;
   min-height: 70px;
   padding: 12px 14px;
-  border-radius: 10px;
-  border: 1.5px solid rgba(58, 167, 184, 0.6);
-  background: rgba(58, 167, 184, 0.08);
+  border-radius: var(--pq-radius-sm);
+  border: 1.5px solid color-mix(in srgb, var(--pq-river) 60%, transparent);
+  background: color-mix(in srgb, var(--pq-river) 8%, transparent);
   color: var(--pq-ink);
   font-size: 15px;
   line-height: 1.75;
 }
 .pq-root .pq-rag__answer.is-hallu {
-  border-color: rgba(178, 58, 58, 0.6);
-  background: rgba(178, 58, 58, 0.06);
-  color: #6b2222;
+  border-color: color-mix(in srgb, var(--pq-danger) 60%, transparent);
+  background: color-mix(in srgb, var(--pq-danger) 6%, transparent);
+  color: color-mix(in srgb, var(--pq-danger) 55%, var(--pq-ink));
 }
 .pq-root .pq-rag__placeholder {
   color: var(--pq-ink-soft);
@@ -342,9 +343,9 @@
   display: inline-block;
   margin-right: 2px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--pq-radius-pill);
   border: 1px solid var(--pq-gold);
-  background: rgba(227, 163, 59, 0.22);
+  background: color-mix(in srgb, var(--pq-gold) 22%, transparent);
   color: var(--pq-ink);
   font-family: var(--pq-font-mono);
   font-size: 12.5px;
@@ -370,9 +371,9 @@
   min-height: 48px;
   margin: 0;
   padding: 10px 14px;
-  border-left: 4px solid var(--pq-accent, var(--pq-gold));
+  border-left: 4px solid var(--pq-accent);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
   color: var(--pq-ink-soft);
   font-size: 15px;
   line-height: 1.7;
@@ -381,10 +382,7 @@
   color: var(--pq-ink);
 }
 
-/* ---------- 版式三档（按容器逻辑宽度，native-rag.js 写 data-pq-rag-layout）----------
-   wide ≥ 820（实验室操作区 / 展开弹层）：主区两栏、画布 330px
-   mid  520–819（旅程演示列 ≈ 554px）：主区两窄栏、画布压到 190px、流水线只留阶段名——整拍尽量少滚动
-   stack < 520（窄屏纵向列）：主区单列、流水线自动换行、隐藏跨行箭头 */
+/* ---------- 版式三档（见文件头） ---------- */
 .pq-root .pq-rag[data-pq-rag-layout="mid"] .pq-rag__main {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
 }

@@ -386,7 +386,7 @@
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", titleId);
     dialog.tabIndex = -1;
-    var heading = element("h2", "pq-modal__title", opts.title || "");
+    var heading = element("h2", "pq-modal__title pq-display", opts.title || ""); // 标题牌用展示字体（#78）
     heading.id = titleId;
     var body = element("div", "pq-modal__body");
     if (typeof opts.content === "string") body.textContent = opts.content;

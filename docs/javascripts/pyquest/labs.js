@@ -264,7 +264,7 @@
     var state = game.state;
     var section = game.show("showLabs", "实验室", "labs");
     var head = Core.element("header", "pq-labs__head");
-    head.appendChild(Core.element("h2", "pq-screen__title", "实验室"));
+    head.appendChild(Core.element("h2", "pq-screen__title pq-display", "实验室"));
     head.appendChild(Core.element("p", "pq-labs__lead",
       "按模块设立的交互实验：每个场景先动手，再答一道验证题——答对才算完成，首次完成 +50 金币，重复完成不再发放。"));
     var back = Core.button("返回地图", "pq-btn pq-btn--ghost pq-btn--sm", function () { game.showMap(); });
@@ -288,7 +288,7 @@
       if (complete) card.setAttribute("data-pq-lab-complete", "true");
       card.style.setProperty("--pq-accent", accentOf(lab));
       card.appendChild(Core.element("p", "pq-lab-card__eyebrow", lab.eyebrow));
-      card.appendChild(Core.element("h3", "pq-lab-card__title", lab.title));
+      card.appendChild(Core.element("h3", "pq-lab-card__title pq-display", lab.title));
       if (complete) card.appendChild(completeBadge());
       card.appendChild(Core.element("p", "pq-lab-card__summary", lab.summary));
       var meta = Core.element("p", "pq-lab-card__meta", hasScenes ? "已完成 " + prog.done + " / " + prog.total : "即将开放");
@@ -335,7 +335,7 @@
     nav.appendChild(Core.button("实验室总览", "pq-btn pq-btn--ghost pq-btn--sm", function () { game.showLabs(); }));
     head.appendChild(nav);
     head.appendChild(Core.element("p", "pq-lab__eyebrow", lab.eyebrow));
-    head.appendChild(Core.element("h2", "pq-screen__title", lab.title));
+    head.appendChild(Core.element("h2", "pq-screen__title pq-display", lab.title));
     head.appendChild(Core.element("p", "pq-lab__summary", lab.summary));
     var prog = progress(state, lab);
     head.appendChild(Core.element("p", "pq-lab__progress", "已完成 " + prog.done + " / " + prog.total));
@@ -357,7 +357,7 @@
       card.setAttribute("data-pq-scene", scene.id);
       card.setAttribute("data-pq-scene-state", record.done ? "done" : record.attempts > 0 ? "retry" : "todo");
       var texts = Core.element("div", "pq-lab-scene__texts");
-      texts.appendChild(Core.element("h3", "pq-lab-scene__title", scene.title));
+      texts.appendChild(Core.element("h3", "pq-lab-scene__title pq-display", scene.title));
       texts.appendChild(Core.element("p", "pq-lab-scene__brief", scene.brief));
       texts.appendChild(Core.element("p", "pq-lab-scene__meta",
         record.done ? "已完成 · 尝试 " + record.attempts + " 次"
@@ -445,7 +445,7 @@
     var back = Core.button("返回实验室", "pq-btn pq-btn--ghost pq-btn--sm", function () { game.showLab(lab.id); });
     head.appendChild(back);
     head.appendChild(Core.element("p", "pq-lab__eyebrow", lab.eyebrow + " · " + lab.title));
-    head.appendChild(Core.element("h2", "pq-screen__title", scene.title));
+    head.appendChild(Core.element("h2", "pq-screen__title pq-display", scene.title));
     section.appendChild(head);
 
     var brief = Core.element("p", "pq-lab-scene__brief", scene.brief);
@@ -534,7 +534,7 @@
         Core.clear(explanation);
         explanation.hidden = false;
         explanation.appendChild(Core.element("h3", "pq-lab-scene__explanation-title", "解析"));
-        explanation.appendChild(Core.element("p", "", text));
+        explanation.appendChild(Core.element("p", "pq-serif", text)); // 解析用衬线（#78）
       },
       revealHint: function (text) {
         if (!text) return;

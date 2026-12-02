@@ -248,7 +248,7 @@
       avatar.appendChild(svg(SNAKE_SVG, "pq-beat__avatar-svg"));
       var bubble = Core.element("div", "pq-beat__bubble");
       bubble.appendChild(Core.element("p", "pq-beat__speaker", speaker));
-      bubble.appendChild(appendInline(Core.element("p", "pq-beat__text"), beat.text));
+      bubble.appendChild(appendInline(Core.element("p", "pq-beat__text pq-serif"), beat.text)); // 小蟒旁白用衬线（#78）
       article.appendChild(avatar);
       article.appendChild(bubble);
     },
@@ -347,8 +347,8 @@
       time.setAttribute("datetime", beat.date);
       date.appendChild(time);
       article.appendChild(date);
-      article.appendChild(appendInline(Core.element("blockquote", "pq-beat__quote"), beat.text));
-      var footer = Core.element("footer", "pq-beat__context");
+      article.appendChild(appendInline(Core.element("blockquote", "pq-beat__quote pq-serif"), beat.text)); // 课堂实录用衬线（#78）
+      var footer = Core.element("footer", "pq-beat__context pq-serif");
       footer.appendChild(Core.element("strong", "", "安老师"));
       footer.appendChild(document.createTextNode(" · " + beat.context));
       article.appendChild(footer);
@@ -378,7 +378,7 @@
     if (chosen === undefined) verdict = Core.element("span", "pq-beat__verdict is-done", "已作答");
     else verdict = Core.element("span", "pq-beat__verdict " + (chosen === beat.a ? "is-correct" : "is-wrong"), chosen === beat.a ? "答对了" : "答错了");
     feedback.appendChild(verdict);
-    feedback.appendChild(appendInline(Core.element("p", "pq-beat__explain"), beat.explain));
+    feedback.appendChild(appendInline(Core.element("p", "pq-beat__explain pq-serif"), beat.explain)); // 解析用衬线（#78）
     feedback.hidden = false;
   }
 
@@ -408,7 +408,7 @@
     var bar = Core.element("header", "pq-journey__bar");
     var heading = Core.element("div", "pq-journey__heading");
     heading.appendChild(Core.element("p", "pq-journey__eyebrow", (region ? region.name + " · " + region.module + " · " : "") + "课程旅程"));
-    var title = Core.element("h2", "pq-journey__title", journey.title || level.title);
+    var title = Core.element("h2", "pq-journey__title pq-display", journey.title || level.title); // 屏幕标题用展示字体（#78）
     heading.appendChild(title); // 区域名用 Game#show 写的 aria-label（课程旅程 W01 · 标题），不再 aria-labelledby
     view.doneBadge = Core.element("span", "pq-journey__done");
     heading.appendChild(view.doneBadge);
@@ -515,7 +515,7 @@
   function renderCompletion(view, granted) {
     var card = Core.element("div", "pq-journey__completion");
     card.setAttribute("role", "status");
-    card.appendChild(Core.element("p", "pq-journey__completion-title", "课程旅程完成"));
+    card.appendChild(Core.element("p", "pq-journey__completion-title pq-display", "课程旅程完成"));
     card.appendChild(Core.element("p", "pq-journey__completion-text",
       granted ? "看过 ≥80% 的节拍并答完全部理解检查，金币 +" + REWARD + "（仅首次）。" : "看过 ≥80% 的节拍并答完全部理解检查。"));
     card.appendChild(Core.button("返回地图", "pq-btn pq-btn--sm", function () { leave(view); }));

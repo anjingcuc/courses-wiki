@@ -172,6 +172,8 @@ def test_w01_deck_opens_as_full_window_mode_with_skin_and_returns_without_coins(
     expect(frame_el).to_have_attribute("allow", "fullscreen")
     expect(frame_el).to_have_attribute("title", re.compile("完整课件"))
     expect(frame_el).to_have_attribute("tabindex", "0")
+    # #80：屏幕进场有 0.35 s 推入（section.is-entering），量「铺满舞台」的盒子要等推入结束
+    pyquest_page.wait_for_function("() => !document.querySelector('[data-pq-screen] .is-entering')")
     stage = pyquest_page.locator(f"{GAME} [data-pq-stage]").bounding_box()
     box = mode.bounding_box()
     assert box and stage and all(abs(box[k] - stage[k]) <= 1 for k in ("x", "y", "width", "height")), "课件模式铺满舞台"

@@ -534,3 +534,23 @@ body.pq-active .pq-root :where(h1, h2, h3, p, dl, dt, dd, nav, section) {
     transition: none !important;
   }
 }
+
+/* ---------- 动效 token（GDD §14 · #80）：时长与缓动的唯一来源 ----------
+ * 屏幕切换 0.35 s 推入、面板 0.25 s 滑入、星级 0.6 s 逐颗 + 粒子、金币 0.8 s 计数 + 飞入 HUD、解锁飞行 1.2 s；
+ * 微反馈：按压 120 ms、焦点环淡入 150 ms、HUD 脉冲 0.4 s。
+ * 使用方：stylesheets/pyquest/motion.css 只引用这里的 var()，javascripts/pyquest/motion.js 经
+ * PyQuestMotion.duration(name) 把同一批 token 换算成毫秒——后续工单不要再写秒数。
+ * 动效减弱：上面两条全局规则杀掉全部 CSS 动画 / 过渡；JS 驱动的动画由 PyQuestMotion.reduced() 判断。 */
+.pq-root {
+  --pq-dur-screen: 0.35s;
+  --pq-dur-panel: 0.25s;
+  --pq-dur-star: 0.6s;
+  --pq-dur-coin: 0.8s;
+  --pq-dur-fly: 1.2s;
+  --pq-dur-press: 120ms;
+  --pq-dur-focus: 150ms;
+  --pq-dur-pulse: 0.4s;
+  --pq-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --pq-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --pq-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}

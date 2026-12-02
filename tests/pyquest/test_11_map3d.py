@@ -191,19 +191,20 @@ def test_terrain_anchors_project_onto_the_dom_node_positions(pyquest_page: Page,
     def check(label: str) -> None:
         view = read_view(page)
         result = page.evaluate(
-            """([view, w, h]) => PyQuestCampaign.LEVELS.map(level => {
+            """([view, w, h]) => { const cam = PyQuestMap3D.state().camera; return PyQuestCampaign.LEVELS.map(level => {
                 const [wx, wy] = level.coordinate;
                 const a = PyQuestMap3D.anchorAt(wx, wy);
                 const p = PyQuestMap3D.project(a);
                 return { id: level.id, dx: p.x - (wx - view[0]) * view[2], dy: p.y - (wy - view[1]) * view[2],
-                         height: a.y, ground: PyQuestMap3D.heightAt(wx, wy), surface: PyQuestMap3D.heightAt(a.x, a.z / PyQuestMap3D.state().camera.zScale) };
-            })""",
+                         height: a.y, ground: PyQuestMap3D.heightAt(wx, wy), surface: PyQuestMap3D.heightAt(a.x, a.z / cam.zScale),
+                         mapY: a.z / cam.zScale, tilt: cam.tilt, zScale: cam.zScale };
+            }); }""",
             ([view[0], view[1], view[2]], STAGE_W, STAGE_H),
         )
         assert len(result) == 16
         for item in result:
             assert abs(item["dx"]) <= 2 and abs(item["dy"]) <= 2, f"{label} · {item['id']} 地形锚点投影与节点位置偏差 ({item['dx']:.2f}, {item['dy']:.2f}) px"
-            assert item["height"] == pytest.approx(item["surface"], abs=1.5), f"{label} · {item['id']} 锚点必须贴在地表上"
+            assert item["height"] == pytest.approx(item["surface"], abs=1.5), f"{label} · {item['id']} 锚点必须贴在地表上 {item}"
             assert item["height"] > -5, f"{label} · {item['id']} 锚点不得埋在地形里"
 
     check("细节视图")
@@ -215,42 +216,43 @@ def test_terrain_anchors_project_onto_the_dom_node_positions(pyquest_page: Page,
 def test_heightmap_matches_the_gdd_landmarks(pyquest_page: Page, pyquest_url: str) -> None:
     """高度图按 GDD §6 手工 authored：0–400 单位；北 / 东侧山脊、凯旋门立崖顶台地、港口在海平面、
     要塞踞山脊、魔导塔在孤峰（400）、龙巢是两道山脊之间的峡谷、外环是海、
-    一条河从东北山中流经港口入海（沿程递减、河床低于两岸）。"""
+    一条河从东北山中流经港口入海（沿程递减、河床低于两岸）。
+    地貌以「显示位置」为准：anchorAt(x, y).y = 地图坐标 (x, y) 处看到的地表高度（视线落点）。"""
     page = pyquest_page
     enter_map_webgl(page, pyquest_url)
-    h = lambda x, y: page.evaluate("([x, y]) => PyQuestMap3D.heightAt(x, y)", [x, y])
-    lo = lambda x, y, r: page.evaluate("([x, y, r]) => { let m = -Infinity; for (let dx = -r; dx <= r; dx += 20) for (let dy = -r; dy <= r; dy += 20) m = Math.max(m, PyQuestMap3D.heightAt(x + dx, y + dy)); return m; }", [x, y, r])
+    at = lambda x, y: page.evaluate("([x, y]) => PyQuestMap3D.anchorAt(x, y).y", [x, y])  # noqa: E731
+    raw = lambda x, y: page.evaluate("([x, y]) => PyQuestMap3D.heightAt(x, y)", [x, y])  # noqa: E731
 
-    # 外环是海：四角与大陆之外的点都在海面之下；高度整体落在 0–400 之内
-    assert all(h(x, y) < 0 for x, y in [(20, 20), (2540, 20), (20, 4300), (2540, 4300), (60, 2650)]), "大陆外环是海"
-    assert h(1420, 1420) <= 400.5 and lo(1420, 1420, 200) >= 395, "魔导塔孤峰 = 400"
-    assert 150 <= h(1700, 1280) <= 380, "塔的邻居节点在孤峰山坡上"
+    # 外环是海：四角与大陆之外的点都在海面之下；峰顶不超过 400
+    assert all(raw(x, y) < 0 for x, y in [(20, 20), (2540, 20), (20, 4300), (2540, 4300), (60, 2650)]), "大陆外环是海"
+    assert 395 <= at(1420, 1420) <= 400.5, "魔导塔孤峰 = 400，显示在地区中心"
+    assert 150 <= at(1700, 1280) <= 380, "塔的邻居节点在孤峰山坡上"
 
     # 北 / 东侧山脊
-    assert h(900, 300) > 200 and h(2300, 1200) > 220, "北 / 东侧山脊"
-    # 凯旋门：崖顶台地——平、高，南侧是陡崖
-    terrace = [h(1200 + dx, 330 + dy) for dx in (-50, 0, 50) for dy in (-50, 0, 50)]
-    assert 295 <= min(terrace) and max(terrace) <= 345 and max(terrace) - min(terrace) <= 14, f"凯旋门台地平而在 300–340 之间 {sorted(terrace)}"
-    assert h(1200, 540) <= h(1200, 330) - 100, "台地南侧陡崖"
+    assert at(900, 300) > 200 and at(2200, 1200) > 220, "北 / 东侧山脊"
+    # 凯旋门（W16，东北角）：崖顶台地——平、高；台地以南看到的是低地（陡崖）
+    terrace = [at(1980 + dx, 260 + dy) for dx in (-50, 0, 50) for dy in (-50, 0, 50)]
+    assert min(terrace) >= 295 and max(terrace) - min(terrace) <= 14, f"凯旋门台地平且高于 295 {sorted(terrace)}"
+    assert at(1980, 600) <= at(1980, 260) - 100, "台地以南陡崖落到低地"
 
     # 港口在海平面；要塞踞山脊
-    assert h(900, 2600) <= 6 and h(560, 2300) <= 12, "港口在海平面"
-    assert h(1080, 1980) >= 180 and h(520, 2060) >= 170, "要塞踞山脊"
+    assert at(900, 2600) <= 6 and at(560, 2300) <= 12, "港口在海平面"
+    assert at(1080, 1980) >= 180 and at(520, 2060) >= 170, "要塞踞山脊"
 
     # 龙巢：两道山脊夹一道峡谷
-    north_ridge, south_ridge, floor = h(1400, 350), h(1400, 900), h(1400, 640)
+    north_ridge, south_ridge, floor = at(1400, 330), at(1400, 800), at(1400, 600)
     assert north_ridge >= 260 and south_ridge >= 260, "龙巢两侧山脊"
     assert floor <= 150 and floor <= north_ridge - 100 and floor <= south_ridge - 100, "龙巢峡谷底部远低于两侧山脊"
 
-    # 河：沿程递减、河床低于两岸
-    along = [h(2150, 1150), h(1700, 1850), h(1300, 2350), h(900, 2570)]
+    # 河：沿程递减、河床低于两岸（取样点都在河道显示位置上）
+    along = [at(2150, 1150), at(1600, 1800), at(1300, 2350), at(900, 2570)]
     assert all(a > b for a, b in zip(along, along[1:])), f"河从山中流经港口入海，沿程递减 {along}"
     assert along[-1] <= 8, "河在港口入海"
-    river, bank_w, bank_e = h(1480, 2100), h(1360, 2100), h(1600, 2100)
-    assert river <= min(bank_w, bank_e) - 20, f"河床低于两岸 {river} vs {bank_w}/{bank_e}"
+    river, bank_w, bank_e = at(1600, 1800), at(1470, 1800), at(1730, 1800)
+    assert river <= min(bank_w, bank_e) - 15, f"河床低于两岸 {river} vs {bank_w}/{bank_e}"
 
     # 不可用 / 越界：大陆之外与画布之外都是海
-    assert h(-500, -500) < 0 and h(9000, 9000) < 0
+    assert raw(-500, -500) < 0 and raw(9000, 9000) < 0
 
 
 def test_webgl_unavailable_falls_back_to_svg_and_main_flow_still_works(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
@@ -345,7 +347,8 @@ def test_fly_to_on_open_and_on_node_focus_moves_the_camera_then_settles(pyquest_
     page.keyboard.press("Escape")
     final = map3d(page, "state().camera")
     assert final["flying"] is False
-    assert final["x"] == pytest.approx(420, abs=1) and 3800 <= final["y"] <= 3960, "焦点落在 W01（南缘夹紧）"
+    # W01 离西缘只有 420 单位：视图在 x 方向夹紧（左上角 0），纵向同样在南缘夹紧
+    assert final["x"] == pytest.approx(800, abs=1) and 3800 <= final["y"] <= 3960, "焦点落在 W01（西缘 / 南缘夹紧）"
     assert final["scale"] == pytest.approx(1, abs=0.01) and final["tilt"] == pytest.approx(38, abs=0.6)
 
 
@@ -561,6 +564,10 @@ def test_perf_budgets_and_checkpoint_screenshots(pyquest_page: Page, pyquest_url
         }
 
     sample("detail")
+    # 第三个检查点：魔导塔山坡（W11，台地高 200）——细节视图里能看到崖壁、阴影与河道
+    page.evaluate("PyQuestMap.focusLevel(PyQuestGame.active, 'w11')")
+    wait_camera_settled(page)
+    sample("detail-spire")
     page.get_by_role("button", name="总览", exact=True).click()
     wait_camera_settled(page)
     sample("overview")

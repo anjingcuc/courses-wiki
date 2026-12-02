@@ -50,8 +50,11 @@
  * 高度图（手工 authored 的地区高度规格 + 固定种子噪声，运行时派生，无资产）
  *   257×433 网格（10 单位一格）：岛形复用 map.js SVG 大陆的轮廓点，北 / 东侧山脊、凯旋门崖顶台地、
  *   港口在海平面、要塞踞山脊、魔导塔孤峰（400）、龙巢两道山脊夹峡谷、一条河从东北山中流经港口入海、
- *   16 个节点之间的道路被局部整平。AO / 法线 / 河道 / 海岸距离一并烘焙进两张 RGBA8 DataTexture（≈0.9 MB）。
- *   #66 放道具：heightAt 取地表高度，anchorAt 取「投影对齐 DOM」的落点。
+ *   16 个节点脚下各有一块台地、节点之间的道路被局部整平。AO / 法线 / 河道 / 海岸距离一并烘焙进两张
+ *   RGBA8 DataTexture（≈0.9 MB）。规格以「显示位置」书写：高 h 的地形要显示在 (x, y)，实际放在
+ *   (x, y + h·cos 38°)——斜俯视下表面点出现在其大陆坐标以北 h·cos 俯角 处，这样 DOM 节点的视线落点
+ *   正好踩在据点的台地上。
+ *   #66 放道具：heightAt 取地表高度（大陆坐标），anchorAt 取「投影对齐 DOM」的落点（显示位置 → 场景坐标）。
  *
  * 资源纪律
  *   只懒加载站点唯一的一份 javascripts/vendor/three.min.js（r149，全局 THREE），
@@ -97,23 +100,31 @@
     fort: [0.9, 0.94, 0.98], spire: [0.86, 1.0, 1.0], lair: [0.78, 0.66, 0.68], triumph: [1.1, 1.04, 0.84],
   };
 
-  // 高度规格（大陆坐标；「目标高度」是绝对高度，按轮廓权重与基底混合）
-  var RIDGES = [ // 线段 (x1,y1)-(x2,y2)，半径 r，目标高度 h：脊顶 0.35r 内平，向外降到基底
-    { x1: 300, y1: 420, x2: 900, y2: 280, r: 230, h: 300 },     // 北侧山脊
-    { x1: 2320, y1: 450, x2: 2380, y2: 1800, r: 250, h: 340 },  // 东侧山脊
+  // 高度规格以「显示位置」给出（斜俯视下高 h 的表面点出现在其大陆坐标以北 h·cos 俯角 处）：
+  // 要显示在 (x, y)、高 h 的地形，实际放在 (x, y + h·C0)，C0 = cos 38°（细节俯角为参考）。
+  // 「目标高度」是绝对高度，按轮廓权重与基底混合。
+  var C0 = Math.cos(deg(TILT_DETAIL));
+  var RIDGES = [ // 线段 (x1,y1)-(x2,y2)（显示位置），半径 r，目标高度 h：脊顶 0.35r 内平，向外降到基底
+    { x1: 600, y1: 330, x2: 950, y2: 330, r: 110, h: 300 },     // 北侧山脊西段
+    { x1: 1450, y1: 330, x2: 1900, y2: 330, r: 110, h: 300 },   // 北侧山脊东段 = 龙巢北脊（刀脊），东端接凯旋门台地
+    { x1: 700, y1: 800, x2: 2000, y2: 800, r: 120, h: 330 },    // 龙巢南脊
+    { x1: 2150, y1: 600, x2: 2200, y2: 1900, r: 230, h: 340 },  // 东侧山脊（岛东缘之内）
     { x1: 380, y1: 1920, x2: 1300, y2: 2040, r: 200, h: 260 },  // 要塞山脊
-    { x1: 700, y1: 400, x2: 2000, y2: 400, r: 110, h: 330 },    // 龙巢北脊（刀脊）
-    { x1: 700, y1: 900, x2: 2000, y2: 900, r: 140, h: 330 },    // 龙巢南脊
   ];
-  var CANYON = { x1: 700, y1: 640, x2: 2000, y2: 640, r: 110, h: 60 };  // 龙巢峡谷底部
-  var TERRACES = [{ x: 1200, y: 330, flat: 110, r: 170, h: 320 }];     // 凯旋门崖顶台地（60 单位陡崖）
+  var CANYON = { x1: 700, y1: 600, x2: 2000, y2: 600, r: 110, h: 60 };  // 龙巢峡谷底部（两脊之间）
+  var TERRACES = [{ x: 1980, y: 260, flat: 110, r: 170, h: 320 }];     // 凯旋门崖顶台地（W16 脚下；显示位置在东北海岸，身后是远景海）
   var BUMPS = [
     { x: 1420, y: 1420, r: 520, h: 400, power: 1.3 },  // 魔导塔孤峰
     { x: 1760, y: 3120, r: 320, h: 150, power: 1 },    // 王城山丘
     { x: 760, y: 2450, r: 420, h: 3, inner: 220 },     // 港口低地（海平面）
   ];
+  // 16 个节点脚下的台地高度（GDD §2 地貌：营地 / 工匠镇低地、王城山丘、港口海平面、要塞山脊、
+  // 魔导塔山坡、龙巢谷底与北脊南坡、凯旋门台地）：取视线在该显示位置的自然落点高度并整平，
+  // 徽章不会悬在崖壁上，台地也不与周围地形打架
+  var NODE_HEIGHTS = { w01: 30, w02: 40, w03: 90, w04: 70, w05: 70, w06: 3, w07: 8, w08: 260, w09: 150, w10: 240, w11: 200, w12: 130, w13: 120, w14: 80, w15: 190, w16: 320 };
+  var ANCHOR_TOP = 412; // 视线扫描起点（高于最高峰）
   // 河：从东北山中流经港口入海；河床沿弧长从 90 降到 0
-  var RIVER_PATH = [[2150, 1150], [1950, 1500], [1700, 1850], [1480, 2100], [1300, 2350], [1100, 2500], [900, 2570], [650, 2620], [400, 2650], [200, 2680]];
+  var RIVER_PATH = [[2150, 1150], [1950, 1500], [1600, 1800], [1380, 2050], [1300, 2350], [1100, 2500], [900, 2570], [650, 2620], [400, 2650], [200, 2680]];
   var ROAD_SUBDIV = 4; // 道路：相邻节点间 Catmull-Rom 再细分 4 段
 
   var threePromise = null;   // 模块级：同一页面只请求一次 three.min.js
@@ -180,22 +191,30 @@
     var base = 30 + 80 * smoothstep(0, 1, (4000 - y) / 3700); // 由南向北缓升 30 → 110
     var h = base + (fbm(x * 0.004, y * 0.004) - 0.5) * 2 * 11 + (fbm(x * 0.021 + 3, y * 0.021 + 5) - 0.5) * 2 * 3;
     var i, f, d, w;
-    for (i = 0; i < RIDGES.length; i++) {
-      f = RIDGES[i]; d = segmentDistance(x, y, f.x1, f.y1, f.x2, f.y2).d;
+    for (i = 0; i < RIDGES.length; i++) { // 显示位置的线段按其高度南移 h·C0
+      f = RIDGES[i]; d = segmentDistance(x, y, f.x1, f.y1 + f.h * C0, f.x2, f.y2 + f.h * C0).d;
       w = 1 - smoothstep(f.r * 0.35, f.r, d); h = lerp(h, f.h, w);
     }
     for (i = 0; i < BUMPS.length; i++) {
-      f = BUMPS[i]; d = Math.sqrt((x - f.x) * (x - f.x) + (y - f.y) * (y - f.y));
+      f = BUMPS[i]; d = Math.sqrt((x - f.x) * (x - f.x) + (y - f.y - f.h * C0) * (y - f.y - f.h * C0));
       w = 1 - smoothstep(f.inner || 0, f.r, d); if (f.power) w = Math.pow(w, f.power);
       h = lerp(h, f.h, w);
     }
+    // 峡谷先于台地：凯旋门台地南侧的陡崖直接落到谷底，台地顶不被峡谷削掉
+    f = CANYON; w = 1 - smoothstep(f.r * 0.5, f.r, segmentDistance(x, y, f.x1, f.y1 + f.h * C0, f.x2, f.y2 + f.h * C0).d); h = lerp(h, f.h, w);
     for (i = 0; i < TERRACES.length; i++) {
-      f = TERRACES[i]; d = Math.sqrt((x - f.x) * (x - f.x) + (y - f.y) * (y - f.y));
+      f = TERRACES[i]; d = Math.sqrt((x - f.x) * (x - f.x) + (y - f.y - f.h * C0) * (y - f.y - f.h * C0));
       w = 1 - smoothstep(f.flat, f.r, d); h = lerp(h, f.h, w);
     }
-    f = CANYON; w = 1 - smoothstep(f.r * 0.5, f.r, segmentDistance(x, y, f.x1, f.y1, f.x2, f.y2).d); h = lerp(h, f.h, w);
+    // 节点台地：显示位置的视线落点是一块平地（50 单位内平，110 单位外归基底）
+    for (i = 0; i < PADS.length; i++) {
+      f = PADS[i]; d = Math.sqrt((x - f.x) * (x - f.x) + (y - f.y) * (y - f.y));
+      w = 1 - smoothstep(50, 110, d); h = lerp(h, f.h, w);
+    }
     return lerp(SEA_DEPTH, h, land);
   }
+  // 节点台地（大陆坐标 = 节点显示位置南移 h·C0）
+  var PADS = Campaign.LEVELS.map(function (level) { var h = NODE_HEIGHTS[level.id]; return { id: level.id, x: level.coordinate[0], y: level.coordinate[1] + h * C0, h: h }; });
 
   // Catmull-Rom 过 16 个节点：相邻节点间细分 ROAD_SUBDIV 段（道路整平与着色共用同一组点）
   function roadPoints() {
@@ -228,12 +247,15 @@
     var nx = GRID.nx, ny = GRID.ny, cell = GRID.cell, n = nx * ny;
     var height = new Float32Array(n), ao = new Float32Array(n), river = new Float32Array(n), coast = new Float32Array(n), normal = new Float32Array(n * 3), region = new Uint8Array(n);
     var i, j, k, x, y;
+    // 先登记带高度数组的半成品：下面的视线锚点求解要通过 heightAt 读到正在构建的高度
+    fieldCache = { nx: nx, ny: ny, cell: cell, height: height, ao: ao, river: river, coast: coast, normal: normal, region: region };
     for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) height[j * nx + i] = baseHeight(i * cell, j * cell);
 
-    // 河：河床沿弧长下降；26 单位内为河、70 单位外为岸
+    // 河：显示位置的折线按河床高度南移；河床沿弧长下降，26 单位内为河、70 单位外为岸
+    var riverSurface = RIVER_PATH.map(function (p, idx) { var bed = 90 * (1 - Math.pow(idx / (RIVER_PATH.length - 1), 0.8)); return [p[0], p[1] + bed * C0]; });
     for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
       k = j * nx + i; x = i * cell; y = j * cell;
-      var q = polylineQuery(RIVER_PATH, x, y);
+      var q = polylineQuery(riverSurface, x, y);
       if (q.d < 70) {
         var bed = 90 * (1 - Math.pow(q.t, 0.8));
         var w = 1 - smoothstep(26, 70, q.d);
@@ -241,16 +263,18 @@
         river[k] = 1 - smoothstep(18, 30, q.d);
       }
     }
-    // 道路：沿线高度做宽窗平滑后局部整平
-    var road = roadPoints(), roadH = road.map(function (p) { return height[Math.round(p[1] / cell) * nx + Math.round(p[0] / cell)] || 0; });
+    // 道路：沿显示位置的折线取视线锚点（地表上的真实落点），沿线高度做宽窗平滑后在落点附近整平；
+    // 节点 70 单位内不整平（台地保持原高）
+    var road = roadPoints(), roadH = road.map(function (p) { return anchorHeightAt(p[0], p[1], C0); });
+    var roadSurface = road.map(function (p, idx) { return [p[0], p[1] + roadH[idx] * C0]; });
     for (var pass = 0; pass < 3; pass++) roadH = roadH.map(function (_, idx) { var s = 0, c = 0; for (var m = -3; m <= 3; m++) { var q2 = idx + m; if (roadH[q2] !== undefined) { s += roadH[q2]; c++; } } return s / c; });
     for (k = 0; k < n; k++) {
       x = (k % nx) * cell; y = Math.floor(k / nx) * cell;
-      var rq = polylineQuery(road, x, y);
-      if (rq.d < 45) {
+      var rq = polylineQuery(roadSurface, x, y);
+      if (rq.d < 45 && !nearNode(x, y, 70)) {
         var fidx = rq.t * (road.length - 1), i0 = Math.floor(fidx), i1 = Math.min(road.length - 1, i0 + 1);
         var target = lerp(roadH[i0], roadH[i1], fidx - i0);
-        height[k] = lerp(height[k], target, (1 - smoothstep(14, 45, rq.d)) * 0.75);
+        height[k] = lerp(height[k], target, (1 - smoothstep(14, 45, rq.d)) * 0.5);
       }
     }
     // 法线（中央差分，未拉伸的大陆坐标空间）
@@ -320,10 +344,17 @@
       normalBytes[k * 4 + 3] = region[k];
       total += height[k];
     }
-    return { nx: nx, ny: ny, cell: cell, height: height, ao: ao, river: river, coast: coast, normal: normal, region: region, fieldBytes: fieldBytes, normalBytes: normalBytes, road: road, meanHeight: total / n };
+    fieldCache.fieldBytes = fieldBytes; fieldCache.normalBytes = normalBytes; fieldCache.road = road; fieldCache.meanHeight = total / n;
+    return fieldCache;
   }
 
-  function field() { if (!fieldCache) fieldCache = buildField(); return fieldCache; }
+  function field() { if (!fieldCache) fieldCache = buildField(); return fieldCache; } // 构建中途登记的半成品也可读（heightAt 供锚点求解用）
+
+  // 离任一节点台地（大陆坐标）是否近于 r
+  function nearNode(x, y, r) {
+    for (var i = 0; i < PADS.length; i++) { var p = PADS[i]; if (Math.abs(p.x - x) < r && Math.abs(p.y - y) < r && Math.sqrt((p.x - x) * (p.x - x) + (p.y - y) * (p.y - y)) < r) return true; }
+    return false;
+  }
 
   // 高度图双线性采样（大陆坐标）；画布之外一律是海
   function heightAt(wx, wy) {
@@ -333,11 +364,20 @@
     return lerp(lerp(h[k], h[k + 1], fx), lerp(h[k + f.nx], h[k + f.nx + 1], fx), fy);
   }
 
-  // 「出现在大陆坐标 (wx, wy) 处」的地表点高度：h = heightAt(wx, wy + h·cos 俯角) 的阻尼迭代
+  // 「出现在大陆坐标 (wx, wy) 处」的地表点高度：沿视线从最高处向下扫描，射线第一次钻进地表的高度
+  // 即相机面向的地表点（崖壁前缘也稳，不会像定点迭代那样在陡坡上来回跳）；两段间二分求精
   function anchorHeightAt(wx, wy, cosTilt) {
-    var h = heightAt(wx, wy);
-    for (var i = 0; i < 8; i++) { var next = heightAt(wx, wy + h * cosTilt); h += (next - h) * 0.6; }
-    return h;
+    var step = 4, prev = ANCHOR_TOP, h;
+    for (var i = 1; i * step <= ANCHOR_TOP; i++) {
+      h = ANCHOR_TOP - i * step;
+      if (heightAt(wx, wy + h * cosTilt) >= h) {
+        var lo = h, hi = prev;
+        for (var b = 0; b < 7; b++) { var mid = (lo + hi) / 2; if (heightAt(wx, wy + mid * cosTilt) >= mid) lo = mid; else hi = mid; }
+        return (lo + hi) / 2;
+      }
+      prev = h;
+    }
+    return 0; // 视线落在海面
   }
   function anchorAtTilt(wx, wy, tiltDeg) {
     var cos = Math.cos(deg(tiltDeg)), h = anchorHeightAt(wx, wy, cos);
@@ -367,7 +407,7 @@
           var ext = gl.getExtension("WEBGL_debug_renderer_info");
           var name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "") : "";
           if (/swiftshader|software|llvmpipe|softpipe|basic render/i.test(name)) probe.gpu = "low";
-          else if (/intel[^(]*\(r\)[^(]*(hd|uhd) graphics/i.test(name) || /^intel/i.test(name) && !/arc|iris xe/i.test(name)) probe.gpu = "low";
+          else if (/^intel/i.test(name) && !/arc|iris xe/i.test(name)) probe.gpu = "low"; // 集成 HD/UHD 核显
           else if (/nvidia|geforce|rtx|radeon|apple m|adreno|mali|powervr/i.test(name)) probe.gpu = "high";
         } catch (error) { /* 拿不到显卡名就走核数 / 内存的启发式 */ }
         var lose = gl.getExtension("WEBGL_lose_context");
@@ -414,8 +454,8 @@
 
   function disposeTexture(texture) { if (texture) texture.dispose(); }
 
-  // 递归释放：几何体 / 材质 / 贴图各 dispose 一次（共享对象用 Set 去重）
-  function disposeTree(root) {
+  // 递归释放：几何体 / 材质 / 贴图各 dispose 一次（共享对象用 Set 去重）；keep 里的贴图仍被树外对象共用，跳过
+  function disposeTree(root, keep) {
     var geometries = new Set(), materials = new Set(), textures = new Set();
     function textureOf(material) {
       if (material.map) textures.add(material.map);
@@ -430,7 +470,7 @@
     });
     geometries.forEach(function (g) { g.dispose(); });
     materials.forEach(function (m) { m.dispose(); });
-    textures.forEach(function (t) { t.dispose(); });
+    textures.forEach(function (t) { if (!keep || !keep.has(t)) t.dispose(); });
   }
 
   /* ---------- GLSL 公共片段 ---------- */
@@ -442,11 +482,21 @@
   ].join("\n");
   var FIELD_UV = "(pqMap + " + (GRID.cell / 2).toFixed(1) + ") / vec2(" + FIELD_W.toFixed(1) + ", " + FIELD_H.toFixed(1) + ")";
   var DECODE_HEIGHT = ".r * " + HEIGHT_SPAN.toFixed(1) + " - " + (-HEIGHT_MIN).toFixed(1);
+  // project_vertex 替换（实例化道具）：实例平移的 z 按 1/sinθ 拉伸，实例自身形状不变
+  var GLSL_INSTANCED_PROJECT = [
+    "vec4 mvPosition = vec4( transformed, 1.0 );",
+    "#ifdef USE_INSTANCING",
+    "  mat4 pqIm = instanceMatrix; pqIm[3].z *= uKz; mvPosition = pqIm * mvPosition;",
+    "#endif",
+    "mvPosition = modelViewMatrix * mvPosition;",
+    "gl_Position = projectionMatrix * mvPosition;",
+  ].join("\n");
   // 地形位移（顶点着色器）：position.xy 是网格参数 -1..1；高度 / 法线 / AO 采样自高度图纹理
   var GLSL_DISPLACE = [
     "vec2 pqMap = uRect.xy + (position.xy + 1.0) * 0.5 * uRect.zw;",
     "vec4 pqField = texture2D(uField, " + FIELD_UV + ");",
     "float pqH = pqField" + DECODE_HEIGHT + ";",
+    "vec3 transformed = vec3(pqMap.x, pqH, pqMap.y * uKz);",
   ].join("\n");
 
   var TERRAIN_VERT = [
@@ -458,10 +508,9 @@
     "uniform vec2 uRoad[" + (16 * ROAD_SUBDIV - ROAD_SUBDIV + 1) + "];",
     "uniform vec3 uTints[8];",
     "varying vec3 vWorld; varying vec3 vNormal; varying vec4 vField; varying vec3 vTint; varying vec2 vRoad;",
-    GLSL_DISPLACE,
     "void main() {",
+    GLSL_DISPLACE,
     "  vec3 pqN = texture2D(uNormalTex, " + FIELD_UV + ").xyz * 2.0 - 1.0;",
-    "  vec3 transformed = vec3(pqMap.x, pqH, pqMap.y * uKz);",
     "  vNormal = normalize(vec3(pqN.x, pqN.y, pqN.z / uKz));",
     "  vWorld = transformed; vField = pqField;",
     "  float region = floor(texture2D(uNormalTex, " + FIELD_UV + ").a * 255.0 + 0.5);",
@@ -469,9 +518,9 @@
     "  float best = 1e9; float bestLen = 0.0; float acc = 0.0;",
     "  for (int i = 0; i < " + (16 * ROAD_SUBDIV - ROAD_SUBDIV) + "; i++) {",
     "    vec2 a = uRoad[i]; vec2 ab = uRoad[i + 1] - a; float len = length(ab);",
-    "    vec2 tt = clamp(dot(pqMap - a, ab) / max(len * len, 1e-6), 0.0, 1.0);",
+    "    float tt = clamp(dot(pqMap - a, ab) / max(len * len, 1e-6), 0.0, 1.0);",
     "    float d = length(pqMap - (a + ab * tt));",
-    "    if (d < best) { best = d; bestLen = acc + tt.x * len; } acc += len;",
+    "    if (d < best) { best = d; bestLen = acc + tt * len; } acc += len;",
     "  }",
     "  vRoad = vec2(best, acc > 0.0 ? bestLen / acc : 0.0);",
     "  vec4 worldPosition = vec4(transformed, 1.0);",
@@ -484,21 +533,23 @@
   ].join("\n");
 
   var TERRAIN_FRAG = [
+    "uniform bool receiveShadow;",
     "#include <common>",
     "#include <packing>",
     "#include <fog_pars_fragment>",
     "#include <shadowmap_pars_fragment>",
     "#include <shadowmask_pars_fragment>",
     GLSL_NOISE,
-    "uniform vec3 uLightDir; uniform vec3 uLightColor; uniform float uTime;",
+    "uniform vec3 uLightDir; uniform vec3 uLightColor; uniform float uTime; uniform float uKz;",
     "varying vec3 vWorld; varying vec3 vNormal; varying vec4 vField; varying vec3 vTint; varying vec2 vRoad;",
     "void main() {",
     "  vec3 N = normalize(vNormal);",
-    "  vec2 pqMap = vec2(vWorld.x, vWorld.z / uKzK);".replace("uKzK", "uKzF"),
+    "  vec2 pqMap = vec2(vWorld.x, vWorld.z / uKz);",
     "  float h = vWorld.y; float slope = 1.0 - N.y;",
-    "  float n1 = pqNoise(pqMap * 0.012); float n2 = pqNoise(pqMap * 0.0035 + 7.0);",
-    "  vec3 color = mix(vec3(0.37, 0.64, 0.20), vec3(0.62, 0.84, 0.35), n1);",           // 草地亮 / 中
-    "  color = mix(color, vec3(0.25, 0.49, 0.15), smoothstep(0.55, 0.75, n2) * 0.7);",     // 深林斑块
+    "  float n1 = pqNoise(pqMap * 0.012); float n2 = pqNoise(pqMap * 0.0035 + 7.0); float clump = pqNoise(pqMap * 0.045 + 3.0);",
+    "  vec3 color = mix(vec3(0.37, 0.64, 0.20), vec3(0.62, 0.84, 0.35), smoothstep(0.35, 0.65, n1));",   // 草地亮 / 中
+    "  color = mix(color, vec3(0.72, 0.88, 0.42), step(0.64, clump) * 0.55);",                         // 硬边浅色草丛
+    "  color = mix(color, vec3(0.25, 0.49, 0.15), smoothstep(0.55, 0.75, n2) * 0.7);",                 // 深林斑块
     "  color = mix(color, vec3(0.90, 0.81, 0.56), 1.0 - smoothstep(3.0, 9.0, h));",       // 沙滩
     "  color = mix(color, vec3(0.54, 0.56, 0.60), smoothstep(0.30, 0.46, slope));",       // 岩
     "  color = mix(color, vec3(0.63, 0.41, 0.24), smoothstep(0.42, 0.6, slope) * (1.0 - smoothstep(270.0, 320.0, h)));", // 悬崖立面
@@ -521,17 +572,17 @@
     // 3 段卡通光照：暖色平行光；阴影面偏冷
     "  float ndl = dot(N, uLightDir);",
     "  vec3 lit = color * uLightColor;",
-    "  vec3 mid = color * mix(uLightColor, vec3(0.78, 0.86, 0.98), 0.35) * 0.80;",
-    "  vec3 dark = color * vec3(0.72, 0.80, 0.94) * 0.58;",
+    "  vec3 mid = color * mix(uLightColor, vec3(0.80, 0.87, 0.98), 0.35) * 0.84;",
+    "  vec3 dark = color * vec3(0.78, 0.85, 0.97) * 0.66;",
     "  vec3 shade = mix(dark, mid, smoothstep(0.10, 0.16, ndl));",
     "  shade = mix(shade, lit, smoothstep(0.58, 0.64, ndl));",
     "  float shadowMask = getShadowMask();",
-    "  shade = mix(shade * vec3(0.80, 0.84, 0.92), shade, shadowMask);",
-    "  shade *= mix(0.55, 1.0, vField.g);",                                                  // 烘焙 AO
+    "  shade = mix(shade * vec3(0.84, 0.87, 0.94), shade, shadowMask);",
+    "  shade *= mix(0.64, 1.0, vField.g);",                                                  // 烘焙 AO
     "  float cloud = pqNoise(pqMap * 0.0016 + vec2(uTime * 0.012, uTime * 0.004));",         // 云影
     "  shade *= 1.0 - 0.14 * smoothstep(0.55, 0.78, cloud);",
     "  vec3 viewDir = normalize(cameraPosition - vWorld);",
-    "  shade *= 1.0 - 0.30 * (1.0 - smoothstep(0.05, 0.35, dot(N, viewDir)));",              // 掠射角压暗（描边感）
+    "  shade *= 1.0 - 0.22 * (1.0 - smoothstep(0.05, 0.35, dot(N, viewDir)));",              // 掠射角压暗（描边感）
     "  gl_FragColor = vec4(shade, 1.0);",
     "  #include <fog_fragment>",
     "}",
@@ -542,8 +593,8 @@
     "#include <fog_pars_vertex>",
     "uniform vec4 uRect; uniform float uKz;",
     "varying vec2 vMap;",
-    "vec2 pqMap = uRect.xy + (position.xy + 1.0) * 0.5 * uRect.zw;",
     "void main() {",
+    "  vec2 pqMap = uRect.xy + (position.xy + 1.0) * 0.5 * uRect.zw;",
     "  vMap = pqMap;",
     "  vec4 mvPosition = viewMatrix * vec4(pqMap.x, -0.3, pqMap.y * uKz, 1.0);",
     "  gl_Position = projectionMatrix * mvPosition;",
@@ -555,20 +606,22 @@
     "#include <fog_pars_fragment>",
     "uniform sampler2D uField; uniform float uTime;",
     "varying vec2 vMap;",
+    GLSL_NOISE,
     "void main() {",
-    "  vec4 f = texture2D(uField, " + FIELD_UV + ");",
+    "  vec4 f = texture2D(uField, (vMap + " + (GRID.cell / 2).toFixed(1) + ") / vec2(" + FIELD_W.toFixed(1) + ", " + FIELD_H.toFixed(1) + "));",
     "  float terrainH = f" + DECODE_HEIGHT + ";",
     "  float coastDist = (f.a * 2.0 - 1.0) * 120.0;",
     "  float depth = max(0.0, -terrainH);",
     "  vec3 color = mix(vec3(0.49, 0.78, 0.89), vec3(0.25, 0.56, 0.72), smoothstep(2.0, 22.0, depth));", // 浅滩 → 深海
     "  float w = sin(vMap.x * 0.045 + uTime * 0.8) * sin(vMap.y * 0.035 - uTime * 0.6) * 0.5 + sin((vMap.x * 0.6 - vMap.y) * 0.02 + uTime * 1.1) * 0.5;",
-    "  color += w * 0.035;",
-    "  float sparkle = smoothstep(0.86, 1.0, sin(vMap.x * 0.13 + uTime * 2.0) * sin(vMap.y * 0.11 - uTime * 1.7));",
-    "  color += sparkle * 0.10;",
-    // 岸边泡沫：随时间呼吸的白带 + 第二道细线
+    "  color += w * 0.03;",
+    "  float sparkle = smoothstep(0.80, 0.95, sin(vMap.x * 0.09 + uTime * 1.6) * sin(vMap.y * 0.08 - uTime * 1.3) * 0.5 + 0.5) * smoothstep(0.35, 0.75, pqNoise(vMap * 0.02 + uTime * 0.05));",
+    "  color += sparkle * 0.07;",
+    // 岸边泡沫：海一侧 0 … edge 的白带（随时间呼吸）+ 更外侧一道细线
+    "  float seaDist = -coastDist;",
     "  float edge = 16.0 + 6.0 * sin(uTime * 1.3 + vMap.x * 0.01 + vMap.y * 0.013);",
-    "  float foam = (1.0 - smoothstep(edge - 8.0, edge, coastDist)) * step(-1.0, coastDist);",
-    "  float line2 = 1.0 - smoothstep(1.5, 3.5, abs(coastDist - (edge + 20.0 + 5.0 * sin(uTime * 0.9 + vMap.x * 0.007))));",
+    "  float foam = (1.0 - smoothstep(edge - 9.0, edge, seaDist)) * step(0.0, seaDist);",
+    "  float line2 = 1.0 - smoothstep(1.5, 3.5, abs(seaDist - (edge + 20.0 + 5.0 * sin(uTime * 0.9 + vMap.x * 0.007))));",
     "  color = mix(color, vec3(0.92, 0.97, 0.98), max(foam, line2 * 0.7) * 0.85);",
     "  color *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 3.0, depth));",  // 岸线暗边
     "  gl_FragColor = vec4(color, 1.0);",
@@ -577,12 +630,22 @@
   ].join("\n");
 
   // 接触阴影 / 旗帜：按节点大陆坐标在顶点着色器里解出「投影对齐」的地表锚点
+  // （与 anchorHeightAt 同一算法：沿视线自高向低扫描，首次钻进地表处为相机面向的落点，再二分求精）
   var GLSL_ANCHOR = [
     "attribute vec2 aNode;",
     "uniform sampler2D uField; uniform float uKz; uniform float uCosTilt;",
+    "float pqTerrainH(vec2 m) { return texture2D(uField, (m + " + (GRID.cell / 2).toFixed(1) + ") / vec2(" + FIELD_W.toFixed(1) + ", " + FIELD_H.toFixed(1) + "))" + DECODE_HEIGHT + "; }",
     "vec3 pqAnchor(vec2 node) {",
-    "  float h = 0.0;",
-    "  for (int i = 0; i < 5; i++) { vec2 m = node + vec2(0.0, h * uCosTilt); h = texture2D(uField, (m + " + (GRID.cell / 2).toFixed(1) + ") / vec2(" + FIELD_W.toFixed(1) + ", " + FIELD_H.toFixed(1) + "))" + DECODE_HEIGHT + "; }",
+    "  float prev = 416.0; float h = 0.0;",
+    "  for (int i = 1; i <= 52; i++) {",
+    "    float hh = 416.0 - float(i) * 8.0;",
+    "    if (pqTerrainH(node + vec2(0.0, hh * uCosTilt)) >= hh) {",
+    "      float lo = hh; float hi = prev;",
+    "      for (int b = 0; b < 5; b++) { float mid = (lo + hi) * 0.5; if (pqTerrainH(node + vec2(0.0, mid * uCosTilt)) >= mid) lo = mid; else hi = mid; }",
+    "      h = (lo + hi) * 0.5; break;",
+    "    }",
+    "    prev = hh;",
+    "  }",
     "  vec2 m = node + vec2(0.0, h * uCosTilt);",
     "  return vec3(m.x, h, m.y * uKz);",
     "}",
@@ -625,14 +688,14 @@
     "}",
   ].join("\n");
   var CLOUD_FRAG = [
-    "varying vec2 vUv;",
+    "varying vec2 vUv; uniform float uAlpha;",
     "void main() { vec2 p = vUv * 2.0 - 1.0;",
     "  float a = 0.0;",
     "  a = max(a, 1.0 - smoothstep(0.35, 1.0, length((p - vec2(0.0, 0.1)) / vec2(0.62, 0.5))));",
     "  a = max(a, 1.0 - smoothstep(0.35, 1.0, length((p - vec2(-0.45, 0.15)) / vec2(0.35, 0.36))));",
     "  a = max(a, 1.0 - smoothstep(0.35, 1.0, length((p - vec2(0.45, 0.12)) / vec2(0.35, 0.34))));",
     "  a = max(a, 1.0 - smoothstep(0.35, 1.0, length((p - vec2(-0.1, -0.25)) / vec2(0.4, 0.32))));",
-    "  gl_FragColor = vec4(1.0, 1.0, 1.0, a * 0.42);",
+    "  gl_FragColor = vec4(1.0, 1.0, 1.0, a * uAlpha);",
     "}",
   ].join("\n");
 
@@ -725,7 +788,6 @@
     scene.fog = new THREE.Fog(HORIZON, 1, 2);
     this.scene = scene;
     this.camera = new THREE.PerspectiveCamera(FOV, STAGE.width / STAGE.height, 1, 10000);
-    this.camera.layers.enableAll();
 
     // 高度图纹理（两张 RGBA8 DataTexture）
     var fieldTex = new THREE.DataTexture(data.fieldBytes, GRID.nx, GRID.ny, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -743,7 +805,7 @@
     this.buildParticles(low);
     this.buildProps(low);
     this.buildInk();
-    this.textureBytes = this.textures.reduce(function (sum, t) { return sum + (t.image ? t.image.width * t.image.height * 4 : t.image.width * t.image.height * 4); }, 0);
+    this.textureBytes = this.textures.reduce(function (sum, t) { return sum + t.image.width * t.image.height * 4; }, 0);
 
     canvas.addEventListener("webglcontextlost", this.onContextLost);
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -789,9 +851,6 @@
     if (!v) { this.destroy(); return; }
     var last = this.view, THREE = this.THREE, self = this;
     var animating = this.section.hasAttribute("data-pq-anim");
-    if (!force && last && last.x === v.x && last.y === v.y && last.scale === v.scale && !animating && this.flyTime < FLY_SECONDS) {
-      // 视图没动：飞行计时仍推进（进图的俯角缓动），其余照旧
-    }
     var changed = !last || last.x !== v.x || last.y !== v.y || last.scale !== v.scale;
     this.view = { x: v.x, y: v.y, scale: v.scale };
 
@@ -845,7 +904,7 @@
     this.shared.uRect.value.set(this.rect.x, this.rect.y, this.rect.w, this.rect.h);
     this.scene.fog.near = dolly + depthExtent * 0.1;
     this.scene.fog.far = dolly + depthExtent * 1.2;
-    this.camera.near = dolly * 0.25; this.camera.far = dolly + depthExtent * 1.6 + 1200;
+    if (this.cloudAlpha) this.cloudAlpha.value = lerp(0.12, 0.42, clamp((1 - s) / Math.max(1e-6, 1 - (this.overviewScale || 0.2)), 0, 1));
 
     // 平行光阴影相机跟着视图走（阴影分辨率不随缩放变）
     var ext = Math.sqrt(this.rect.w * this.rect.w + (this.rect.h * kz) * (this.rect.h * kz)) / 2;
@@ -896,10 +955,14 @@
       receiveShadow: { value: true },
     }]);
     uniforms.uField.value = fieldTex; uniforms.uNormalTex.value = normalTex; uniforms.uRect = this.shared.uRect; uniforms.uKz = this.shared.uKz; uniforms.uTime = this.shared.uTime;
-    this.LIGHT_DIR = [-0.5, 0.85, 0.45]; var L = this.LIGHT_DIR, inv = 1 / Math.sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
+    // 平行光：西偏南、仰角 ≈ 38°——影子朝东北（画面右侧）拉开，树影不被树冠自身遮住；西南向的崖面仍受光
+    this.LIGHT_DIR = [-0.7, 0.62, 0.35]; var L = this.LIGHT_DIR, inv = 1 / Math.sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
     uniforms.uLightDir.value.set(L[0] * inv, L[1] * inv, L[2] * inv);
     uniforms.uLightColor.value.set(LIGHT_COLOR[0], LIGHT_COLOR[1], LIGHT_COLOR[2]);
     this.terrainMaterial = new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: TERRAIN_VERT, fragmentShader: TERRAIN_FRAG, lights: true, fog: true });
+    // three 的阴影 pass 默认用「背面」画深度贴图（shadowSide 映射，防闭合网格自阴影痤疮）；高度图是单面开口曲面，
+    // 背面朝光照时整片地形都会被剔除、阴影贴图里空无一物——所以地形按正面进阴影贴图
+    this.terrainMaterial.shadowSide = THREE.FrontSide;
     var mesh = new THREE.Mesh(geometry, this.terrainMaterial);
     mesh.frustumCulled = false; // 顶点位置在着色器里才算出来
     mesh.receiveShadow = true;
@@ -1032,8 +1095,9 @@
     geometry.setAttribute("aSize", new THREE.BufferAttribute(size, 2));
     geometry.setAttribute("aDrift", new THREE.BufferAttribute(drift, 2));
     geometry.setIndex(idx);
-    var uniforms = THREE.UniformsUtils.merge([{ uTime: { value: 0 }, uKz: { value: 1 }, uRect: { value: new THREE.Vector4() } }]);
+    var uniforms = THREE.UniformsUtils.merge([{ uTime: { value: 0 }, uKz: { value: 1 }, uRect: { value: new THREE.Vector4() }, uAlpha: { value: 0.42 } }]);
     uniforms.uTime = this.shared.uTime; uniforms.uKz = this.shared.uKz; uniforms.uRect = this.shared.uRect;
+    this.cloudAlpha = uniforms.uAlpha; // 细节视图里世界尺寸的云团会盖住地形：随缩放淡出（syncView 每帧写）
     this.cloudMaterial = new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false });
     this.cloudMesh = new THREE.Mesh(geometry, this.cloudMaterial);
     this.cloudMesh.frustumCulled = false;
@@ -1086,7 +1150,7 @@
   Scene.prototype.buildSmoke = function () {
     var THREE = this.THREE;
     var points = customSmoke || [[880, 3972], [1350, 3416], [1487, 3666]];
-    if (this.smokeGroup) { this.scene.remove(this.smokeGroup); disposeTree(this.smokeGroup, this.dotTexture); this.smokeGroup = null; this.smoke = []; }
+    if (this.smokeGroup) { this.scene.remove(this.smokeGroup); disposeTree(this.smokeGroup, new Set([this.dotTexture])); this.smokeGroup = null; this.smoke = []; }
     this.smokeGroup = new THREE.Group();
     this.smoke = [];
     var self = this;
@@ -1115,15 +1179,8 @@
       trunk: new THREE.MeshToonMaterial({ color: 0x6b4a2c, gradientMap: gradient }),
       rock: new THREE.MeshToonMaterial({ color: 0x7a7f88, gradientMap: gradient }),
     };
-    // 实例位置在大陆坐标里：z 按 1/sinθ 拉伸，但实例自身形状不拉伸
-    Object.keys(materials).forEach(function (key) { materials[key].onBeforeCompile = function (shader) { shader.uniforms.uKz = self.shared.uKz; shader.vertexShader = "uniform float uKz;\n" + shader.vertexShader.replace("#include <project_vertex>", [
-      "vec4 mvPosition = vec4( transformed, 1.0 );",
-      "#ifdef USE_INSTANCING",
-      "  mat4 pqIm = instanceMatrix; pqIm[3].z *= uKz; mvPosition = pqIm * mvPosition;",
-      "#endif",
-      "mvPosition = modelViewMatrix * mvPosition;",
-      "gl_Position = projectionMatrix * mvPosition;",
-    ].join("\n")); }; });
+    // 实例位置在大陆坐标里：z 按 1/sinθ 拉伸，但实例自身形状不拉伸（阴影深度 pass 与描边 pass 同样处理）
+    Object.keys(materials).forEach(function (key) { materials[key].shadowSide = THREE.DoubleSide; materials[key].onBeforeCompile = function (shader) { shader.uniforms.uKz = self.shared.uKz; shader.vertexShader = "uniform float uKz;\n" + shader.vertexShader.replace("#include <project_vertex>", GLSL_INSTANCED_PROJECT); }; }); // 阴影按正面进贴图：背面只剩树冠底盖，几乎投影
     var trees = [], rocks = [], attempts = 0;
     while (trees.length + rocks.length < (low ? 160 : 260) && attempts++ < 6000) {
       var x = 150 + rnd() * 2260, y = 150 + rnd() * 4020, h = heightAt(x, y);
@@ -1136,16 +1193,6 @@
       else if ((slope > 0.18 && slope < 0.6 && h > 5) || h > 300) rocks.push([x, y, h, 0.6 + rnd() * 0.9, rnd() * 6.28]);
     }
     var matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
-    function place(mesh, list, base, jitter) {
-      list.forEach(function (t, i) {
-        e.set(0, t[4], 0); q.setFromEuler(e); pos.set(t[0], t[1] * 0 + t[2] + base * t[3], t[1]); scl.set(t[3] * (0.9 + jitter * ((i * 37) % 10) / 10), t[3], t[3]);
-        matrix.compose(pos, q, scl); mesh.setMatrixAt(i, matrix);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-      self.scene.add(mesh);
-      self.propMeshes.push(mesh);
-    }
     this.propMeshes = [];
     if (trees.length) {
       var canopy = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(20, 0), materials.canopy, trees.length);
@@ -1153,10 +1200,26 @@
       trees.forEach(function (t, i) { e.set(0, t[4], 0); q.setFromEuler(e); pos.set(t[0], t[2] + 24 * t[3], t[1]); scl.set(t[3], t[3], t[3]); matrix.compose(pos, q, scl); canopy.setMatrixAt(i, matrix); });
       trees.forEach(function (t, i) { pos.set(t[0], t[2] + 8 * t[3], t[1]); scl.set(t[3], 16 * t[3], t[3]); matrix.compose(pos, new THREE.Quaternion(), scl); trunk.setMatrixAt(i, matrix); });
       canopy.instanceMatrix.needsUpdate = true; trunk.instanceMatrix.needsUpdate = true;
-      canopy.castShadow = trunk.castShadow = true; canopy.receiveShadow = trunk.receiveShadow = true; canopy.frustumCulled = trunk.frustumCulled = false;
-      this.scene.add(canopy); this.scene.add(trunk); this.propMeshes.push(canopy, trunk);
+      this.finishProps(canopy); this.finishProps(trunk);
     }
-    if (rocks.length) place(new THREE.InstancedMesh(new THREE.DodecahedronGeometry(14, 0), materials.rock, rocks.length), rocks, 4, 0.4);
+    if (rocks.length) {
+      var rock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(14, 0), materials.rock, rocks.length);
+      rocks.forEach(function (t, i) { e.set(0, t[4], 0); q.setFromEuler(e); pos.set(t[0], t[2] + 4 * t[3], t[1]); scl.set(t[3] * (0.9 + ((i * 37) % 10) / 25), t[3] * 0.6, t[3]); matrix.compose(pos, q, scl); rock.setMatrixAt(i, matrix); });
+      rock.instanceMatrix.needsUpdate = true;
+      this.finishProps(rock);
+    }
+  };
+
+  Scene.prototype.finishProps = function (mesh) {
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    if (!this.propDepth) { // 阴影深度 pass 也要按 1/sinθ 拉伸实例位置，否则影子落错地方
+      var self = this;
+      this.propDepth = new this.THREE.MeshDepthMaterial({ depthPacking: this.THREE.RGBADepthPacking });
+      this.propDepth.onBeforeCompile = function (shader) { shader.uniforms.uKz = self.shared.uKz; shader.vertexShader = "uniform float uKz;\n" + shader.vertexShader.replace("#include <project_vertex>", GLSL_INSTANCED_PROJECT); };
+    }
+    mesh.customDepthMaterial = this.propDepth;
+    this.scene.add(mesh);
+    this.propMeshes.push(mesh);
   };
 
   /* ---------- 描边后处理 ---------- */
@@ -1166,14 +1229,7 @@
     this.inkTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
     this.inkMaterial = new THREE.MeshNormalMaterial();
     var self = this;
-    this.inkMaterial.onBeforeCompile = function (shader) { shader.uniforms.uKz = self.shared.uKz; shader.vertexShader = "uniform float uKz;\n" + shader.vertexShader.replace("#include <project_vertex>", [
-      "vec4 mvPosition = vec4( transformed, 1.0 );",
-      "#ifdef USE_INSTANCING",
-      "  mat4 pqIm = instanceMatrix; pqIm[3].z *= uKz; mvPosition = pqIm * mvPosition;",
-      "#endif",
-      "mvPosition = modelViewMatrix * mvPosition;",
-      "gl_Position = projectionMatrix * mvPosition;",
-    ].join("\n")); };
+    this.inkMaterial.onBeforeCompile = function (shader) { shader.uniforms.uKz = self.shared.uKz; shader.vertexShader = "uniform float uKz;\n" + shader.vertexShader.replace("#include <project_vertex>", GLSL_INSTANCED_PROJECT); };
     this.inkScene = new THREE.Scene();
     this.inkQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: { tInk: { value: this.inkTarget.texture }, uTexel: { value: new THREE.Vector2(1 / 800, 1 / 450) }, uInkOn: { value: 1 } },
@@ -1184,30 +1240,24 @@
   };
 
   Scene.prototype.renderFrame = function () {
-    var renderer = this.renderer, scene = this.scene, props = this.propMeshes.concat([this.flagMesh]);
+    var renderer = this.renderer, scene = this.scene;
     renderer.info.reset();
     renderer.render(scene, this.camera);
-    // 描边：道具与旗帜画进半分辨率法线缓冲，再用全屏四边形叠墨线 + 暗角
+    // 描边：道具与旗帜画进半分辨率法线缓冲（其余隐藏），再用全屏四边形叠墨线 + 暗角
     if (this.inkTarget) {
-      this.terrain.visible = false; this.sea.visible = false; this.contactMesh.visible = false;
-      this.cloudMesh.visible = false; this.particleGroup.visible = false; if (this.smokeGroup) this.smokeGroup.visible = false;
-      var hidden = [];
-      props.forEach(function (m) { if (m && m.visible) { m.visible = false; hidden.push(m); } });
-      // 只有道具 / 旗帜参与：先把它们记为可见、其余隐藏，再用覆盖材质渲染
-      hidden.forEach(function (m) { m.visible = true; });
-      var others = [this.terrain, this.sea, this.contactMesh, this.cloudMesh, this.particleGroup, this.smokeGroup];
-      var vis = others.map(function (o) { return o ? o.visible : null; });
-      others.forEach(function (o) { if (o) o.visible = false; });
+      var others = [this.terrain, this.sea, this.contactMesh, this.cloudMesh, this.particleGroup, this.smokeGroup].filter(Boolean);
+      var visibility = others.map(function (o) { return o.visible; });
+      others.forEach(function (o) { o.visible = false; });
       scene.overrideMaterial = this.inkMaterial;
       renderer.setRenderTarget(this.inkTarget);
       var clear = renderer.getClearColor(new this.THREE.Color()), alpha = renderer.getClearAlpha();
-      renderer.setClearColor(0x8080ff, 1);
+      renderer.setClearColor(0x8080ff, 1); // 背景 = 朝向相机的法线：道具轮廓处处都有梯度
       renderer.clear();
       renderer.render(scene, this.camera);
       scene.overrideMaterial = null;
       renderer.setClearColor(clear, alpha);
       renderer.setRenderTarget(null);
-      others.forEach(function (o, i) { if (o) o.visible = vis[i]; });
+      others.forEach(function (o, i) { o.visible = visibility[i]; });
       this.inkQuad.material.uniforms.uTexel.value.set(1 / this.inkTarget.width, 1 / this.inkTarget.height);
       var autoClear = renderer.autoClear; renderer.autoClear = false;
       renderer.render(this.inkScene, this.camera);
@@ -1232,7 +1282,7 @@
       var fly = this.fireflies[i], t = time * fly.speed + fly.phase;
       attr.array[i * 3] = fly.x + Math.sin(t * 0.31) * 24;
       attr.array[i * 3 + 1] = fly.h + Math.cos(t * 0.23) * 10;
-      attr.array[i * 3 + 2] = fly.y * kz + Math.cos(t * 0.23) * 18 * 0;
+      attr.array[i * 3 + 2] = fly.y * kz + Math.cos(t * 0.23) * 18;
       var glow = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.1));
       col.array[i * 3] = 0.85 * glow; col.array[i * 3 + 1] = 1.0 * glow; col.array[i * 3 + 2] = 0.35 * glow;
     }

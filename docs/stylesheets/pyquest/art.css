@@ -1,5 +1,5 @@
 /* ============================================================
- * art.css — 美术资产：贴纸图标尺寸、星形亮 / 灭状态、展示字体 .pq-display
+ * art.css — 美术资产：贴纸图标尺寸、星形亮 / 灭状态、排版（字体族 / 字阶 token、.pq-display / .pq-serif）
  * 资产来自 docs/pyquest/assets/（由 PyQuestArt 门面引用）；所有规则挂在 .pq-root 下。
  * ============================================================ */
 
@@ -31,15 +31,59 @@
   display: none;
 }
 
-/* ---------- 展示字体：只挂在标题 / 地区名上（GDD §14），正文不换字体 ----------
- * 字体文件缺失时 @font-face 不生效，自动回退到系统展示字体栈。 */
+/* ---------- 排版（#78，GDD §14）：字体族 token + 字阶 token ----------
+ * 两个本地子集只在本文件引用（加载器只在游戏页注入 art.css）；font-display: swap；
+ * 文件缺失时 @font-face 不生效，自动回退到系统字体栈（Microsoft YaHei / Noto Sans SC / serif），布局不变。
+ * 字阶按 1600×900 逻辑像素、与各屏幕现有标题字号对齐；屏幕标题的窄屏覆盖仍由 menu.css / labs.css 的
+ * @media 规则负责（这里不覆盖 .pq-screen__title 的字号，避免压掉 ≤700px 的重排）。 */
+.pq-root {
+  --pq-font-display: "PQ Display", "Microsoft YaHei", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  --pq-font-serif: "PQ Serif", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "SimSun", "Microsoft YaHei", serif;
+  --pq-fs-display: 88px;  --pq-lh-display: 1.1;   /* 主菜单游戏标题 h1.pq-menu__title */
+  --pq-fs-h1: 36px;       --pq-lh-h1: 1.15;       /* 屏幕标题 h2.pq-screen__title */
+  --pq-fs-h2: 28px;       --pq-lh-h2: 1.25;       /* 课程旅程标题 / 实验室卡片标题 */
+  --pq-fs-h3: 22px;       --pq-lh-h3: 1.35;       /* 面板标题牌 / 分组标题 */
+  --pq-fs-body: 16px;     --pq-lh-body: 1.6;      /* 正文 */
+  --pq-fs-small: 13px;    --pq-lh-small: 1.45;    /* 注脚 */
+  --pq-fs-mono: 14px;     --pq-lh-mono: 1.6;      /* 代码：字体族仍是 base.css 的 --pq-font-mono（JetBrains Mono） */
+  font-size: var(--pq-fs-body);
+  line-height: var(--pq-lh-body);
+}
 @font-face {
   font-family: "PQ Display";
   src: url("../../pyquest/assets/fonts/pq-display.woff2") format("woff2");
   font-weight: 400 900; /* 单一字重的展示体：声明覆盖范围，避免浏览器合成粗体 */
   font-display: swap;
 }
+@font-face {
+  font-family: "PQ Serif";
+  src: url("../../pyquest/assets/fonts/pq-serif.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+/* 展示字体：游戏标题 / 屏幕标题 / 面板标题牌 / SVG 地区名（.pq-display，由各模块挂在标题元素上）
+ * + 主按钮文案（.pq-btn--primary：标题牌同款，次按钮与正文不换字体）。
+ * 展示体字幅比正文宽，按钮文案一律不换行——flex 行里让旁边的文字列收缩，而不是把按钮挤成两行 */
 .pq-root .pq-display,
-.pq-root .pq-map__label text.pq-display {
-  font-family: "PQ Display", "Microsoft YaHei", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+.pq-root .pq-map__label text.pq-display,
+.pq-root .pq-btn--primary {
+  font-family: var(--pq-font-display);
+}
+.pq-root .pq-btn--primary {
+  white-space: nowrap;
+}
+/* 面板标题牌：h3 档字阶 */
+.pq-root h2.pq-modal__title {
+  font-size: var(--pq-fs-h3);
+  line-height: var(--pq-lh-h3);
+}
+/* 衬线：小蟒旁白 / 课堂实录 / 解析 / 结算小贴士（.pq-serif，字号随各模块的正文规则） */
+.pq-root .pq-serif {
+  font-family: var(--pq-font-serif);
+}
+/* 衬线段落里的行内代码与代码块仍是 JetBrains Mono */
+.pq-root .pq-serif code,
+.pq-root .pq-serif .pq-inline-code {
+  font-family: var(--pq-font-mono);
 }

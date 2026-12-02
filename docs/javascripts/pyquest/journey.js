@@ -32,6 +32,13 @@
  *             div.pq-beat__placeholder[data-pq-playground-placeholder]（「运行场 · 即将开放」）
  *             + pre.pq-beat__code（只读代码）
  *
+ * #71 的落点（换肤 / 原生演示）
+ *   嵌入演示：article.pq-beat--demo 内 div.pq-skin[data-pq-skin-host=demo][data-pq-skin-page=文件名]
+ *             > div.pq-skin__bar（标题 + 地区色 + 「展开」）+ div.pq-skin__frame > iframe.pq-beat__frame；
+ *             iframe 同源加载后由 PyQuestSkin 注入 style[data-pq-skin]
+ *   原生演示：demo 节拍带 "native": "<id>"（不含 iframe）时交给 PyQuestNative.mount：
+ *             div.pq-native[data-pq-native=<id>]，换拍 / 切屏时卸载
+ *
  * 档案语义（GDD §13 形状不变）
  *   levels[wXX].journey.visited —— 看过的节拍 id（首次访问时追加）；
  *     「理解检查」在作答后才计入 visited（看 ≥80% 与「全部 check 已答」都从它推导，
@@ -67,6 +74,8 @@
     // 站点根相对路径：以 / 开头、不以 // 开头、无 scheme（GDD §15：拒绝 javascript:/data:/外链）
     return typeof src === "string" && /^\/(?!\/)/.test(src) && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(src);
   }
+  // 原生演示 id（#71）：与 PyQuestNative.register 的 id 规则一致
+  function isNativeId(value) { return typeof value === "string" && /^[a-z0-9][a-z0-9-]*$/.test(value); }
 
   function assertJourney(data) {
     if (!data || typeof data !== "object" || !Array.isArray(data.beats) || !data.beats.length) {
@@ -76,7 +85,9 @@
       if (!beat || typeof beat.id !== "string" || typeof beat.kind !== "string" || !KIND_LABEL[beat.kind]) {
         throw new Error("课程旅程内容损坏：节拍 id / kind 非法");
       }
-      if (beat.kind === "demo" && !isSafeSrc(beat.src)) throw new Error("课程旅程内容损坏：演示地址必须是站点根相对路径");
+      if (beat.kind === "demo" && !isSafeSrc(beat.src) && !isNativeId(beat.native)) {
+        throw new Error("课程旅程内容损坏：演示地址必须是站点根相对路径，或原生演示 id");
+      }
     });
     return data;
   }
@@ -237,7 +248,7 @@
       avatar.appendChild(svg(SNAKE_SVG, "pq-beat__avatar-svg"));
       var bubble = Core.element("div", "pq-beat__bubble");
       bubble.appendChild(Core.element("p", "pq-beat__speaker", speaker));
-      bubble.appendChild(appendInline(Core.element("p", "pq-beat__text"), beat.text));
+      bubble.appendChild(appendInline(Core.element("p", "pq-beat__text pq-serif"), beat.text)); // 小蟒旁白用衬线（#78）
       article.appendChild(avatar);
       article.appendChild(bubble);
     },
@@ -257,15 +268,32 @@
     demo: function (view, beat, article) {
       appendTitle(article, beat);
       var box = Core.element("div", "pq-beat__demo");
-      var frame = document.createElement("iframe");
-      frame.className = "pq-beat__frame";
-      frame.title = beat.title || "嵌入演示";
-      frame.src = Core.siteRoot + beat.src.replace(/^\//, ""); // 站点根相对 → 绝对（子路径由加载器推导）
-      frame.setAttribute("allowfullscreen", "");
-      frame.setAttribute("allow", "fullscreen");
-      frame.setAttribute("loading", "lazy");
-      frame.setAttribute("data-pq-demo-src", beat.src);
-      box.appendChild(frame);
+      var Native = window.PyQuestNative;
+      if (beat.native && Native && typeof Native.mount === "function") {
+        // 原生演示（#71）：不含 iframe，容器由 native.js 提供（标题条 / 重置 / 展开 / 状态机）；
+        // 实例记在 view 上，换拍时在 showBeat 里 destroy()
+        view.native = Native.mount(box, {
+          id: beat.native, title: beat.title || "原生演示",
+          ctx: { game: view.game, id: view.id, journey: view.journey, beat: beat, level: view.level, region: view.region },
+        });
+      } else if (beat.native) {
+        box.appendChild(Core.element("p", "pq-alert", "原生演示容器未加载"));
+      } else {
+        var frame = document.createElement("iframe");
+        frame.className = "pq-beat__frame";
+        frame.title = beat.title || "嵌入演示";
+        frame.src = Core.siteRoot + beat.src.replace(/^\//, ""); // 站点根相对 → 绝对（子路径由加载器推导）
+        frame.setAttribute("allowfullscreen", "");
+        frame.setAttribute("allow", "fullscreen");
+        frame.setAttribute("loading", "lazy");
+        frame.setAttribute("data-pq-demo-src", beat.src);
+        // 换肤（#71）：同源加载后注入游戏皮肤，外面套去边框的游戏容器（工具条 + 展开）；
+        // 地区色由皮肤模块从 section 的 --pq-accent 读取。皮肤模块缺失时退回裸 iframe。
+        var skin = window.PyQuestSkin && typeof PyQuestSkin.apply === "function"
+          ? PyQuestSkin.apply(frame, { kind: "demo", page: beat.src, title: frame.title })
+          : null;
+        box.appendChild(skin ? skin.el : frame);
+      }
       if (beat.hint) box.appendChild(paragraphs(Core.element("div", "pq-beat__hints"), beat.hint, "pq-beat__hint"));
       article.appendChild(box);
     },
@@ -319,8 +347,8 @@
       time.setAttribute("datetime", beat.date);
       date.appendChild(time);
       article.appendChild(date);
-      article.appendChild(appendInline(Core.element("blockquote", "pq-beat__quote"), beat.text));
-      var footer = Core.element("footer", "pq-beat__context");
+      article.appendChild(appendInline(Core.element("blockquote", "pq-beat__quote pq-serif"), beat.text)); // 课堂实录用衬线（#78）
+      var footer = Core.element("footer", "pq-beat__context pq-serif");
       footer.appendChild(Core.element("strong", "", "安老师"));
       footer.appendChild(document.createTextNode(" · " + beat.context));
       article.appendChild(footer);
@@ -350,7 +378,7 @@
     if (chosen === undefined) verdict = Core.element("span", "pq-beat__verdict is-done", "已作答");
     else verdict = Core.element("span", "pq-beat__verdict " + (chosen === beat.a ? "is-correct" : "is-wrong"), chosen === beat.a ? "答对了" : "答错了");
     feedback.appendChild(verdict);
-    feedback.appendChild(appendInline(Core.element("p", "pq-beat__explain"), beat.explain));
+    feedback.appendChild(appendInline(Core.element("p", "pq-beat__explain pq-serif"), beat.explain)); // 解析用衬线（#78）
     feedback.hidden = false;
   }
 
@@ -380,7 +408,7 @@
     var bar = Core.element("header", "pq-journey__bar");
     var heading = Core.element("div", "pq-journey__heading");
     heading.appendChild(Core.element("p", "pq-journey__eyebrow", (region ? region.name + " · " + region.module + " · " : "") + "课程旅程"));
-    var title = Core.element("h2", "pq-journey__title", journey.title || level.title);
+    var title = Core.element("h2", "pq-journey__title pq-display", journey.title || level.title); // 屏幕标题用展示字体（#78）
     heading.appendChild(title); // 区域名用 Game#show 写的 aria-label（课程旅程 W01 · 标题），不再 aria-labelledby
     view.doneBadge = Core.element("span", "pq-journey__done");
     heading.appendChild(view.doneBadge);
@@ -487,7 +515,7 @@
   function renderCompletion(view, granted) {
     var card = Core.element("div", "pq-journey__completion");
     card.setAttribute("role", "status");
-    card.appendChild(Core.element("p", "pq-journey__completion-title", "课程旅程完成"));
+    card.appendChild(Core.element("p", "pq-journey__completion-title pq-display", "课程旅程完成"));
     card.appendChild(Core.element("p", "pq-journey__completion-text",
       granted ? "看过 ≥80% 的节拍并答完全部理解检查，金币 +" + REWARD + "（仅首次）。" : "看过 ≥80% 的节拍并答完全部理解检查。"));
     card.appendChild(Core.button("返回地图", "pq-btn pq-btn--sm", function () { leave(view); }));
@@ -499,6 +527,7 @@
     if (index < 0 || index >= beats.length) return;
     view.index = index;
     var beat = beats[index];
+    if (view.native) { view.native.destroy(); view.native = null; } // 原生演示：换拍即卸载（切屏由 native.js 的屏幕钩子兜底）
     Core.clear(view.body);
     var article = renderBeat(view, index);
     view.body.appendChild(article);

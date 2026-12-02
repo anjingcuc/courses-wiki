@@ -1,0 +1,480 @@
+/* ============================================================
+ * native-interpreter.css — 原生演示：解释器之旅（#81，native-interpreter.js）
+ * 羊皮纸内容面 + 游戏调色板（GDD §14）：C 路线用朱砂、Python 路线用河海青，走过的地方金色点亮。
+ * 颜色只用 base.css 的 token 与 color-mix() 派生（#75 token 单一来源）；规则只挂在 .pq-root 下。
+ * 版式三档按容器逻辑宽度（native-interpreter.js 写 data-pq-ip-layout）：
+ *   wide ≥ 820（实验室操作区 / 展开弹层）：两条路线左右排（原件同款）、阶段盒 64px、要点卡三栏
+ *   mid  520–819（旅程演示列 ≈ 554px）：两条路线上下排、阶段盒 48px、只留阶段名、要点卡单列
+ *   stack < 520（窄屏纵向列）：同上再收一档（阶段盒 40px）
+ * ============================================================ */
+
+.pq-root .pq-ip {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  color: var(--pq-ink);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* ---------- 说明行：原件每步一句（衬线阅读面，重点加粗） ---------- */
+.pq-root p.pq-ip__caption {
+  min-height: 64px;
+  margin: 0;
+  padding: 10px 14px 10px 16px;
+  border-left: 4px solid var(--pq-accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
+  color: var(--pq-ink-soft);
+  font-size: 16px;
+  line-height: 1.7;
+}
+.pq-root .pq-ip__caption b {
+  color: var(--pq-ink);
+  font-weight: 700;
+}
+.pq-root .pq-ip__idx {
+  display: block;
+  margin-bottom: 2px;
+  font-family: var(--pq-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--pq-rock);
+}
+
+/* ---------- 两条路线 ---------- */
+.pq-root .pq-ip__lanes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.pq-root .pq-ip__lane {
+  min-width: 0;
+  padding: 12px 14px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: var(--pq-paper);
+}
+.pq-root h3.pq-ip__lane-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--pq-ink);
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="c"] h3.pq-ip__lane-title {
+  color: color-mix(in srgb, var(--pq-danger) 75%, var(--pq-ink));
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="py"] h3.pq-ip__lane-title {
+  color: var(--pq-river-ink);
+}
+.pq-root p.pq-ip__lane-sub {
+  margin: 2px 0 10px;
+  font-family: var(--pq-font-mono);
+  font-size: 12px;
+  color: var(--pq-ink-soft);
+}
+
+/* 轨道：上方留给令牌，中线穿过阶段盒的中心；走过的轨道用路线色染出「流到这里」 */
+.pq-root .pq-ip__track {
+  position: relative;
+  padding-top: 36px;
+}
+.pq-root .pq-ip__rail,
+.pq-root .pq-ip__trail {
+  position: absolute;
+  top: 68px; /* 36 + 64 / 2：阶段盒中线 */
+  left: 4%;
+  height: 2px;
+  border-radius: 1px;
+  pointer-events: none;
+}
+.pq-root .pq-ip__rail {
+  right: 4%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--pq-ink) 38%, transparent) 12%, color-mix(in srgb, var(--pq-ink) 38%, transparent) 88%, transparent);
+}
+.pq-root .pq-ip__trail {
+  right: auto;
+  width: 0;
+  transition: width 0.7s cubic-bezier(0.45, 0, 0.2, 1);
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="c"] .pq-ip__trail { background: var(--pq-danger); }
+.pq-root .pq-ip__lane[data-pq-ip-lane="py"] .pq-ip__trail { background: var(--pq-river); }
+
+/* 阶段（ol 的选择器带标签名：压过 Material 的 .md-typeset ol:not([hidden]) display:flow-root） */
+.pq-root ol.pq-ip__stages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.pq-root .pq-ip__stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: center;
+}
+.pq-root .pq-ip__box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  border: 1.5px solid color-mix(in srgb, var(--pq-ink) 32%, transparent);
+  background: var(--pq-parchment-light);
+  color: var(--pq-ink-soft);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease, background-color 0.3s ease, color 0.3s ease;
+}
+.pq-root .pq-ip__pic {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pq-root .pq-ip__pic .is-fill {
+  fill: currentColor;
+  stroke: none;
+}
+.pq-root .pq-ip__lb {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-ip__lb b.pq-ip__stage-name {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--pq-ink);
+  white-space: nowrap; /* 六个阶段名都是一行为单位；窄档略宽于单元格也只是压到间隙里 */
+}
+.pq-root .pq-ip__stage-sub {
+  display: block;
+  font-family: var(--pq-font-mono);
+  font-size: 11px;
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="c"] .pq-ip__stage[data-pq-on="true"] .pq-ip__box {
+  border-color: var(--pq-danger);
+  background: color-mix(in srgb, var(--pq-danger) 8%, var(--pq-white));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pq-danger) 18%, transparent);
+  color: color-mix(in srgb, var(--pq-danger) 80%, var(--pq-ink));
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="py"] .pq-ip__stage[data-pq-on="true"] .pq-ip__box {
+  border-color: var(--pq-river);
+  background: color-mix(in srgb, var(--pq-river) 8%, var(--pq-white));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pq-river) 20%, transparent);
+  color: var(--pq-river-ink);
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="c"] .pq-ip__stage[data-pq-on="true"] .pq-ip__stage-name {
+  color: color-mix(in srgb, var(--pq-danger) 80%, var(--pq-ink));
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="py"] .pq-ip__stage[data-pq-on="true"] .pq-ip__stage-name {
+  color: var(--pq-river-ink);
+}
+.pq-root .pq-ip__stage[data-pq-on="true"] .pq-ip__stage-sub {
+  color: var(--pq-ink);
+}
+
+/* 令牌（粒子）：原件同款药丸；idle 隐藏，起步淡入，之后沿轨道滑动；换形态时弹一下 */
+.pq-root .pq-ip__token {
+  position: absolute;
+  top: 0;
+  left: 2%;
+  z-index: 2;
+  padding: 3px 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--pq-danger);
+  background: var(--pq-white);
+  color: color-mix(in srgb, var(--pq-danger) 75%, var(--pq-ink));
+  font-family: var(--pq-font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  opacity: 0;
+  box-shadow: var(--pq-shadow-1);
+  transition: left 0.7s cubic-bezier(0.45, 0, 0.2, 1), opacity 0.4s ease;
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="py"] .pq-ip__token {
+  border-color: var(--pq-river);
+  color: var(--pq-river-ink);
+}
+.pq-root .pq-ip__token.is-shown {
+  opacity: 1;
+}
+.pq-root .pq-ip.is-static .pq-ip__token,
+.pq-root .pq-ip.is-static .pq-ip__trail {
+  transition: none;
+}
+.pq-root .pq-ip__token.is-pop {
+  animation: pq-ip-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes pq-ip-pop {
+  from { transform: scale(0.8); }
+  to { transform: scale(1); }
+}
+
+/* 控制台：命令行墨灰，C 路线的输出琥珀、Python 路线的输出河海青（原件 .d / .y / .s 的对应） */
+.pq-root pre.pq-ip__console {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  min-height: 62px;
+  max-height: 150px;
+  overflow: auto;
+  border-radius: var(--pq-radius-sm);
+  border: 1.5px solid color-mix(in srgb, var(--pq-ink) 18%, transparent);
+  background: var(--pq-parchment);
+  color: var(--pq-ink);
+  font-family: var(--pq-font-mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.pq-root .pq-ip__line {
+  display: block;
+}
+.pq-root .pq-ip__line.is-d {
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="c"] .pq-ip__line.is-out {
+  color: var(--pq-gold-ink);
+}
+.pq-root .pq-ip__lane[data-pq-ip-lane="py"] .pq-ip__line.is-out {
+  color: var(--pq-river-ink);
+}
+
+/* ---------- 控件：播放 / 上一步 / 下一步 / 重置 / 进度条 / 步数 ---------- */
+.pq-root .pq-ip__ctrl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.pq-root .pq-ip__prog {
+  flex: 1 1 110px;
+  min-width: 96px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--pq-parchment-deep);
+  overflow: hidden;
+}
+.pq-root .pq-ip__prog i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--pq-brass), var(--pq-gold-bright));
+  transition: width 0.5s ease;
+}
+.pq-root .pq-ip__stepno {
+  flex: none;
+  min-width: 44px;
+  font-family: var(--pq-font-mono);
+  font-size: 12.5px;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 对比开关：编译提前 vs 运行时解释 ---------- */
+.pq-root .pq-ip__compare {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pq-root .pq-ip__toggle {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 14px 0 8px;
+  border-radius: var(--pq-radius-pill);
+  border: 1.5px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-white) 45%, transparent);
+  color: var(--pq-ink-soft);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pq-root .pq-ip__toggle-track {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  border-radius: var(--pq-radius-pill);
+  border: 1.5px solid var(--pq-ink-soft);
+  background: var(--pq-parchment-deep);
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+.pq-root .pq-ip__toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pq-ink-soft);
+  transition: left 0.25s ease, background 0.25s ease;
+}
+.pq-root .pq-ip__toggle[aria-checked="true"] {
+  color: var(--pq-ink);
+}
+.pq-root .pq-ip__toggle[aria-checked="true"] .pq-ip__toggle-track {
+  border-color: var(--pq-gold);
+  background: color-mix(in srgb, var(--pq-gold) 35%, transparent);
+}
+.pq-root .pq-ip__toggle[aria-checked="true"] .pq-ip__toggle-track::after {
+  left: 22px;
+  background: var(--pq-gold);
+}
+.pq-root .pq-ip__toggle-text {
+  font-weight: 600;
+}
+.pq-root .pq-ip__diff {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.pq-root .pq-ip__diff[hidden] {
+  display: none;
+}
+.pq-root p.pq-ip__diff-part {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--pq-radius-sm);
+  border: 1.5px dashed var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-gold) 7%, transparent);
+  color: var(--pq-ink-soft);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.pq-root .pq-ip__diff-part b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--pq-ink);
+}
+.pq-root .pq-ip__diff-part.is-c b {
+  color: color-mix(in srgb, var(--pq-danger) 75%, var(--pq-ink));
+}
+.pq-root .pq-ip__diff-part.is-py b {
+  color: var(--pq-river-ink);
+}
+
+/* ---------- 要点卡（原件三张） ---------- */
+.pq-root .pq-ip__takeaways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pq-root .pq-ip__tk {
+  padding: 10px 12px;
+  border-radius: var(--pq-radius-sm);
+  border: 1.5px solid var(--pq-gold-line);
+  background: var(--pq-paper);
+  color: var(--pq-ink-soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.pq-root .pq-ip__tk b {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--pq-ink);
+}
+
+/* ---------- 版式三档（见文件头） ---------- */
+.pq-root .pq-ip[data-pq-ip-layout="mid"] .pq-ip__lanes,
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__lanes {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pq-root .pq-ip[data-pq-ip-layout="mid"] .pq-ip__box {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+.pq-root .pq-ip[data-pq-ip-layout="mid"] .pq-ip__pic {
+  width: 22px;
+  height: 22px;
+}
+.pq-root .pq-ip[data-pq-ip-layout="mid"] .pq-ip__rail,
+.pq-root .pq-ip[data-pq-ip-layout="mid"] .pq-ip__trail {
+  top: 60px; /* 36 + 48 / 2 */
+}
+.pq-root .pq-ip[data-pq-ip-layout="mid"] .pq-ip__stage-sub {
+  display: none; /* 单元格只有 ~70px：副标题交给说明行与控制台 */
+}
+.pq-root .pq-ip[data-pq-ip-layout="mid"] .pq-ip__stage-name {
+  font-size: 11.5px;
+}
+.pq-root .pq-ip[data-pq-ip-layout="mid"] .pq-ip__console {
+  max-height: 120px;
+}
+.pq-root .pq-ip[data-pq-ip-layout="mid"] .pq-ip__takeaways {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__box {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__pic {
+  width: 18px;
+  height: 18px;
+}
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__rail,
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__trail {
+  top: 56px; /* 36 + 40 / 2 */
+}
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__stage-sub {
+  display: none;
+}
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__stage-name {
+  font-size: 11px;
+}
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__lane {
+  padding: 10px 10px 12px;
+}
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__console {
+  max-height: 110px;
+  font-size: 12px;
+}
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__takeaways {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pq-root .pq-ip[data-pq-ip-layout="stack"] .pq-ip__diff {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 旅程正文是「居中 + overflow:auto」的弹性列：内容比它高时顶部会被裁掉且滚不到（flex 居中的已知问题）。
+   只在挂着本原生演示的那一拍改为顶对齐，让整拍都能滚到。 */
+.pq-root .pq-journey__body:has([data-pq-native="interpreter-pipeline"]) {
+  justify-content: flex-start;
+}
+
+/* 实验室操作区高度固定且 overflow:hidden：工具条留在外面，舞台自己滚动，控制台与要点卡都滚得到 */
+.pq-root .pq-lab-scene__challenge .pq-native[data-pq-native="interpreter-pipeline"] .pq-native__stage {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  overflow-y: auto;
+}
+
+/* 窄屏（≤700px，游戏纵向滚动列） */
+@media (max-width: 700px) {
+  .pq-root .pq-ip {
+    gap: 12px;
+  }
+  .pq-root p.pq-ip__caption {
+    font-size: 15px;
+  }
+}

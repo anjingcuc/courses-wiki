@@ -30,6 +30,7 @@ LABS = {
     "lab-m6": ("M6", "联调哨塔"), "lab-m7": ("M7", "星象台"),
 }
 # 本工单交付的 6 个包装场景：场景 id → (实验室, 演示页路径)
+# （m1-interpreter 自 #81 起挂原生演示 interpreter-pipeline，路径只是它在游戏内重制的原件；见 test_29_native_interpreter.py）
 WRAPPED = {
     "m1-interpreter": ("lab-m1", "/python/demos/interpreter.html"),
     "m2-objects": ("lab-m2", "/python/demos/objects.html"),
@@ -434,7 +435,7 @@ def test_draft_persists_across_reload_and_scenes_need_no_external_network(pyques
     seed0 = archive_in_browser(pyquest_page)["rngState"]
 
     scene = enter_scene(pyquest_page, "lab-m1", "m1-interpreter", "解释器之旅", "编译 vs 解释流水线")
-    expect(scene.locator("iframe.pq-lab-demo")).to_have_attribute("src", re.compile(r"/courses-wiki/python/demos/interpreter\.html$"))
+    expect(scene.locator("[data-pq-challenge] [data-pq-native='interpreter-pipeline']")).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)  # 原生演示（#81）
     first_order = option_texts(scene)
     assert sorted(first_order) == sorted([
         "先编译成机器码 hello.exe，再由 CPU 直接执行", "先编译成字节码（.pyc 只是它的缓存），再由 PVM 逐条解释执行",
@@ -484,7 +485,7 @@ def test_draft_persists_across_reload_and_scenes_need_no_external_network(pyques
     assert not [url for url in network_log if "jsdelivr" in url or "pyodide" in url]
     game_urls = [url for url in network_log if re.search(r"/(python/demos|javascripts/pyquest|stylesheets/pyquest)/", url)]
     assert game_urls and {url.split("/")[2] for url in game_urls} == {pyquest_url.split("/")[2]}
-    assert any(url.endswith("/courses-wiki/python/demos/interpreter.html") for url in network_log), "演示从本站加载"
+    assert any(re.search(r"/javascripts/pyquest/native-interpreter\.js", url) for url in network_log), "演示（原生演示脚本）从本站加载"
 
 
 # ---------------------------------------------------------------- 键盘 / 窄屏 / 嵌入演示的滚动边界
@@ -544,7 +545,7 @@ def test_scene_completes_with_keyboard_only(pyquest_page: Page, pyquest_url: str
     pyquest_page.keyboard.press("Enter")
     scene = pyquest_page.get_by_role("region", name="编译 vs 解释流水线", exact=True)
     expect(scene).to_be_visible()
-    expect(scene.locator("iframe.pq-lab-demo")).to_be_visible()
+    expect(scene.locator("[data-pq-challenge] [data-pq-native='interpreter-pipeline']")).to_be_visible()  # 原生演示（#81），无 iframe
 
     radios = "input[name='pq-lab-opt-m1-interpreter']"
     tab_until(pyquest_page, radios)

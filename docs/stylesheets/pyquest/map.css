@@ -383,7 +383,9 @@
 }
 
 /* ---------- 状态提示（锁定关提示 / 总览播报） ---------- */
-.pq-map__status {
+/* base.css 的 `body.pq-active .pq-root :where(p …) { color: inherit }` 特异度更高：选择器要带 .pq-root p 才能保住羊皮纸字色
+   （#84 的无障碍扫描：墨色字落在墨色 86% 的胶囊上只有 1.1:1）。 */
+.pq-root .pq-map p.pq-map__status {
   position: absolute;
   left: 50%;
   bottom: 18px;

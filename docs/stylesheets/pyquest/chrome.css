@@ -296,8 +296,10 @@
   background-color: var(--pq-wood-deep);
   box-shadow: 0 0 0 1px var(--pq-ink), inset 0 2px 3px color-mix(in srgb, var(--pq-ink) 70%, transparent);
 }
-.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost[aria-pressed="true"] {
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost[aria-pressed="true"],
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost[aria-pressed="true"]:hover {
   border-color: var(--pq-gold-bright);
+  background-color: var(--pq-steel-dark); /* 按下态钉住深钢底：亮金字对浅钢底（悬停）只有 3.96:1，对深钢底 6.2:1（#84 无障碍扫描） */
   color: var(--pq-gold-bright);
 }
 /* 钢板图标按钮：game.js 把带 data-pq-*-entry 的按钮包进 .pq-icon-plate（图标是按钮的兄弟，不是后代） */

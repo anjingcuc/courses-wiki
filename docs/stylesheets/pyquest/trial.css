@@ -430,6 +430,15 @@
   .pq-result__bugs {
     max-width: 100%;
   }
+  /* 小贴士是纵向排布（标题在上、正文在下）：上面给 .pq-result__beat 开的 flex-wrap 会让纵向 flex 按高度折成两列——
+     正文被挤到标题右侧、按自身最大宽度铺开，撑出 390px 屏幕 53px。正文不许折列，长串（文件名 / 路径）允许断行。 */
+  .pq-root .pq-result__tip {
+    flex-wrap: nowrap;
+  }
+  .pq-root .pq-result__tip-text {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
   .pq-root .pq-result__breakdown {
     margin-left: 0;
     text-align: left;

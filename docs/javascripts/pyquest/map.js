@@ -407,7 +407,7 @@
   function lighthouse(parent, x, y, s) {
     var g = group(parent, x, y, s);
     contactShadow(g, 44, 10, 4, 3);
-    flat(svgEl("g", { class: "pq-relief__beam" }, g), "path", { d: "M0 -138 L240 -180 L240 -96 Z" }, "#fff6c0", 0.35);
+    flat(svgEl("g", { class: "pq-relief__beam" }, g), "path", { d: "M0 -138 L260 -190 L260 -88 Z" }, "#ffe9a0", 0.55);
     var xw = function (yy) { return 28 + 0.0806 * yy; }; // 塔身在高度 yy 处的半宽（上窄下宽）
     var band = function (y1, y2) {
       flat(g, "path", { d: "M" + fmt(-xw(y1)) + " " + y1 + " L0 " + y1 + " L0 " + y2 + " L" + fmt(-xw(y2)) + " " + y2 + " Z" }, TONE.redLit);
@@ -829,11 +829,14 @@
     prop("triumph", function (g) { triumphArch(g, 2180, 450, 1); });
 
     // 地区名（paint-order:stroke 让羊皮纸色描边垫在字下，保证在浮雕上可读；pq-display = 展示字体，#52）
+    // 浮雕地面明暗不一：再垫一层淡墨晕（宽描边），橙色 / 金色的地区名在土黄地面上也读得清
     var font = "Noto Sans SC, PingFang SC, Microsoft YaHei, system-ui, sans-serif";
     Campaign.REGION_ORDER.forEach(function (key) {
       var region = Campaign.REGIONS[key];
       var g = group(svg, region.center[0], region.center[1], 1, "pq-map__label");
       g.setAttribute("text-anchor", "middle");
+      var halo = svgEl("text", { class: "pq-display", x: 0, y: 0, fill: "none", stroke: INK, "stroke-width": 22, "paint-order": "stroke", "stroke-linejoin": "round", opacity: 0.22, "font-size": 72, "font-weight": 800, "letter-spacing": 6, "font-family": font, "aria-hidden": "true" }, g);
+      halo.textContent = region.name;
       var title = svgEl("text", { class: "pq-display", x: 0, y: 0, fill: region.accent, stroke: PARCHMENT, "stroke-width": 10, "paint-order": "stroke", "stroke-linejoin": "round", "font-size": 72, "font-weight": 800, "letter-spacing": 6, "font-family": font }, g);
       title.textContent = region.name;
       var sub = svgEl("text", { x: 0, y: 48, fill: INK, stroke: PARCHMENT, "stroke-width": 8, "paint-order": "stroke", "font-size": 30, "font-weight": 600, opacity: 0.85, "font-family": font }, g);

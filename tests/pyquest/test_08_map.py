@@ -482,6 +482,9 @@ def test_reduced_motion_pans_instantly_to_frontier(pyquest_page: Page, pyquest_u
     settled = read_view(pyquest_page)
     pyquest_page.wait_for_timeout(500)
     assert read_view(pyquest_page) == settled and settled[2] < 0.5
+    # 动效减弱时 SVG 浮雕仍是完整的一张静态图：分层齐全，且大陆上没有任何动画在跑（河光 / 炊烟 / 光束全部静止）
+    assert RELIEF_KINDS <= set(attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief]", "data-pq-relief"))
+    assert pyquest_page.locator(CONTINENT).evaluate("svg => svg.getAnimations({ subtree: true }).length") == 0
 
 
 # ---------------------------------------------------------------- SVG 浮雕降级（#69：WebGL 不可用）

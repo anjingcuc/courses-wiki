@@ -210,7 +210,7 @@
 
     var main = Core.element("div", "pq-trial__main pq-rift__main");
     var card = Core.element("div", "pq-trial__card pq-rift__card pq-rift__prep");
-    var title = Core.element("h2", "pq-screen__title pq-rift__title");
+    var title = Core.element("h2", "pq-screen__title pq-rift__title pq-display");
     title.tabIndex = -1;
     var glyph = riftIcon("pq-rift__glyph");
     glyph.setAttribute("aria-hidden", "true");
@@ -468,7 +468,7 @@
       : correct ? "回答正确。" : "回答错误。正确答案：" + Questions.inlineText(question.opts[question.a]);
     feedback.appendChild(Core.element("p", "pq-trial__feedback-title", title));
     if (question.explain && !correct) {
-      var explain = Core.element("p", "pq-trial__feedback-explain");
+      var explain = Core.element("p", "pq-trial__feedback-explain pq-serif"); // 解析用衬线（#78）
       Questions.renderInline(explain, question.explain);
       feedback.appendChild(explain);
     }
@@ -569,7 +569,7 @@
     var bar = Core.element("header", "pq-rift__bar");
     bar.appendChild(Core.element("span", "pq-trial__eyebrow", Campaign.weekLabel(session.level) + " · " + session.level.title + " · 裂隙结算"));
     section.appendChild(bar);
-    section.appendChild(Core.element("h2", "pq-screen__title pq-rift__title", result.completed ? "裂隙完成" : "时间到"));
+    section.appendChild(Core.element("h2", "pq-screen__title pq-rift__title pq-display", result.completed ? "裂隙完成" : "时间到"));
 
     var lead = Core.element("p", "pq-result__lead");
     lead.appendChild(Core.element("span", "pq-result__score", "答对 " + result.correct + " / " + result.total + " 题"));
@@ -604,7 +604,7 @@
     beatTip.setAttribute("data-pq-beat", "tip");
     beatTip.setAttribute("data-pq-tip", "");
     beatTip.appendChild(Core.element("span", "pq-result__tip-title", "裂隙小贴士"));
-    beatTip.appendChild(Core.element("span", "pq-result__tip-text", result.reason === "timeout"
+    beatTip.appendChild(Core.element("span", "pq-result__tip-text pq-serif", result.reason === "timeout" // 小贴士用衬线（#78）
       ? "裂隙只看是否答完：先保证每题都作答，再回头追求对错。裂隙不发金币、不改星级。"
       : "裂隙不发金币、不改星级；关卡星级只在试炼中产生。"));
     beats.appendChild(beatTip);

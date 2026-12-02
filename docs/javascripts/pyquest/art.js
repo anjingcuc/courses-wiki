@@ -35,9 +35,10 @@
  *   PyQuestArt.skinUrl(key)         pyquest/assets/skins/<key>.svg（集市 <img> 预览；未知键回退 default）
  *   地图化身 [data-pq-avatar] 按 archive.activeSkin 渲染（map.js）。
  *
- * 展示字体
- *   .pq-display（art.css）—— 只挂在游戏标题、屏幕标题、标题栏 LOGO 与 SVG 地区名上；
- *   字体文件缺失时 @font-face 不生效，自动回退系统展示字体栈，正文不受影响。
+ * 展示字体 / 衬线（#78）
+ *   .pq-display（art.css）—— 挂在游戏标题、全部屏幕标题、面板标题牌、主按钮文案（.pq-btn--primary）、标题栏 LOGO 与 SVG 地区名上；
+ *   .pq-serif —— 挂在小蟒旁白、课堂实录、解析与结算小贴士上；
+ *   字体文件缺失时 @font-face 不生效，自动回退系统字体栈，正文不受影响。
  *
  * 界面壳
  *   PyQuestArt.decorateTitlebar(root)  把标题栏里的线稿占位（金币 / 设置 / 全屏）换成贴纸图标（幂等）

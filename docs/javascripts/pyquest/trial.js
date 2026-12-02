@@ -231,7 +231,7 @@
     Core.clear(section);
     var box = Core.element("div", "pq-trial__empty");
     box.setAttribute("role", "alert");
-    box.appendChild(Core.element("h2", "pq-screen__title", "题池暂时无法加载"));
+    box.appendChild(Core.element("h2", "pq-screen__title pq-display", "题池暂时无法加载"));
     box.appendChild(Core.element("p", "pq-screen__lead", "本周的小测与补充题库都没能取到。请检查网络后再试。"));
     box.appendChild(Core.button("返回地图", "pq-btn pq-btn--primary", function () { leave(session); }));
     section.appendChild(box);
@@ -303,7 +303,7 @@
     feedback.classList.remove("is-notice");
     feedback.appendChild(Core.element("p", "pq-trial__feedback-title", correct ? "回答正确，格式化了一只 Bug 幻影。" : "回答错误，这只 Bug 幻影溜走了。正确答案：" + Questions.inlineText(question.opts[question.a])));
     if (question.explain) {
-      var explain = Core.element("p", "pq-trial__feedback-explain");
+      var explain = Core.element("p", "pq-trial__feedback-explain pq-serif"); // 解析用衬线（#78）
       Questions.renderInline(explain, question.explain);
       feedback.appendChild(explain);
     }
@@ -512,7 +512,7 @@
     var bar = Core.element("header", "pq-result__bar");
     bar.appendChild(Core.element("span", "pq-trial__eyebrow", Campaign.weekLabel(session.level) + " · " + session.level.title));
     section.appendChild(bar);
-    section.appendChild(Core.element("h2", "pq-screen__title", "试炼结算"));
+    section.appendChild(Core.element("h2", "pq-screen__title pq-display", "试炼结算"));
     var lead = Core.element("p", "pq-result__lead");
     lead.appendChild(Core.element("span", "pq-result__score", "答对 " + result.correct + " / " + result.total + " 题"));
     if (result.perfect) lead.appendChild(Core.element("span", "pq-result__badge is-perfect", "完美通关"));
@@ -578,7 +578,7 @@
     beatTip.setAttribute("data-pq-beat", "tip");
     beatTip.setAttribute("data-pq-tip", "");
     beatTip.appendChild(Core.element("span", "pq-result__tip-title", "课堂小贴士"));
-    var tipText = Core.element("span", "pq-result__tip-text");
+    var tipText = Core.element("span", "pq-result__tip-text pq-serif"); // 小贴士（课堂实录）用衬线（#78）
     beatTip.appendChild(tipText);
     beats.appendChild(beatTip);
     section.appendChild(beats);

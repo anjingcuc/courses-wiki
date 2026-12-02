@@ -172,7 +172,7 @@
     PITS.forEach(function (pit) {
       var card = Core.element("article", "pq-lab-pit");
       card.setAttribute("data-pq-pit", pit.key);
-      card.appendChild(Core.element("h3", "pq-lab-pit__title", pit.title));
+      card.appendChild(Core.element("h3", "pq-lab-pit__title pq-display", pit.title));
       card.appendChild(Core.element("p", "pq-lab-pit__symptom", pit.symptom));
       card.appendChild(Core.element("p", "pq-lab-pit__note", pit.note));
       var onChange = function (kind) {

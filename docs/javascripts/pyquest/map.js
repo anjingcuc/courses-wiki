@@ -183,6 +183,27 @@
 
   function mark(el, key, value) { el.setAttribute("data-pq-" + key, value || ""); return el; }
 
+  // 同一样式的许多小图形（浪纹、接触阴影、板缝、凿痕…）合成一条多子路径：一个元素代替几十个，低端机上的
+  // DOM 与绘制对象都少一半以上
+  function pen() {
+    var parts = [];
+    return {
+      add: function (d) { parts.push(d); },
+      ellipse: function (cx, cy, rx, ry) {
+        cx = fmt(cx); cy = fmt(cy); rx = fmt(rx); ry = fmt(ry);
+        parts.push("M" + (cx - rx) + " " + cy + " a" + rx + " " + ry + " 0 1 0 " + (2 * rx) + " 0 a" + rx + " " + ry + " 0 1 0 " + (-2 * rx) + " 0 Z");
+      },
+      rect: function (x, y, w, h) { parts.push("M" + x + " " + y + " h" + w + " v" + h + " h" + (-w) + " Z"); },
+      size: function () { return parts.length; },
+      // 画成一条路径：有 fill 即平涂，width 给了就描墨线（stroke 可换色）
+      draw: function (parent, fill, width, opacity, stroke) {
+        var el = shape(parent, "path", { d: parts.join(" ") }, fill, width || 0, stroke);
+        if (opacity !== undefined) el.setAttribute("opacity", opacity);
+        return el;
+      },
+    };
+  }
+
   // 接触阴影：贴地的扁椭圆（低透明度墨色），略向右下偏移
   function contactShadow(parent, rx, ry, dx, dy) {
     return mark(flat(parent, "ellipse", { cx: dx || 0, cy: dy || 0, rx: fmt(rx), ry: fmt(ry) }, INK, 0.2), "shadow");
@@ -218,11 +239,10 @@
     return g;
   }
 
-  /* 地形：圆丘（阴阳面）与雪帽山峰 */
+  /* 地形：圆丘（阴阳面）与雪帽山峰。接触阴影由调用方汇总成一条路径（见 buildContinentSvg） */
   function hill(parent, x, y, rx, ry, tone, rnd) {
     var g = group(parent, x, y, 1);
     g.setAttribute("data-pq-hill", "");
-    contactShadow(g, rx * 0.98, ry * 0.9, rx * 0.1, ry * 0.3);
     var pts = [];
     for (var i = 0; i < 10; i++) {
       var a = (i / 10) * Math.PI * 2, r = 1 + (rnd() - 0.5) * 0.16;
@@ -234,8 +254,10 @@
     var ridge = " Q" + cx + " " + cy + " 0 " + (-ey) + " Z";
     mark(shape(g, "path", { d: "M0 " + (-ey) + " A" + ex + " " + ey + " 0 1 0 " + px + " " + py + ridge }, tone.lit, 0), "face", "lit");
     mark(shape(g, "path", { d: "M0 " + (-ey) + " A" + ex + " " + ey + " 0 0 1 " + px + " " + py + ridge }, tone.shade, 0), "face", "shade");
-    shape(g, "path", { d: "M0 " + (-ey) + " Q" + cx + " " + cy + " " + px + " " + py }, "none", 2).setAttribute("opacity", 0.45);
-    shape(g, "path", { d: "M" + fmt(-rx * 0.42) + " " + fmt(-ry * 0.5) + " Q" + fmt(-rx * 0.78) + " 0 " + fmt(-rx * 0.42) + " " + fmt(ry * 0.5) }, "none", 2).setAttribute("opacity", 0.3);
+    var lines = pen();
+    lines.add("M0 " + (-ey) + " Q" + cx + " " + cy + " " + px + " " + py); // 脊线
+    lines.add("M" + fmt(-rx * 0.42) + " " + fmt(-ry * 0.5) + " Q" + fmt(-rx * 0.78) + " 0 " + fmt(-rx * 0.42) + " " + fmt(ry * 0.5)); // 等高线
+    lines.draw(g, "none", 2, 0.4);
     flat(g, "ellipse", { cx: -rx * 0.38, cy: -ry * 0.1, rx: rx * 0.26, ry: ry * 0.3 }, "#ffffff", 0.16);
     return g;
   }
@@ -265,10 +287,12 @@
     var g = group(parent, x, y, 1);
     mark(shape(g, "ellipse", { cx: 0, cy: 30, rx: rx, ry: ry }, TONE.cliffDark, 3), "face", "cliff");
     mark(svgEl("ellipse", { cx: 0, cy: 14, rx: rx, ry: ry, fill: TONE.cliffMid }, g), "face", "cliff");
+    var hatch = pen();
     for (var i = -rx + 50; i < rx - 30; i += 46) {
       var yy = ry * Math.sqrt(Math.max(0, 1 - (i * i) / (rx * rx)));
-      shape(g, "path", { d: "M" + fmt(i) + " " + fmt(yy + 8) + " l0 18" }, "none", 2).setAttribute("opacity", 0.4);
+      hatch.add("M" + fmt(i) + " " + fmt(yy + 8) + " l0 18");
     }
+    hatch.draw(g, "none", 2, 0.4);
     shape(g, "ellipse", { cx: 0, cy: 0, rx: rx, ry: ry }, topFill, 3);
     flat(g, "ellipse", { cx: -rx * 0.08, cy: -ry * 0.14, rx: rx * 0.88, ry: ry * 0.8 }, "#ffffff", 0.14);
     return g;
@@ -280,44 +304,51 @@
     g.setAttribute("transform", "translate(" + fmt(x) + " " + fmt(y) + ") rotate(" + fmt(angle) + ")");
     g.setAttribute("data-pq-bridge", "");
     shape(g, "rect", { x: -92, y: -52, width: 184, height: 104, rx: 4 }, TONE.wood, 3);
-    for (var px = -76; px < 90; px += 16) shape(g, "path", { d: "M" + px + " -50 L" + px + " 50" }, "none", 2).setAttribute("opacity", 0.45);
+    var planks = pen();
+    for (var px = -76; px < 90; px += 16) planks.add("M" + px + " -50 L" + px + " 50");
+    planks.draw(g, "none", 2, 0.45);
     flat(g, "rect", { x: -88, y: -48, width: 176, height: 10 }, TONE.woodLit, 0.7);
     return g;
   }
   function bridgeRails(parent, x, y, angle) {
     var g = group(parent, x, y, 1);
     g.setAttribute("transform", "translate(" + fmt(x) + " " + fmt(y) + ") rotate(" + fmt(angle) + ")");
-    [[-60], [50]].forEach(function (ry) {
-      shape(g, "rect", { x: -96, y: ry[0], width: 192, height: 10, rx: 2 }, TONE.woodDark, 2.5);
-      shape(g, "rect", { x: -100, y: ry[0] - 6, width: 12, height: 20 }, TONE.woodDark, 2.5);
-      shape(g, "rect", { x: 88, y: ry[0] - 6, width: 12, height: 20 }, TONE.woodDark, 2.5);
+    var rails = pen();
+    [-60, 50].forEach(function (ry) {
+      rails.rect(-96, ry, 192, 10);
+      rails.rect(-100, ry - 6, 12, 20);
+      rails.rect(88, ry - 6, 12, 20);
     });
+    rails.draw(g, TONE.woodDark, 2.5);
     return g;
   }
 
-  /* 树：冠底暗部 + 三团冠叶 + 受光高光 + 接触阴影；针叶三层各分阴阳；北境针叶积雪；龙巢枯树 */
-  function tree(parent, x, y, s, kind, rnd) {
-    var g = group(parent, x, y, s * (0.85 + rnd() * 0.3));
+  /* 树：冠底暗部 + 三团冠叶 + 受光高光；针叶三层各分阴阳；北境针叶积雪；龙巢枯树。
+   * 接触阴影由调用方汇总成一条路径垫在整片林子下面（见 buildContinentSvg） */
+  function tree(parent, x, y, s, kind) {
+    var g = group(parent, x, y, s);
     g.setAttribute("data-pq-tree", kind);
     if (kind === "dead") {
-      contactShadow(g, 22, 6, 3, 2);
       shape(g, "path", { d: "M-5 0 L-3 -50 L5 -50 L6 0 Z M-3 -34 L-26 -62 M-3 -34 L-20 -70 M4 -42 L28 -66 M4 -42 L20 -76" }, TONE.dead, 2.5);
       return g;
     }
     if (kind === "pine") {
-      contactShadow(g, 26, 8, 3, 3);
       shape(g, "rect", { x: -4, y: -10, width: 8, height: 12 }, TONE.trunk, 2);
+      var dark = pen(), lit = pen();
       [[-30, -8, 54], [-24, -28, 46], [-17, -48, 36]].forEach(function (t) {
-        shape(g, "path", { d: "M" + t[0] + " " + t[1] + " L0 " + (t[1] - t[2]) + " L" + (-t[0]) + " " + t[1] + " Z" }, TONE.pineDark, 2.5);
-        flat(g, "path", { d: "M" + (t[0] + 3) + " " + (t[1] - 1) + " L0 " + (t[1] - t[2] + 2) + " L0 " + (t[1] - 1) + " Z" }, TONE.pineLit, 0.85);
+        dark.add("M" + t[0] + " " + t[1] + " L0 " + (t[1] - t[2]) + " L" + (-t[0]) + " " + t[1] + " Z");
+        lit.add("M" + (t[0] + 3) + " " + (t[1] - 1) + " L0 " + (t[1] - t[2] + 2) + " L0 " + (t[1] - 1) + " Z");
       });
+      dark.draw(g, TONE.pineDark, 2.5);
+      lit.draw(g, TONE.pineLit, 0, 0.85);
       if (y < 370) flat(g, "path", { d: "M-15 -50 L0 -84 L15 -50 L7 -50 L0 -60 L-7 -50 Z" }, TONE.snow, 0.9);
       return g;
     }
-    contactShadow(g, 30, 9, 4, 3);
     shape(g, "rect", { x: -4, y: -14, width: 8, height: 16 }, TONE.trunk, 2);
     shape(g, "circle", { cx: 0, cy: -30, r: 27 }, TONE.canopyDark, 3);
-    [[-13, -36, 15], [11, -40, 16], [-1, -50, 14]].forEach(function (c) { shape(g, "circle", { cx: c[0], cy: c[1], r: c[2] }, TONE.canopyMid, 2.5); });
+    var lobes = pen();
+    [[-13, -36, 15], [11, -40, 16], [-1, -50, 14]].forEach(function (c) { lobes.ellipse(c[0], c[1], c[2], c[2]); });
+    lobes.draw(g, TONE.canopyMid, 2.5);
     flat(g, "ellipse", { cx: -10, cy: -50, rx: 12, ry: 7 }, TONE.canopyLit, 0.9);
     return g;
   }
@@ -436,10 +467,13 @@
   function dock(parent, x, y, s, angle) {
     var g = group(parent, x, y, s);
     if (angle) g.setAttribute("transform", "translate(" + x + " " + y + ") rotate(" + angle + ")");
-    for (var i = -96; i <= 72; i += 34) shape(g, "rect", { x: i, y: -4, width: 10, height: 46 }, TONE.woodDark, 2.5);
+    var posts = pen(), seams = pen();
+    for (var i = -96; i <= 72; i += 34) posts.rect(i, -4, 10, 46);
+    posts.draw(g, TONE.woodDark, 2.5);
     shape(g, "rect", { x: -110, y: -14, width: 220, height: 18, rx: 3 }, TONE.wood, 2.5);
     flat(g, "rect", { x: -106, y: -12, width: 212, height: 5 }, TONE.woodLit, 0.8);
-    for (var px = -92; px < 100; px += 22) shape(g, "path", { d: "M" + px + " -14 L" + px + " 4" }, "none", 2).setAttribute("opacity", 0.4);
+    for (var px = -92; px < 100; px += 22) seams.add("M" + px + " -14 L" + px + " 4");
+    seams.draw(g, "none", 2, 0.4);
     return g;
   }
   function wall(parent, x, y, s, width) {
@@ -453,7 +487,9 @@
       shape(g, "rect", { x: cx + 6, y: -92, width: 28, height: 26 }, TONE.iron, 2.5);
       flat(g, "rect", { x: cx + 8, y: -90, width: 12, height: 22 }, TONE.ironLit, 0.9);
     }
-    for (var sx = -w / 2 + 30; sx < w / 2 - 20; sx += 60) shape(g, "path", { d: "M" + sx + " -60 L" + (sx + 22) + " -60 M" + (sx - 12) + " -34 L" + (sx + 10) + " -34" }, "none", 2).setAttribute("opacity", 0.4);
+    var joints = pen();
+    for (var sx = -w / 2 + 30; sx < w / 2 - 20; sx += 60) joints.add("M" + sx + " -60 L" + (sx + 22) + " -60 M" + (sx - 12) + " -34 L" + (sx + 10) + " -34");
+    joints.draw(g, "none", 2, 0.4);
     return g;
   }
   function gate(parent, x, y, s) {
@@ -522,10 +558,13 @@
     contactShadow(g, 150, 14, 6, 4);
     shape(g, "path", { d: "M-120 0 C-60 -44 60 -44 120 0" }, "none", 10, TONE.plasterShade);
     shape(g, "path", { d: "M-120 0 C-80 -30 -20 -44 20 -40" }, "none", 4, TONE.plaster);
+    var ribs = pen(), ribsLit = pen();
     for (var i = -90; i <= 60; i += 50) {
-      shape(g, "path", { d: "M" + i + " -30 L" + (i - 16) + " 28" }, "none", 9, TONE.plasterShade);
-      shape(g, "path", { d: "M" + (i - 2) + " -30 L" + (i - 18) + " 26" }, "none", 3, TONE.plaster);
+      ribs.add("M" + i + " -30 L" + (i - 16) + " 28");
+      ribsLit.add("M" + (i - 2) + " -30 L" + (i - 18) + " 26");
     }
+    ribs.draw(g, "none", 9, 1, TONE.plasterShade);
+    ribsLit.draw(g, "none", 3, 1, TONE.plaster);
     shape(g, "path", { d: "M120 0 L196 -20 L176 8 L206 20 L152 36 L120 20 Z" }, TONE.plaster, 3);
     flat(g, "path", { d: "M150 6 L196 -20 L176 8 L206 20 L152 36 Z" }, TONE.plasterShade, 0.8);
     flat(g, "circle", { cx: 170, cy: 4, r: 7 }, INK);
@@ -703,10 +742,9 @@
       svgEl("path", { d: islandD, fill: step[1], stroke: step[1], "stroke-width": step[0], "stroke-linejoin": "round" }, sea);
     });
     var waves = svgEl("g", { mask: "url(#" + ids.mask + ")" }, sea);
-    for (var w = 0; w < 90; w++) {
-      var wx = rnd() * WORLD.width, wy = rnd() * WORLD.height;
-      svgEl("path", { d: "M" + fmt(wx) + " " + fmt(wy) + " q12 -10 24 0 q12 10 24 0", fill: "none", stroke: "#ffffff", "stroke-width": 3, opacity: 0.45, "stroke-linecap": "round" }, waves);
-    }
+    var wavePen = pen();
+    for (var w = 0; w < 90; w++) wavePen.add("M" + fmt(rnd() * WORLD.width) + " " + fmt(rnd() * WORLD.height) + " q12 -10 24 0 q12 10 24 0");
+    wavePen.draw(waves, "none", 3, 0.45, "#ffffff");
     var foam = svgEl("g", { mask: "url(#" + ids.foam + ")" }, sea);
     mark(svgEl("path", { d: islandD, fill: "none", stroke: TONE.seaFoam, "stroke-width": 76, "stroke-linejoin": "round" }, foam), "foam");
     mark(svgEl("path", { d: islandD, fill: "none", stroke: "#ffffff", "stroke-width": 110, "stroke-linejoin": "round", "stroke-dasharray": "28 96", opacity: 0.4 }, foam), "foam");
@@ -758,6 +796,10 @@
       }
     });
     placed.sort(function (a, b) { return a.y - b.y; });
+    // 整片丘陵 / 整片林子的接触阴影各合成一条路径垫在最下面：阴影落在地上，本来就该被前面的树压住
+    var hillShadows = pen();
+    placed.forEach(function (h) { hillShadows.ellipse(h.x + h.rx * 0.1, h.y + h.ry * 0.3, h.rx * 0.98, h.ry * 0.9); });
+    mark(hillShadows.draw(hillsGroup, INK, 0, 0.2), "shadow", "hills");
     placed.forEach(function (h) { hill(hillsGroup, h.x, h.y, h.rx, h.ry, h.tone, rnd); });
 
     // 森林：成簇的树冠，簇内按 y 排序让前排压住后排
@@ -779,11 +821,17 @@
         var tx = c.x + Math.cos(a) * d, ty = c.y + Math.sin(a) * d * 0.7;
         if (coastDistance(outline, tx, ty) < 50 || nearNodes(tx, ty, 190) || nearLabel(tx, ty, 200) || inZone(tx, ty, 20)) continue;
         if (polylineDistance(riverPoly, tx, ty) < 85 || polylineDistance(roadPoly, tx, ty) < 55) continue;
-        trees.push({ x: tx, y: ty, kind: treeKind(ty, rnd), s: 0.85 + rnd() * 0.5 });
+        trees.push({ x: tx, y: ty, kind: treeKind(ty, rnd), s: (0.85 + rnd() * 0.5) * (0.85 + rnd() * 0.3) });
       }
     });
     trees.sort(function (a, b) { return a.y - b.y; });
-    trees.forEach(function (t) { tree(forest, t.x, t.y, t.s, t.kind, rnd); });
+    var treeShadows = pen();
+    trees.forEach(function (t) {
+      var k = (t.kind === "dead" ? 0.75 : t.kind === "pine" ? 0.9 : 1) * t.s;
+      treeShadows.ellipse(t.x + 4 * k, t.y + 3 * k, 30 * k, 9 * k);
+    });
+    mark(treeShadows.draw(forest, INK, 0, 0.2), "shadow", "trees");
+    trees.forEach(function (t) { tree(forest, t.x, t.y, t.s, t.kind); });
 
     // 河：湿土河岸 → 深水 → 中层 → 流动高光；源头一泓泉水，入海口泡沫
     var river = svgEl("g", { "data-pq-relief": "river", "clip-path": clipRef }, svg);

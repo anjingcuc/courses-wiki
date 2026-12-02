@@ -546,7 +546,9 @@ def test_webgl_off_shows_relief_continent_with_eight_region_landmarks(pyquest_pa
     forest = f"{CONTINENT} [data-pq-relief='forest']"
     trees = attribute_values(pyquest_page, f"{forest} [data-pq-tree]", "data-pq-tree")
     assert len(trees) >= 60 and set(trees) >= {"round", "pine"}
-    assert pyquest_page.locator(f"{forest} [data-pq-shadow]").count() >= len(trees), "每棵树都有接触阴影"
+    shadows = pyquest_page.locator(f"{forest} [data-pq-shadow='trees']")
+    expect(shadows).to_have_count(1)
+    assert shadows.evaluate("el => (el.getAttribute('d').match(/M/g) || []).length") >= len(trees), "每棵树都有接触阴影（整片林子合成一条路径）"
 
     assert set(attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief='river'] [data-pq-river]", "data-pq-river")) >= {"bank", "water", "highlight"}
     assert len(attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief='road'] [data-pq-bridge]", "data-pq-bridge")) >= 2, "道路过河处有木桥"
@@ -627,22 +629,23 @@ def test_continent_svg_builds_within_budget(pyquest_page: Page, pyquest_url: str
 
 @pytest.mark.parametrize(("width", "height"), [(1920, 1080), (390, 844)])
 def test_relief_screenshots_without_webgl_have_no_horizontal_overflow(pyquest_page: Page, pyquest_url: str, width: int, height: int) -> None:
-    """WebGL 关闭的浮雕地图截图（细节 + 总览）落到 test-results/screenshots/<宽>x<高>/11、12-map-relief-*.png；两档都无横向溢出。"""
+    """WebGL 关闭的浮雕地图截图（细节 + 总览）落到 test-results/screenshots/relief/；两档都无横向溢出。
+    单独放一个子目录：test_20 的三视口基准截图断言 <宽>x<高>/ 里只有它自己的十张图。"""
     pyquest_page.set_viewport_size({"width": width, "height": height})
     page = pyquest_page
     page.add_init_script(NO_WEBGL)
     import_fixture_and_continue(page, pyquest_url, "archive-w01-w08-done.json")
     assert page.locator(f"{GAME} .pq-map canvas").count() == 0
     expect(page.locator(CONTINENT)).to_be_visible()
-    out = SHOTS / f"{width}x{height}"
+    out = SHOTS / "relief"
     out.mkdir(parents=True, exist_ok=True)
 
     def shot(name: str) -> None:
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"{name} 横向溢出"
-        page.screenshot(path=str(out / f"{name}.png"))
+        page.screenshot(path=str(out / f"map-relief-{width}x{height}-{name}.png"))
 
     wait_view_settled(page)
-    shot("11-map-relief-svg")
+    shot("detail")
     page.get_by_role("button", name="总览", exact=True).click()
     wait_view_settled(page)
-    shot("12-map-relief-overview")
+    shot("overview")

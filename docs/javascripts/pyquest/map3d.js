@@ -1,5 +1,5 @@
 /* ============================================================
- * map3d.js — PyQuestMap3D：Three.js 真实 3D 大陆（高度图地形 + 卡通光照 + 阴影 + 雾；SVG 大陆为回退）
+ * map3d.js — PyQuestMap3D：Three.js 真实 3D 大陆（高度图地形 + 卡通光照 + 阴影 + 雾 + 天空 / 云 / 生命感；SVG 大陆为回退）
  *
  * ------------------------------------------------------------
  * 接缝（#66 道具 / #68 后续工单只依赖这里公开的东西）
@@ -33,12 +33,18 @@
  *                                flying, zScale, parallax: { yaw, pitch } }, canvas: { width, height, cssWidth,
  *                                cssHeight, pixelRatio }, paused, frames, fps, drawCalls,
  *                                textures: { count, bytes, detail: { status: 'procedural'|'loading'|'handpainted'|'fallback',
- *                                files, mix } }（bytes = 解码后显存，含 mipmap ×4/3）,
+ *                                files, mix }, sky: { status: 'procedural'|'loading'|'painted'|'fallback', size } }
+ *                                （bytes = 解码后显存，含 mipmap ×4/3 与云层）,
  *                                shadowMap, tier: { name, source, pixelRatio, shadowMap }, layers,
  *                                props: { total, shared, landmarks, landmarkKinds, animatedLandmarks, animations, pads,
  *                                counts: { 种类: 实例数 }, regionProps: { 地区: 专属小道具种数 }, bridges } | null,
- *                                time（动画时钟，驱动火苗 / 旗面 / 炊烟 / 窗灯 / 浮沉）, baseTexture }；
- *                                未挂载时 { active: false }
+ *                                time（动画时钟，驱动火苗 / 旗面 / 炊烟 / 窗灯 / 浮沉 / 云 / 鸟）, baseTexture,
+ *                                light: { region, mix, tint, target, sun, fog, glow, dusk },
+ *                                sky: { dome, skyClouds, texture: { status, size }, clouds: { count, offset, drift },
+ *                                       shadow: { offset, light, strength } },
+ *                                life: { birds: { flocks, count, centers }, fireflies, smoke },
+ *                                water: { waves, foam, riverStreaks, bridgeFoam },
+ *                                unlock: unlock() }；未挂载时 { active: false }
  *   heightAt(wx, wy)             高度图采样（大陆坐标 → 高度，单位 0–400，海上为负）。纯数据，无 WebGL 也可用
  *   anchorAt(wx, wy)             「出现在大陆坐标 (wx, wy) 处」的地形表面点的场景坐标 { x, y, z }（按当前俯角；
  *                                未挂载时按细节俯角）。道具要踩在某个 DOM 节点脚下就用它
@@ -46,13 +52,42 @@
  *   pin(object, wx, wy) / unpin(object)   把一个 Object3D 钉在大陆坐标上：每帧按当前俯角重算位置
  *   setBaseTexture(url) → Promise<false>   兼容垫片：真实 3D 大陆没有「底图」可换，什么都不做、resolve false
  *   resetBaseTexture() → true   同上，兼容垫片
- *   setLayer(name, on) → bool    开关动态层：'water' | 'clouds' | 'particles' | 'flags' | 'parallax'；
- *                                设置跨进图记忆；未知名字返回 false（'particles' 含炊烟，'flags' 含节点旗）
+ *   setLayer(name, on) → bool    开关动态层：'water' | 'clouds' | 'particles' | 'flags' | 'parallax' | 'sky' | 'birds'；
+ *                                设置跨进图记忆；未知名字返回 false（'particles' 含炊烟，'flags' 含节点旗，
+ *                                'clouds' 含云影，'sky' = 渐变穹顶与地平线上的云）
  *   setFlags([{ x, y, color? }]) 自定义旗帜锚点（世界坐标 = 旗杆脚）；null 回到缺省的 8 面地区旗
  *   setSmokePoints([[x, y], …])  自定义炊烟源；null 回到缺省的 3 处（营地篝火 / 铁匠铺 / 工匠镇民居的烟囱口）
+ *   playUnlock(levelId) → bool   解锁演出（#68）：地图正在显示就立刻演出；否则武装下一次进图。
+ *                                演出 = 镜头飞到该关（复用 PyQuestMap.focusLevel，动效减弱时瞬时）+
+ *                                button.pq-node[data-pq-level] 加 is-unlocking（~1.6 s，不改节点结构）+
+ *                                节点旁的羊皮纸横幅「新关卡解锁 · Wxx」（.pq-map__nodes 内，跟着节点走）
+ *   unlock() → { pending, active, banner, reduced, flying }   演出状态：待演出的关卡 / 正在演出的关卡 / 横幅在不在 /
+ *                                是否动效减弱 / 视口是否在飞（WebGL 与 SVG 地图、有无动效减弱都可读）
  *   destroy()                    立即拆掉场景并落回 SVG
  *   loadThree() → Promise<THREE>  站点唯一一份 three.min.js 的加载 Promise（模块级缓存，同页只请求一次）；
  *                                其它模块（#83 原生演示）要用 THREE 时走这里，不要再起第二份脚本
+ *
+ * 解锁演出怎么触发（#68，模块级，WebGL / SVG 都生效）
+ *   PyQuestTrial.onResult({ game, id, result })：result.firstAttempt 且下一关已因主线解锁开放 → 武装
+ *   { game, id: 下一关 }；hooks.after('showMap') 时消费。进图本身（map.js enter）就飞向前沿 = 刚解锁的关卡，
+ *   所以新进图不重复起飞（1.1 s 的进图飞行即「飞到新关卡」）；地图已显示时（playUnlock 手动触发）
+ *   走 PyQuestMap.focusLevel 的 600 ms 飞行。PyQuestRift.onSettle 也订阅了，但裂隙不影响主线解锁
+ *   （GDD §9），裂隙结算不武装演出。动效减弱：不飞（map.js 瞬时落位），横幅与 is-unlocking 照样出现。
+ *
+ * 天空 / 云 / 光色 / 生命感（#68，GDD §6）
+ *   穹顶：一块锁在相机上的远景渐变背板（地平线色 = 雾色，向上过渡到暖色天顶，dawn-to-dusk）；地面锁定
+ *   正交相机永远朝下看，真正的半球会被远裁剪面切掉且只在海平线外露出——而海面在北缘（y → 0）按世界 y
+ *   淡出，露出穹顶 = 北方的地平线（凯旋门的「远景海」）。穹顶上的手绘云随视口平移做 4% 的慢视差 + 慢漂移。
+ *   云层：一张 AI 手绘云图（docs/pyquest/assets/sky/clouds.webp，2048×1024 带 alpha，make_sky.py 生成；缺失时
+ *   程序化噪声云兜底，state().sky.texture.status = 'fallback'）铺在 CLOUD_HEIGHT 高度的一整层四边形上，
+ *   覆盖视口矩形、自西向东慢漂；与地形不同深度 → 俯角 / 指针视差下的真视差。云影 = 同一张云图沿光线方向
+ *   偏移后在地形着色器里采样（与云层逐帧同步，state().sky.shadow.offset = clouds.offset + light）。
+ *   手绘材质与云层都在地形首帧之后才异步加载。低配档：云图减半（256×128）、穹顶不画云、没有鸟。
+ *   地区光色：镜头焦点（视图中心）所在地区的 LIGHT_MOODS（太阳 / 雾 / 天顶 / 发光色 + 黄昏程度），总览回中性；
+ *   以 TINT_TAU 的时间常数指数过渡（≈1 s 到位）。窗灯 / 火苗 / 熔岩的发光色与炊烟跟着光色走（黄昏地区更亮），
+ *   萤火在黄昏地区更亮。鸟群：高配档 5 群 3–7 只沿 seeded 直线路径（mulberry32(20261203)）飞过大陆，
+ *   全部在顶点着色器里按 uTime 算（1 个 draw call），墨色剪影。河：顺流条纹（河道折线在顶点着色器里求流向），
+ *   桥墩四角各一圈泡沫（地面光池批次）。
  *
  * 高度图（手工 authored 的地区高度规格 + 固定种子噪声，运行时派生，无资产）
  *   257×433 网格（10 单位一格）：岛形复用 map.js SVG 大陆的轮廓点，北 / 东侧山脊、凯旋门崖顶台地、
@@ -71,7 +106,7 @@
  *   （草地打底，沙地贴着海岸，陡坡岩壁，高坡悬崖，北境山脊雪原），地区色随后乘上；石 / 木桶的道具贴同一套材质。
  *   道具 = 程序化低多边形原型（顶点色 + 三段色阶 + 每面微抖动）→ 按材质分三个合并桶（solid / stone / wood），
  *   每顶点带大陆坐标锚点与动画参数；8 座地标各有动画，每地区 3–6 种专属小道具，16 个节点底垫由 pin() 锚定。
- *   draw call：地形 2 + 海 1 + 道具桶 3 + 底垫 / 旗 2 + 接触阴影 / 光池 2 + 云 / 萤火 / 炊烟 3 + 描边 ≈ 20。
+ *   draw call：地形 2 + 海 1 + 穹顶 1 + 道具桶 3 + 底垫 / 旗 2 + 接触阴影 / 光池 2 + 云层 / 萤火 / 炊烟 / 鸟 4 + 描边 ≈ 25。
  *
  * 资源纪律
  *   只懒加载站点唯一的一份 javascripts/vendor/three.min.js（r149，全局 THREE），
@@ -80,7 +115,7 @@
  *   renderer.dispose()、renderer.forceContextLoss()、移除画布。
  *   document.hidden 或舞台离屏（IntersectionObserver）时暂停渲染，回来再继续。
  *   降配：?pq-tier=low|high 查询串，否则 ≤700px 或低 GPU 档（WEBGL_debug_renderer_info / 核数 / 内存）
- *   → pixelRatio 1、阴影贴图 1024、粒子减半、云层 1 层。
+ *   → pixelRatio 1、阴影贴图 1024、粒子减半、云层 1 层（云图减半、穹顶不画云）、没有鸟。
  * ============================================================ */
 (function () {
   "use strict";
@@ -101,7 +136,7 @@
   var HEIGHT_MIN = -32, HEIGHT_SPAN = 448;     // 高度图 8 位编码：h = r·448 − 32（覆盖海 −24 … 峰 400）
   var SEA_DEPTH = -24;
   var LIGHT_COLOR = [1.0, 0.94, 0.84], HORIZON = 0xbfe0ea, INK = 0x1f1a17;
-  var LAYER_NAMES = ["water", "clouds", "particles", "flags", "parallax"];
+  var LAYER_NAMES = ["water", "clouds", "particles", "flags", "parallax", "sky", "birds"];
 
   // 岛形：与 map.js SVG 大陆同一组轮廓点（两半边海岸线一致；map.js 改轮廓时同步这里）
   var ISLAND = [
@@ -116,6 +151,29 @@
     camp: [1.08, 0.98, 0.84], forge: [1.06, 0.95, 0.86], crown: [0.97, 0.93, 1.05], harbor: [0.92, 1.0, 1.06],
     fort: [0.9, 0.94, 0.98], spire: [0.86, 1.0, 1.0], lair: [0.78, 0.66, 0.68], triumph: [1.1, 1.04, 0.84],
   };
+  // 地区光色（#68，GDD §6：魔导塔偏冷、龙巢偏红、凯旋门金色，其余中性暖）：镜头焦点落在某地区时，
+  // 太阳 / 雾 / 天顶 / 发光在 ~1 s 内过渡到该地区的情绪。sun / fog / sky 是对基础色（LIGHT_COLOR / HORIZON）
+  // 的乘数；glow = 窗灯 / 火苗 / 熔岩 / 萤火的发光色乘数；dusk 0..1 = 黄昏程度（发光与萤火随之增亮）
+  var LIGHT_MOODS = {
+    camp: { sun: [1.00, 0.96, 0.88], fog: [1.00, 0.98, 0.96], sky: [1.18, 1.10, 0.98], glow: [1.10, 0.90, 0.70], dusk: 0.6 },
+    forge: { sun: [1.06, 0.94, 0.80], fog: [1.02, 0.96, 0.92], sky: [1.20, 1.08, 0.94], glow: [1.15, 0.90, 0.70], dusk: 0.5 },
+    crown: { sun: [0.98, 0.96, 1.00], fog: [0.98, 0.97, 1.02], sky: [1.12, 1.08, 1.06], glow: [1.05, 0.95, 1.05], dusk: 0.55 },
+    harbor: { sun: [0.96, 0.99, 1.02], fog: [0.96, 1.00, 1.04], sky: [1.14, 1.10, 1.04], glow: [1.00, 0.98, 0.90], dusk: 0.5 },
+    fort: { sun: [0.94, 0.96, 0.99], fog: [0.94, 0.96, 0.99], sky: [1.08, 1.06, 1.04], glow: [1.05, 0.95, 0.85], dusk: 0.5 },
+    spire: { sun: [0.80, 0.98, 1.10], fog: [0.90, 1.02, 1.04], sky: [1.02, 1.08, 1.10], glow: [0.85, 1.05, 1.10], dusk: 0.45 },
+    lair: { sun: [1.14, 0.80, 0.68], fog: [0.86, 0.64, 0.64], sky: [1.10, 0.78, 0.74], glow: [1.25, 0.80, 0.62], dusk: 1.0 },
+    triumph: { sun: [1.14, 1.00, 0.76], fog: [1.08, 0.98, 0.82], sky: [1.22, 1.06, 0.84], glow: [1.15, 1.00, 0.75], dusk: 0.7 },
+  };
+  var NEUTRAL_MOOD = { sun: [1, 1, 1], fog: [1, 1, 1], sky: [1.16, 1.08, 0.98], glow: [1, 1, 1], dusk: 0.4 }; // 总览：中性暖
+  var MOOD_KEYS = ["sun", "fog", "sky", "glow"];
+  var TINT_TAU = 0.2;                           // 光色过渡的时间常数（≈1 s 内到位）
+  var CLOUD_HEIGHT = 360;                       // 云层高度：与地形不同深度 → 俯角 / 指针视差下的真视差
+  var CLOUD_TILE = 2048;                        // 一张云图覆盖的大陆单位（2048×1024 像素 ↔ 2048×1024 单位）
+  var CLOUD_DRIFT = [9, 1.5];                   // 云层漂移（单位 / 秒）：自西向东、略向南
+  var CLOUD_SHADOW = 0.16;                      // 云影压暗强度
+  var SKY_URL = "pyquest/assets/sky/";          // 手绘云层 + 清单（scripts/pyquest/make_sky.py 生成）
+  var BIRD_HEIGHT = 430;                        // 鸟群飞行高度
+  var HORIZON_FADE = [-30, 260];                // 海面在北缘按世界 y 淡出（露出穹顶 = 地平线）
 
   // 高度规格以「显示位置」给出（斜俯视下高 h 的表面点出现在其大陆坐标以北 h·cos 俯角 处）：
   // 要显示在 (x, y)、高 h 的地形，实际放在 (x, y + h·C0)，C0 = cos 38°（细节俯角为参考）。
@@ -523,8 +581,10 @@
     "uniform sampler2D uField; uniform sampler2D uNormalTex;",
     "uniform vec4 uRect; uniform float uKz;",
     "uniform vec2 uRoad[" + (16 * ROAD_SUBDIV - ROAD_SUBDIV + 1) + "];",
+    "uniform vec2 uRiver[" + RIVER_PATH.length + "];",
     "uniform vec3 uTints[8];",
     "varying vec3 vWorld; varying vec3 vNormal; varying vec4 vField; varying vec3 vTint; varying vec2 vRoad;",
+    "varying vec2 vFlow; varying float vArc;",
     "void main() {",
     GLSL_DISPLACE,
     "  vec3 pqN = texture2D(uNormalTex, " + FIELD_UV + ").xyz * 2.0 - 1.0;",
@@ -540,6 +600,15 @@
     "    if (d < best) { best = d; bestLen = acc + tt * len; } acc += len;",
     "  }",
     "  vRoad = vec2(best, acc > 0.0 ? bestLen / acc : 0.0);",
+    // 河（#68 流向）：最近河段的下游方向 + 该处弧长（顺流条纹沿弧长 advect）
+    "  best = 1e9; acc = 0.0; float arc = 0.0; vec2 flow = vec2(1.0, 0.0);",
+    "  for (int i = 0; i < " + (RIVER_PATH.length - 1) + "; i++) {",
+    "    vec2 a = uRiver[i]; vec2 ab = uRiver[i + 1] - a; float len = length(ab);",
+    "    float tt = clamp(dot(pqMap - a, ab) / max(len * len, 1e-6), 0.0, 1.0);",
+    "    float d = length(pqMap - (a + ab * tt));",
+    "    if (d < best) { best = d; flow = ab / max(len, 1e-6); arc = acc + tt * len; } acc += len;",
+    "  }",
+    "  vFlow = flow; vArc = arc;",
     "  vec4 worldPosition = vec4(transformed, 1.0);",
     "  vec3 transformedNormal = (viewMatrix * vec4(vNormal, 0.0)).xyz;",
     "  vec4 mvPosition = viewMatrix * worldPosition;",
@@ -559,11 +628,19 @@
     GLSL_NOISE,
     "uniform vec3 uLightDir; uniform vec3 uLightColor; uniform float uTime; uniform float uKz;",
     "uniform sampler2D uGrass; uniform sampler2D uRock; uniform sampler2D uSand; uniform sampler2D uSnow; uniform float uTexMix;",
+    "uniform sampler2D uSky; uniform float uPainted; uniform vec2 uCloudOffset; uniform vec2 uCloudShadow; uniform float uCloudShadowStrength;",
     "varying vec3 vWorld; varying vec3 vNormal; varying vec4 vField; varying vec3 vTint; varying vec2 vRoad;",
+    "varying vec2 vFlow; varying float vArc;",
+    // 云的覆盖：程序化噪声云（兜底）或手绘云图（uPainted = 1）；云层四边形与地形云影共用同一函数、同一套 uv
+    "float pqCloud(vec2 uv) {",
+    "  float n = pqNoise(uv * 7.0) * 0.6 + pqNoise(uv * 17.0 + 3.0) * 0.4;",
+    "  return mix(smoothstep(0.52, 0.74, n), texture2D(uSky, uv).a, uPainted);",
+    "}",
     "void main() {",
     "  vec3 N = normalize(vNormal);",
     "  vec2 pqMap = vec2(vWorld.x, vWorld.z / uKz);",
     "  float h = vWorld.y; float slope = 1.0 - N.y;",
+    "  if (h < -1.0) discard;",                                                              // 海面以下是海着色器的事：水底网格不再透出来（海面在北缘是半透明的）
     "  float n1 = pqNoise(pqMap * 0.012); float n2 = pqNoise(pqMap * 0.0035 + 7.0); float clump = pqNoise(pqMap * 0.045 + 3.0);",
     "  vec3 color = mix(vec3(0.37, 0.64, 0.20), vec3(0.62, 0.84, 0.35), smoothstep(0.35, 0.65, n1));",   // 草地亮 / 中
     "  color = mix(color, vec3(0.72, 0.88, 0.42), step(0.64, clump) * 0.55);",                         // 硬边浅色草丛
@@ -586,10 +663,11 @@
     "  color *= 1.0 - 0.28 * smoothstep(24.0, 28.0, vRoad.x) * (1.0 - smoothstep(30.0, 36.0, vRoad.x));",
     "  float dots = step(0.62, fract(vRoad.y * 110.0)) * (1.0 - smoothstep(0.0, 9.0, vRoad.x));",
     "  color = mix(color, vec3(0.88, 0.48, 0.18), dots * 0.85 * road);",
-    // 河：青蓝 + 流动高光 + 深色河岸
+    // 河：青蓝 + 流动高光 + 顺流条纹（沿流向 advect 的拉长噪声，顺流而下）+ 深色河岸
     "  float riverMask = vField.b;",
     "  float flow = sin(pqMap.y * 0.05 + pqMap.x * 0.02 - uTime * 1.6) * sin(pqMap.x * 0.03 - pqMap.y * 0.02 + uTime * 1.1);",
-    "  vec3 riverColor = vec3(0.23, 0.65, 0.72) + smoothstep(0.3, 1.0, flow) * 0.10;",
+    "  float streak = smoothstep(0.58, 0.76, pqNoise(vec2(vArc * 0.045 - uTime * 1.1, dot(pqMap, vec2(-vFlow.y, vFlow.x)) * 0.16))) * smoothstep(0.2, 0.9, riverMask);",
+    "  vec3 riverColor = vec3(0.23, 0.65, 0.72) + smoothstep(0.3, 1.0, flow) * 0.10 + streak * 0.24;",
     "  color = mix(color, riverColor, riverMask);",
     "  color *= 1.0 - 0.35 * smoothstep(0.05, 0.3, riverMask) * (1.0 - smoothstep(0.3, 0.6, riverMask));",
     // 海岸墨线（陆地一侧 0–3.5 单位）
@@ -604,8 +682,10 @@
     "  float shadowMask = getShadowMask();",
     "  shade = mix(shade * vec3(0.84, 0.87, 0.94), shade, shadowMask);",
     "  shade *= mix(0.64, 1.0, vField.g);",                                                  // 烘焙 AO
-    "  float cloud = pqNoise(pqMap * 0.0016 + vec2(uTime * 0.012, uTime * 0.004));",         // 云影
-    "  shade *= 1.0 - 0.14 * smoothstep(0.55, 0.78, cloud);",
+    // 云影（#68）：云图沿光线方向偏移后采在地面——与头顶的云层四边形逐帧同步
+    "  vec2 pqCloudUv = pqMap / " + CLOUD_TILE.toFixed(1) + " + uCloudOffset;",
+    "  float cloud = pqCloud(pqCloudUv + uCloudShadow);",
+    "  shade *= 1.0 - uCloudShadowStrength * smoothstep(0.25, 0.8, cloud);",
     "  vec3 viewDir = normalize(cameraPosition - vWorld);",
     "  shade *= 1.0 - 0.22 * (1.0 - smoothstep(0.05, 0.35, dot(N, viewDir)));",              // 掠射角压暗（描边感）
     "  gl_FragColor = vec4(shade, 1.0);",
@@ -651,7 +731,8 @@
     "  float line2 = 1.0 - smoothstep(1.5, 3.5, abs(seaDist - (edge + 20.0 + 5.0 * sin(uTime * 0.9 + vMap.x * 0.007))));",
     "  color = mix(color, vec3(0.92, 0.97, 0.98), max(foam, line2 * 0.7) * 0.85);",
     "  color *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 3.0, depth));",  // 岸线暗边
-    "  gl_FragColor = vec4(color, 1.0);",
+    // 北缘淡出到穹顶（#68）：相机的远方 = 北，海面在 y → 0 处溶进地平线（雾色 = 穹顶的地平线色，无缝）
+    "  gl_FragColor = vec4(color, smoothstep(" + HORIZON_FADE[0].toFixed(1) + ", " + HORIZON_FADE[1].toFixed(1) + ", vMap.y));",
     "  #include <fog_fragment>",
     "}",
   ].join("\n");
@@ -702,27 +783,46 @@
   ].join("\n");
   var FLAG_FRAG = "varying vec3 vColor; varying float vShade; void main() { gl_FragColor = vec4(vColor * vShade, 1.0); }";
 
+  // 云层（#68）：一整层四边形铺在 CLOUD_HEIGHT 高度、覆盖 uCloudRect；uv = 大陆坐标 / 云图尺寸 + 漂移偏移，
+  // 与地形的云影同一套 uv。手绘云图未到位时 uPainted = 0 → 程序化噪声云（同一函数，云影照样对得上）
   var CLOUD_VERT = [
-    "attribute vec2 aCenter; attribute vec2 aSize; attribute vec2 aDrift;",
-    "uniform float uTime; uniform float uKz; uniform vec4 uRect;",
-    "varying vec2 vUv;",
+    "uniform vec4 uCloudRect; uniform float uKz; uniform vec2 uCloudOffset;",
+    "varying vec2 vCloud;",
     "void main() {",
-    "  vUv = uv;",
-    "  float span = uRect.z + 600.0;",
-    "  float x = uRect.x - 300.0 + mod(aCenter.x + aDrift.x * uTime - uRect.x + 300.0 + span, span);",
-    "  vec3 c = vec3(x, 330.0 + aCenter.y * 0.15, aCenter.y * uKz);",
-    "  gl_Position = projectionMatrix * viewMatrix * vec4(c + vec3(position.x * aSize.x, 0.0, position.y * aSize.y * uKz), 1.0);",
+    "  vec2 pqMap = uCloudRect.xy + (position.xy + 1.0) * 0.5 * uCloudRect.zw;",
+    "  vCloud = pqMap / " + CLOUD_TILE.toFixed(1) + " + uCloudOffset;",
+    "  gl_Position = projectionMatrix * viewMatrix * vec4(pqMap.x, " + CLOUD_HEIGHT.toFixed(1) + ", pqMap.y * uKz, 1.0);",
     "}",
   ].join("\n");
   var CLOUD_FRAG = [
-    "varying vec2 vUv; uniform float uAlpha;",
-    "void main() { vec2 p = vUv * 2.0 - 1.0;",
-    "  float a = 0.0;",
-    "  a = max(a, 1.0 - smoothstep(0.35, 1.0, length((p - vec2(0.0, 0.1)) / vec2(0.62, 0.5))));",
-    "  a = max(a, 1.0 - smoothstep(0.35, 1.0, length((p - vec2(-0.45, 0.15)) / vec2(0.35, 0.36))));",
-    "  a = max(a, 1.0 - smoothstep(0.35, 1.0, length((p - vec2(0.45, 0.12)) / vec2(0.35, 0.34))));",
-    "  a = max(a, 1.0 - smoothstep(0.35, 1.0, length((p - vec2(-0.1, -0.25)) / vec2(0.4, 0.32))));",
-    "  gl_FragColor = vec4(1.0, 1.0, 1.0, a * uAlpha);",
+    "uniform sampler2D uSky; uniform float uPainted; uniform float uAlpha; uniform vec3 uSun;",
+    "varying vec2 vCloud;",
+    GLSL_NOISE,
+    "void main() {",
+    "  vec4 tex = texture2D(uSky, vCloud);",
+    "  float n = pqNoise(vCloud * 7.0) * 0.6 + pqNoise(vCloud * 17.0 + 3.0) * 0.4;",
+    "  float a = mix(smoothstep(0.52, 0.74, n), tex.a, uPainted);",
+    "  vec3 c = mix(vec3(1.0, 0.99, 0.97), tex.rgb * 1.08, uPainted) * mix(vec3(1.0), uSun, 0.25);",
+    "  gl_FragColor = vec4(c, a * uAlpha);",
+    "}",
+  ].join("\n");
+
+  // 渐变穹顶（#68）：锁在相机上的远景背板（见文件头「天空」）。梯度按屏幕纵向（对这个相机 = 海拔）：
+  // 下方是地平线色（= 雾色，海面在北缘淡出后无缝接上），向上过渡到暖色天顶；地平线带里铺手绘云
+  // （视口平移 × 4% 的慢视差 + 慢漂移）。低配档不画云（uCloudAlpha = 0）
+  var SKY_VERT = "varying vec2 vScreen; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vScreen = gl_Position.xy / gl_Position.w; }";
+  var SKY_FRAG = [
+    "uniform vec3 uHorizon; uniform vec3 uZenith; uniform sampler2D uSky; uniform float uPainted; uniform float uCloudAlpha;",
+    "uniform vec2 uSkyOffset; uniform float uAspect;",
+    "varying vec2 vScreen;",
+    "void main() {",
+    "  float t = clamp((vScreen.y + 1.0) * 0.5, 0.0, 1.0);",
+    "  vec3 col = mix(uHorizon, uZenith, pow(smoothstep(0.62, 1.0, t), 1.4));",
+    "  vec2 uv = vec2(vScreen.x * uAspect * 0.5 + uSkyOffset.x, (1.0 - t) * 0.35 + uSkyOffset.y);",
+    "  vec4 tex = texture2D(uSky, uv);",
+    "  float band = smoothstep(0.55, 0.95, t) * uPainted * uCloudAlpha;",
+    "  col = mix(col, mix(vec3(1.0), tex.rgb, uPainted) * mix(vec3(1.0), uZenith, 0.2), tex.a * band);",
+    "  gl_FragColor = vec4(col, 1.0);",
     "}",
   ].join("\n");
 
@@ -781,6 +881,7 @@
     this.tilt = TILT_OVERVIEW;      // 进图先从总览俯角开始，再飞到细节俯角
     this.flyTime = 0;               // 进图飞行计时（< FLY_SECONDS 为飞行中）
     this.flying = true;
+    this.entryFly = false;          // 诊断：进图飞行（总览俯角 → 细节俯角）确实发生过
     this.parallax = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0 };
     this.layers = {};
     this.drawCalls = 0;
@@ -792,7 +893,22 @@
     this.onContextLost = this.contextLost.bind(this);
     // 多个材质共享的每帧 uniform
     this.shared = { uKz: { value: 1 }, uCosTilt: { value: Math.cos(deg(TILT_OVERVIEW)) }, uTime: { value: 0 }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) } };
+    // #68 生命感：云层偏移 / 云影偏移 / 手绘云到位 / 太阳色（炊烟 / 云顶）/ 发光色（窗灯 / 火苗 / 熔岩）/ 黄昏程度 / 云层矩形
+    this.shared.uCloudOffset = { value: new THREE.Vector2() };
+    this.shared.uCloudShadow = { value: new THREE.Vector2() };
+    this.shared.uCloudRect = { value: new THREE.Vector4(0, 0, 1, 1) };
+    this.shared.uPainted = { value: 0 };
+    this.shared.uSun = { value: new THREE.Vector3(LIGHT_COLOR[0], LIGHT_COLOR[1], LIGHT_COLOR[2]) };
+    this.shared.uGlow = { value: new THREE.Vector3(1, 1, 1) };
+    this.shared.uDusk = { value: NEUTRAL_MOOD.dusk };
+    this.mood = { region: "neutral", mix: 0, current: copyMood(NEUTRAL_MOOD), target: copyMood(NEUTRAL_MOOD) }; // 地区光色状态（#68；平行光对象是 this.light）
+    this.skyStatus = "procedural";
+    this.skySize = [0, 0];
+    this.birdFlocks = [];
+    this.bridgeFoam = 0;
   }
+
+  function copyMood(mood) { var out = { dusk: mood.dusk }; MOOD_KEYS.forEach(function (k) { out[k] = mood[k].slice(); }); return out; }
 
   Scene.prototype.mount = function () {
     var self = this, THREE = this.THREE, section = this.section, low = this.tier.name === "low";
@@ -841,9 +957,10 @@
     this.buildLight();
     this.buildContactShadows();
     this.buildFlags();
-    this.buildClouds(low);
+    this.buildSky(low);   // 渐变穹顶 + 一整层云（云影在地形着色器里采同一张云图）
     this.buildParticles(low);
     this.buildProps(low);
+    this.buildBirds(low);
     this.buildInk();
 
     canvas.addEventListener("webglcontextlost", this.onContextLost);
@@ -887,6 +1004,7 @@
       self.texIdle = 0;
       if (self.destroyed) return;
       self.texStatus = "loading";
+      self.loadSky(); // 云层与材质同一时刻（首帧之后）才开始请求
       fetch(base + "manifest.json").then(function (response) { return response.ok ? response.json() : null; })
         .then(function (manifest) { if (self.destroyed) return; if (manifest && manifest.files) self.loadTextures(base, manifest); else self.texStatus = "fallback"; })
         .catch(function () { self.texStatus = "fallback"; });
@@ -925,6 +1043,41 @@
     else this.textured.forEach(function (holder) { if (holder.name === name) holder.material.map = texture; });
   };
 
+  // 手绘云层（#68）：读清单 → 取图 → 按清单 gpuSize 缩小后上传（低配档再减半：512×256 = 0.5 MB 显存，含 7 张材质仍 ≤ 6 MB）。
+  // 任何一步失败都静默留在程序化噪声云上（state().sky.texture.status = 'fallback'），穹顶 / 云层 / 云影照常渲染
+  Scene.prototype.loadSky = function () {
+    var self = this, THREE = this.THREE, low = this.tier.name === "low", base = (Core.siteRoot || "") + SKY_URL;
+    this.skyStatus = "loading";
+    var fail = function () { if (!self.destroyed) self.skyStatus = "fallback"; };
+    fetch(base + "manifest.json").then(function (response) { return response.ok ? response.json() : null; })
+      .then(function (manifest) {
+        if (self.destroyed) return;
+        if (!manifest || !manifest.file) { fail(); return; }
+        var img = new Image();
+        img.onload = function () {
+          if (self.destroyed) return;
+          try {
+            var size = Array.isArray(manifest.gpuSize) ? manifest.gpuSize : [512, 256], k = low ? 2 : 1;
+            var w = Math.max(1, Math.round(size[0] / k)), h = Math.max(1, Math.round(size[1] / k));
+            var canvas = document.createElement("canvas");
+            canvas.width = w; canvas.height = h;
+            canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+            var texture = new THREE.CanvasTexture(canvas);
+            texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.minFilter = THREE.LinearFilter; texture.magFilter = THREE.LinearFilter; texture.generateMipmaps = false;
+            self.textures.push(texture);
+            self.skyTexture = texture; self.skySize = [w, h];
+            self.texU.uSky.value = texture;
+            self.skyUsers.forEach(function (u) { u.uSky.value = texture; });
+            self.shared.uPainted.value = 1;
+            self.skyStatus = "painted";
+          } catch (error) { fail(); }
+        };
+        img.onerror = fail;
+        img.src = base + manifest.file;
+      })
+      .catch(fail);
+  };
+
   Scene.prototype.layout = function () {
     if (this.destroyed) return;
     var width = this.section.clientWidth, height = this.section.clientHeight;
@@ -939,7 +1092,7 @@
 
   /* ---------- 相机机架：view → 焦点 / 推拉 / 俯角 / 投影 ---------- */
 
-  Scene.prototype.syncView = function (force, dt) {
+  Scene.prototype.syncView = function (force, dt, lightDt) {
     var v = Map.view(this.game);
     if (!v) { this.destroy(); return; }
     var last = this.view, THREE = this.THREE, self = this;
@@ -963,6 +1116,7 @@
       }
     }
     this.flying = animating || this.flyTime < FLY_SECONDS || Math.abs(target - this.tilt) > 0.05;
+    if (!this.entryFly && this.flyTime < FLY_SECONDS && this.tilt < TILT_OVERVIEW - 8) this.entryFly = true;
 
     // 指针视差：平滑趋近目标
     var p = this.parallax, kp = dt ? Math.min(1, dt * 6) : 1;
@@ -997,17 +1151,75 @@
     this.shared.uRect.value.set(this.rect.x, this.rect.y, this.rect.w, this.rect.h);
     this.scene.fog.near = dolly + depthExtent * 0.1;
     this.scene.fog.far = dolly + depthExtent * 1.2;
-    if (this.cloudAlpha) this.cloudAlpha.value = lerp(0.12, 0.42, clamp((1 - s) / Math.max(1e-6, 1 - (this.overviewScale || 0.2)), 0, 1));
 
+    // 云层（#68）：覆盖视口矩形（云在 CLOUD_HEIGHT 高度，向南要补回被俯角抬走的余量），自西向东慢漂；
+    // 细节视图里云团会盖住地形，随缩放淡出。云影 = 云图沿光线方向在地面的落点，与云层同一套偏移
+    var farT = clamp((1 - s) / Math.max(1e-6, 1 - (this.overviewScale || 0.2)), 0, 1);
+    this.shared.uCloudRect.value.set(this.rect.x - 200, this.rect.y - 200, this.rect.w + 400, this.rect.h + 400 + CLOUD_HEIGHT * cosT);
+    var cloudOffset = this.shared.uCloudOffset.value, t = this.time;
+    cloudOffset.set((CLOUD_DRIFT[0] * t) / CLOUD_TILE, (CLOUD_DRIFT[1] * t) / CLOUD_TILE);
+    if (!this.cloudShadowInit) { // 云影相对云层的落点 = 云高 × 光线的水平方向 ÷ 光线的竖直分量（与视口无关，只算一次）
+      var Ld = this.LIGHT_DIR, nrm = Math.sqrt(Ld[0] * Ld[0] + Ld[1] * Ld[1] + Ld[2] * Ld[2]), drop = CLOUD_HEIGHT * nrm / Ld[1];
+      this.cloudShadowLight = [-Ld[0] * drop, -Ld[2] * drop];
+      this.cloudShadowInit = true;
+    }
+    this.shared.uCloudShadow.value.set(cloudOffset.x + this.cloudShadowLight[0] / CLOUD_TILE, cloudOffset.y + this.cloudShadowLight[1] / CLOUD_TILE);
+    if (this.cloudAlpha) this.cloudAlpha.value = layerOn("clouds") ? lerp(0.5, 0.78, farT) : 0;
+    if (this.texU) this.texU.uCloudShadowStrength.value = layerOn("clouds") ? CLOUD_SHADOW : 0;
+
+    // 穹顶：锁在相机上的远景背板（深度在焦点之前，永远不被裁掉；深度测试关闭、最先画）
+    if (this.skyDome) {
+      this.skyDome.position.copy(this.camera.position).addScaledVector(axis, -dolly * 0.5);
+      this.skyDome.quaternion.copy(this.camera.quaternion);
+      this.skyDome.scale.set(hw * 1.3, hh * 1.3, 1);
+    }
     // 平行光阴影相机跟着视图走（阴影分辨率不随缩放变）
     var ext = Math.sqrt(this.rect.w * this.rect.w + (this.rect.h * kz) * (this.rect.h * kz)) / 2;
-    var light = this.light, sc = light.shadow.camera;
-    light.position.set(cx + this.LIGHT_DIR[0] * (ext + 600), (ext + 600) * this.LIGHT_DIR[1], cy * kz + this.LIGHT_DIR[2] * (ext + 600));
-    light.target.position.set(cx, 0, cy * kz);
-    light.target.updateMatrixWorld();
+    var sun = this.light, sc = sun.shadow.camera;
+    sun.position.set(cx + this.LIGHT_DIR[0] * (ext + 600), (ext + 600) * this.LIGHT_DIR[1], cy * kz + this.LIGHT_DIR[2] * (ext + 600));
+    sun.target.position.set(cx, 0, cy * kz);
+    sun.target.updateMatrixWorld();
     sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 10; sc.far = (ext + 600) * 2 + 600; sc.updateProjectionMatrix();
     if (changed || this.parallaxMoving() || this.flying) this.renderer.shadowMap.needsUpdate = true;
+    this.updateLight(cx, cy, s, lightDt === undefined ? dt : lightDt);
   };
+
+  // 地区光色（#68）：焦点所在地区的情绪 × 细节权重（总览回中性），以 TINT_TAU 指数过渡；再把当前光色写到雾 / 平行光 /
+  // 补光 / 穹顶 / 发光 / 炊烟上。dt 用真实经过时间（不随帧率上限截断）：低帧率下 1.5 s 内也要到位
+  Scene.prototype.updateLight = function (cx, cy, s, dt) {
+    var moodState = this.mood, band = 0, i;
+    for (i = REGION_BANDS.length - 1; i >= 0; i--) if (cy >= REGION_BANDS[i][1]) { band = i; break; } // 地区色带自北向南，取最后一个上缘 ≤ y 的
+    var region = REGION_BANDS[band][0], w = smoothstep(0.3, 0.7, s), mood = LIGHT_MOODS[region], target = moodState.target;
+    for (i = 0; i < MOOD_KEYS.length; i++) {
+      var key = MOOD_KEYS[i];
+      for (var c = 0; c < 3; c++) target[key][c] = lerp(NEUTRAL_MOOD[key][c], mood[key][c], w);
+    }
+    target.dusk = lerp(NEUTRAL_MOOD.dusk, mood.dusk, w);
+    moodState.region = w >= 0.5 ? region : "neutral";
+    moodState.mix = w;
+    var cur = moodState.current, k = dt === undefined ? 1 : 1 - Math.exp(-Math.min(1, dt) / TINT_TAU);
+    for (i = 0; i < MOOD_KEYS.length; i++) for (var c2 = 0; c2 < 3; c2++) cur[MOOD_KEYS[i]][c2] += (target[MOOD_KEYS[i]][c2] - cur[MOOD_KEYS[i]][c2]) * k;
+    cur.dusk += (target.dusk - cur.dusk) * k;
+    this.applyLight();
+  };
+  Scene.prototype.applyLight = function () {
+    var cur = this.mood.current, fog = this.scene.fog.color, sun = this.shared.uSun.value;
+    var H = [((HORIZON >> 16) & 255) / 255, ((HORIZON >> 8) & 255) / 255, (HORIZON & 255) / 255];
+    fog.setRGB(H[0] * cur.fog[0], H[1] * cur.fog[1], H[2] * cur.fog[2]);
+    this.renderer.setClearColor(fog, 1);
+    sun.set(LIGHT_COLOR[0] * cur.sun[0], LIGHT_COLOR[1] * cur.sun[1], LIGHT_COLOR[2] * cur.sun[2]);
+    if (this.light && this.light.isDirectionalLight) this.light.color.setRGB(sun.x, sun.y, sun.z);
+    if (this.texU) this.texU.uLightColor.value.copy(sun);
+    if (this.fill) { this.fill.color.setRGB(fog.r * 1.1, fog.g * 1.08, Math.min(1, fog.b * 1.1)); this.fill.groundColor.setRGB(0.54 * cur.sun[0], 0.48 * cur.sun[1], 0.35 * cur.sun[2]); }
+    var boost = 0.7 + 0.6 * cur.dusk; // 黄昏地区：窗灯 / 火苗 / 熔岩 / 萤火更亮
+    this.shared.uGlow.value.set(cur.glow[0] * boost, cur.glow[1] * boost, cur.glow[2] * boost);
+    this.shared.uDusk.value = cur.dusk;
+    if (this.skyUniforms) {
+      this.skyUniforms.uHorizon.value.setRGB(H[0] * cur.fog[0], H[1] * cur.fog[1], H[2] * cur.fog[2]);
+      this.skyUniforms.uZenith.value.setRGB(H[0] * cur.sky[0], H[1] * cur.sky[1], H[2] * cur.sky[2]);
+    }
+  };
+
 
   Scene.prototype.parallaxMoving = function () { var p = this.parallax; return Math.abs(p.tYaw - p.yaw) > 0.01 || Math.abs(p.tPitch - p.pitch) > 0.01; };
 
@@ -1041,10 +1253,12 @@
     this.gridGeometry = geometry;
 
     var road = field().road, roadVec = road.map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+    // 河道折线（真实地面位置，按下游顺序）：顶点着色器据此求流向与弧长（#68 顺流条纹）
+    var riverVec = RIVER_PATH.map(function (p, idx) { var bed = 90 * (1 - Math.pow(idx / (RIVER_PATH.length - 1), 0.8)); return new THREE.Vector2(p[0], p[1] + bed * C0); }).reverse();
     var tints = REGION_BANDS.map(function (b) { var t = REGION_TINTS[b[0]]; return new THREE.Vector3(t[0], t[1], t[2]); });
     var uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, THREE.UniformsLib.fog, {
       uField: { value: null }, uNormalTex: { value: null }, uRect: { value: new THREE.Vector4() }, uKz: { value: 1 },
-      uRoad: { value: roadVec }, uTints: { value: tints }, uLightDir: { value: new THREE.Vector3() }, uLightColor: { value: new THREE.Vector3() }, uTime: { value: 0 },
+      uRoad: { value: roadVec }, uRiver: { value: riverVec }, uTints: { value: tints }, uLightDir: { value: new THREE.Vector3() }, uLightColor: { value: new THREE.Vector3() }, uTime: { value: 0 },
       receiveShadow: { value: true },
     }]);
     uniforms.uField.value = fieldTex; uniforms.uNormalTex.value = normalTex; uniforms.uRect = this.shared.uRect; uniforms.uKz = this.shared.uKz; uniforms.uTime = this.shared.uTime;
@@ -1052,6 +1266,10 @@
     var white = this.whiteTexture || (this.whiteTexture = this.makeWhiteTexture());
     ["uGrass", "uRock", "uSand", "uSnow"].forEach(function (key) { uniforms[key] = { value: white }; });
     uniforms.uTexMix = { value: 0 };
+    // 云层 / 云影（#68）：采样器先挂白贴图，uPainted = 0 时走程序化噪声云；偏移与强度挂共享 uniform
+    uniforms.uSky = { value: white };
+    uniforms.uPainted = this.shared.uPainted; uniforms.uCloudOffset = this.shared.uCloudOffset; uniforms.uCloudShadow = this.shared.uCloudShadow;
+    uniforms.uCloudShadowStrength = { value: CLOUD_SHADOW };
     this.texU = uniforms;
     // 平行光：西偏南、仰角 ≈ 38°——影子朝东北（画面右侧）拉开，树影不被树冠自身遮住；西南向的崖面仍受光
     this.LIGHT_DIR = [-0.7, 0.62, 0.35]; var L = this.LIGHT_DIR, inv = 1 / Math.sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
@@ -1084,7 +1302,8 @@
     var uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uField: { value: null }, uRect: { value: new THREE.Vector4() }, uKz: { value: 1 }, uTime: { value: 0 } }]);
     uniforms.uField.value = this.fieldTex; uniforms.uRect = this.shared.uRect; uniforms.uKz = this.shared.uKz; uniforms.uTime = this.shared.uTime;
     uniforms.uWater = { value: this.whiteTexture || (this.whiteTexture = this.makeWhiteTexture()) }; uniforms.uTexMix = this.texU.uTexMix; // 与地形共用同一个淡入值
-    this.seaMaterial = new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: SEA_VERT, fragmentShader: SEA_FRAG, fog: true });
+    // 海面透明（北缘淡出到穹顶）：透明通道里按 renderOrder 最先画，之后才是接触阴影 / 云 / 炊烟
+    this.seaMaterial = new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: SEA_VERT, fragmentShader: SEA_FRAG, fog: true, transparent: true });
     this.sea = new THREE.Mesh(this.gridGeometry, this.seaMaterial);
     this.sea.frustumCulled = false;
     this.sea.renderOrder = -1;
@@ -1173,38 +1392,29 @@
     this.scene.add(this.flagMesh);
   };
 
-  /* ---------- 云（合批的软云团四边形，自西向东漂） ---------- */
+  /* ---------- 天空（#68）：渐变穹顶 + 一整层云（自西向东漂；云影在地形着色器里采同一张云图） ---------- */
 
-  Scene.prototype.buildClouds = function (low) {
-    var THREE = this.THREE, count = low ? 5 : 10, rnd = mulberry32(20261202);
-    var positions = new Float32Array(count * 4 * 3), uvs = new Float32Array(count * 4 * 2), center = new Float32Array(count * 4 * 2), size = new Float32Array(count * 4 * 2), drift = new Float32Array(count * 4 * 2), idx = [];
-    for (var n = 0; n < count; n++) {
-      var cx = rnd() * (WORLD.width + 600) - 300, cy = 200 + rnd() * 3800, w = 520 + rnd() * 420, h = w * 0.5, speed = 10 + rnd() * 14, phase = rnd() * 3000;
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (corner, k) {
-        var v = n * 4 + k;
-        positions[v * 3] = corner[0]; positions[v * 3 + 1] = corner[1]; positions[v * 3 + 2] = 0;
-        uvs[v * 2] = (corner[0] + 1) / 2; uvs[v * 2 + 1] = (corner[1] + 1) / 2;
-        center[v * 2] = cx + phase; center[v * 2 + 1] = cy;
-        size[v * 2] = w / 2; size[v * 2 + 1] = h / 2;
-        drift[v * 2] = speed; drift[v * 2 + 1] = 0;
-      });
-      idx.push(n * 4, n * 4 + 1, n * 4 + 2, n * 4 + 2, n * 4 + 1, n * 4 + 3);
-    }
-    var geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-    geometry.setAttribute("aCenter", new THREE.BufferAttribute(center, 2));
-    geometry.setAttribute("aSize", new THREE.BufferAttribute(size, 2));
-    geometry.setAttribute("aDrift", new THREE.BufferAttribute(drift, 2));
-    geometry.setIndex(idx);
-    var uniforms = THREE.UniformsUtils.merge([{ uTime: { value: 0 }, uKz: { value: 1 }, uRect: { value: new THREE.Vector4() }, uAlpha: { value: 0.42 } }]);
-    uniforms.uTime = this.shared.uTime; uniforms.uKz = this.shared.uKz; uniforms.uRect = this.shared.uRect;
+  Scene.prototype.buildSky = function (low) {
+    var THREE = this.THREE, sh = this.shared;
+    var white = this.whiteTexture || (this.whiteTexture = this.makeWhiteTexture());
+    this.skyUniforms = {
+      uHorizon: { value: new THREE.Color(HORIZON) }, uZenith: { value: new THREE.Color(HORIZON) },
+      uSky: { value: white }, uPainted: sh.uPainted, uCloudAlpha: { value: low ? 0 : 0.8 },
+      uSkyOffset: { value: new THREE.Vector2() }, uAspect: { value: STAGE.width / STAGE.height },
+    };
+    this.skyDome = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.skyUniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, depthTest: false, depthWrite: false }));
+    this.skyDome.frustumCulled = false;
+    this.skyDome.renderOrder = -10; // 不透明通道里最先画：整屏铺地平线渐变，地形 / 海面随后盖上来
+    this.scene.add(this.skyDome);
+
+    var uniforms = { uTime: sh.uTime, uKz: sh.uKz, uCloudRect: sh.uCloudRect, uCloudOffset: sh.uCloudOffset, uSky: { value: white }, uPainted: sh.uPainted, uAlpha: { value: 0.42 }, uSun: sh.uSun };
     this.cloudAlpha = uniforms.uAlpha; // 细节视图里世界尺寸的云团会盖住地形：随缩放淡出（syncView 每帧写）
     this.cloudMaterial = new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: CLOUD_VERT, fragmentShader: CLOUD_FRAG, transparent: true, depthWrite: false });
-    this.cloudMesh = new THREE.Mesh(geometry, this.cloudMaterial);
+    this.cloudMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.cloudMaterial);
     this.cloudMesh.frustumCulled = false;
     this.cloudMesh.renderOrder = 13;
     this.scene.add(this.cloudMesh);
+    this.skyUsers = [uniforms, this.skyUniforms]; // 手绘云图到位后逐个换上
   };
 
   /* ---------- 萤火（点精灵）/ 炊烟（软点精灵） ---------- */
@@ -1263,8 +1473,9 @@
     "}",
   ].join("\n");
   var SMOKE_FRAG = [
-    "uniform sampler2D uMap; varying vec2 vUv; varying float vAlpha;",
-    "void main() { gl_FragColor = vec4(0.96, 0.95, 0.92, texture2D(uMap, vUv).a * vAlpha); }",
+    "uniform sampler2D uMap; uniform vec3 uTint; varying vec2 vUv; varying float vAlpha;",
+    // 炊烟跟着地区光色走（#68）：龙巢的黄昏里烟是暖红的，魔导塔下带一点冷青
+    "void main() { gl_FragColor = vec4(mix(vec3(0.96, 0.95, 0.92), uTint * 0.98, 0.5), texture2D(uMap, vUv).a * vAlpha); }",
   ].join("\n");
 
   // 缺省烟源 = 三个地标烟囱口（营地篝火 / 工匠镇铁匠铺 / 工匠镇民居）：地标表里按局部偏移登记，
@@ -1299,11 +1510,67 @@
     geometry.setAttribute("aParam", new THREE.Float32BufferAttribute(param, 2));
     geometry.setAttribute("aSize", new THREE.Float32BufferAttribute(size, 1));
     geometry.setIndex(idx);
-    var uniforms = { uTime: this.shared.uTime, uKz: this.shared.uKz, uMap: { value: this.dotTexture } };
+    var uniforms = { uTime: this.shared.uTime, uKz: this.shared.uKz, uMap: { value: this.dotTexture }, uTint: this.shared.uSun };
     this.smokeMesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG, transparent: true, depthWrite: false }));
     this.smokeMesh.frustumCulled = false;
     this.smokeMesh.renderOrder = 12;
     this.scene.add(this.smokeMesh);
+    this.smokeCount = points.length;
+  };
+
+  /* ---------- 鸟群（#68）：高配档 5 群 3–7 只，沿 seeded 直线路径飞过大陆；全部在顶点着色器里按 uTime 算 ---------- */
+
+  var BIRD_VERT = [
+    "attribute vec4 aFlock; attribute vec4 aParam; attribute vec4 aBird; attribute vec4 aLocal;",
+    "uniform float uTime; uniform float uKz;",
+    "void main() {",
+    "  float s = mod(aParam.z + uTime * aParam.x, aParam.y) - aParam.y * 0.5;", // 沿路径的位置：周期回绕
+    "  vec2 dir = aFlock.zw, right = vec2(-dir.y, dir.x);",
+    "  vec2 pq = aFlock.xy + dir * (s + aBird.x + aLocal.x * aParam.w) + right * (aBird.y + aLocal.y * aParam.w);",
+    "  float lift = aLocal.z * sin(uTime * aBird.w + aBird.z) * aParam.w * 0.45;", // 翼尖扇动
+    "  gl_Position = projectionMatrix * viewMatrix * vec4(pq.x, " + BIRD_HEIGHT.toFixed(1) + " + lift, pq.y * uKz, 1.0);",
+    "}",
+  ].join("\n");
+  var BIRD_FRAG = "void main() { gl_FragColor = vec4(0.12, 0.10, 0.09, 0.82); }"; // 墨色剪影
+
+  Scene.prototype.buildBirds = function (low) {
+    this.birdFlocks = [];
+    if (low) return; // 低配档没有鸟
+    var THREE = this.THREE, rnd = mulberry32(20261203), flocks = this.birdFlocks;
+    var flock = [], param = [], bird = [], local = [], idx = [], n = 0;
+    for (var f = 0; f < 5; f++) {
+      var ang = (rnd() - 0.5) * 0.9, dir = rnd() < 0.5 ? -1 : 1;
+      var spec = { ox: 200 + rnd() * 2160, oy: 400 + rnd() * 3500, dx: dir * Math.cos(ang), dy: Math.sin(ang), speed: 110 + rnd() * 60, span: 4800, phase: rnd() * 4800, size: 15 + rnd() * 9, count: 3 + Math.floor(rnd() * 5), birds: [] };
+      for (var b = 0; b < spec.count; b++) {
+        var one = { along: -b * 14, perp: (b % 2 ? -1 : 1) * Math.ceil(b / 2) * 11, phase: rnd() * 6.28, flap: 7 + rnd() * 3 }; // 人字形：领飞在前，其余左右错开
+        spec.birds.push(one);
+        // 每只鸟 = 两片三角翼（身体 → 翼尖 → 翼后缘），局部坐标以翼展为单位：(前向, 右向, 是否翼尖)
+        [[-1], [1]].forEach(function (wing) {
+          [[0, 0, 0], [-0.22, wing[0], 1], [-0.5, wing[0] * 0.32, 0]].forEach(function (v) {
+            flock.push(spec.ox, spec.oy, spec.dx, spec.dy); param.push(spec.speed, spec.span, spec.phase, spec.size);
+            bird.push(one.along, one.perp, one.phase, one.flap); local.push(v[0], v[1], v[2], wing[0]);
+          });
+          idx.push(n, n + 1, n + 2); n += 3;
+        });
+      }
+      flocks.push(spec);
+    }
+    var geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    geometry.setAttribute("aFlock", new THREE.Float32BufferAttribute(flock, 4));
+    geometry.setAttribute("aParam", new THREE.Float32BufferAttribute(param, 4));
+    geometry.setAttribute("aBird", new THREE.Float32BufferAttribute(bird, 4));
+    geometry.setAttribute("aLocal", new THREE.Float32BufferAttribute(local, 4));
+    geometry.setIndex(idx);
+    this.birdMesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: { uTime: this.shared.uTime, uKz: this.shared.uKz }, vertexShader: BIRD_VERT, fragmentShader: BIRD_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    this.birdMesh.frustumCulled = false;
+    this.birdMesh.renderOrder = 14;
+    this.scene.add(this.birdMesh);
+  };
+  // 诊断：各鸟群此刻的中心（与顶点着色器同一公式），state().life.birds.centers
+  Scene.prototype.birdCenters = function () {
+    var t = this.time;
+    return this.birdFlocks.map(function (f) { var s = ((f.phase + t * f.speed) % f.span) - f.span / 2; return [Math.round((f.ox + f.dx * s) * 10) / 10, Math.round((f.oy + f.dy * s) * 10) / 10]; });
   };
 
   /* ============================================================
@@ -1881,7 +2148,17 @@
     });
     // 过河的桥：道路折线与河道的交点
     var bridges = findBridges();
-    bridges.forEach(function (b) { put("bridge", b.x, b.y, { display: true, rot: b.rot, contact: 44 }); });
+    var bridgeFoam = 0;
+    bridges.forEach(function (b) {
+      var a = put("bridge", b.x, b.y, { display: true, rot: b.rot, contact: 44 });
+      // 桥墩四角的泡沫（#68）：贴着水面软软呼吸（地面光池批次，加色混合）
+      var cos = Math.cos(b.rot), sin = Math.sin(b.rot);
+      [[-28, -6], [-9, 6], [9, -6], [28, 6]].forEach(function (p, i) {
+        pools.push({ x: a[0] + p[0] * cos + p[1] * sin, y: a[1] + 0.6, z: a[2] - p[0] * sin + p[1] * cos, r: 15, color: C.foam, rate: 1.1 + i * 0.15, amp: 0.3, phase: i * 1.7 });
+        bridgeFoam++;
+      });
+    });
+    this.bridgeFoam = bridgeFoam;
 
     // 合并桶 → 三个 Mesh（solid 顶点色；stone / wood 另贴手绘材质，材质未到位时是白贴图）
     this.textured = [];
@@ -2025,7 +2302,7 @@
 
   // 合并 / 实例化道具共用的顶点着色器补丁：aAnim 驱动旗面 / 浮沉 / 火苗 / 发光；aAnchor 只拉伸锚点
   function patchPropMaterial(shader, shared, instanced) {
-    shader.uniforms.uKz = shared.uKz; shader.uniforms.uTime = shared.uTime;
+    shader.uniforms.uKz = shared.uKz; shader.uniforms.uTime = shared.uTime; shader.uniforms.uGlow = shared.uGlow;
     shader.vertexShader = GLSL_PROP_PARS_VERTEX + shader.vertexShader
       .replace("#include <begin_vertex>", GLSL_PROP_BEGIN_VERTEX)
       .replace("#include <project_vertex>", instanced ? GLSL_INSTANCED_PROJECT : GLSL_PROP_PROJECT)
@@ -2063,17 +2340,17 @@
 
   /* ---------- GLSL：合并道具的顶点补丁 ---------- */
   var GLSL_PROP_PARS_VERTEX = "attribute vec3 aAnchor; attribute vec4 aAnim;\nuniform float uKz; uniform float uTime; varying float vGlow;\n";
-  var GLSL_PROP_PARS_FRAGMENT = "varying float vGlow;\n";
-  var GLSL_PROP_EMISSIVE = "#ifdef USE_COLOR\n  totalEmissiveRadiance += vColor.rgb * vGlow * 1.6;\n#endif";
+  var GLSL_PROP_PARS_FRAGMENT = "uniform vec3 uGlow; varying float vGlow;\n";
+  var GLSL_PROP_EMISSIVE = "#ifdef USE_COLOR\n  totalEmissiveRadiance += vColor.rgb * vGlow * uGlow * 1.6;\n#endif"; // 发光色随地区光色 / 黄昏程度（#68）
   var GLSL_PROP_BEGIN_VERTEX = [
     "vec3 transformed = vec3(position);",
     "float pqType = aAnim.x;",
     "if (pqType > 0.5 && pqType < 1.5) { transformed += normal * (sin(uv.x * 6.2832 - uTime * 5.0 + aAnim.y) * aAnim.z * uv.x); }", // 旗面（沿法线起伏；深度 pass 里没有 objectNormal）
     "else if (pqType > 1.5 && pqType < 2.5) { transformed.y += sin(uTime * aAnim.w + aAnim.y) * aAnim.z; }",                          // 浮沉
-    "else if (pqType > 2.5 && pqType < 3.5) { transformed.y *= 1.0 + sin(uTime * 9.0 + aAnim.y + uv.y * 4.0) * aAnim.z; }",          // 火苗
+    "else if (pqType > 2.5 && pqType < 3.5) { transformed.y *= 1.0 + (sin(uTime * 9.0 + aAnim.y + uv.y * 4.0) * 0.6 + sin(uTime * 13.7 + aAnim.y * 2.3 + uv.y * 7.0) * 0.4) * aAnim.z; }", // 火苗：两个频率的闪烁
     "else if (pqType > 4.5) { transformed.y += sin(uTime * 1.1 + aAnim.y) * aAnim.z; }",                                              // 浮沉 + 发光
     "vGlow = 0.0;",
-    "if (pqType > 2.5 && pqType < 3.5) vGlow = aAnim.w * (0.75 + 0.25 * sin(uTime * 11.0 + aAnim.y * 3.0));",
+    "if (pqType > 2.5 && pqType < 3.5) vGlow = aAnim.w * (0.7 + 0.2 * sin(uTime * 11.0 + aAnim.y * 3.0) + 0.1 * sin(uTime * 23.0 + aAnim.y));", // 火光忽明忽暗
     "else if (pqType > 3.5 && pqType < 4.5) vGlow = aAnim.z * (0.55 + 0.45 * sin(uTime * aAnim.w + aAnim.y));",
     "else if (pqType > 4.5) vGlow = aAnim.w * (0.6 + 0.4 * sin(uTime * 1.3 + aAnim.y));",
   ].join("\n");
@@ -2115,9 +2392,9 @@
     var renderer = this.renderer, scene = this.scene;
     renderer.info.reset();
     renderer.render(scene, this.camera);
-    // 描边：道具与旗帜画进半分辨率法线缓冲（地形 / 海 / 接触阴影 / 云 / 粒子 / 烟隐藏），再用全屏四边形叠墨线 + 暗角
+    // 描边：道具与旗帜画进半分辨率法线缓冲（地形 / 海 / 穹顶 / 云 / 粒子 / 烟 / 鸟隐藏），再用全屏四边形叠墨线 + 暗角
     if (this.inkTarget) {
-      var others = [this.terrain, this.sea, this.contactMesh, this.propContacts, this.propPools, this.cloudMesh, this.particleGroup, this.smokeMesh].filter(Boolean);
+      var others = [this.terrain, this.sea, this.skyDome, this.contactMesh, this.propContacts, this.propPools, this.cloudMesh, this.particleGroup, this.smokeMesh, this.birdMesh].filter(Boolean);
       var visibility = others.map(function (o) { return o.visible; });
       others.forEach(function (o) { o.visible = false; });
       scene.overrideMaterial = this.inkMaterial;
@@ -2143,6 +2420,8 @@
   Scene.prototype.animate = function (dt) {
     var time = this.time, i, kz = this.shared.uKz.value;
     this.shared.uTime.value = time;
+    // 穹顶上的云：视口平移 × 4% 的慢视差 + 慢漂移（与地形不同深度）
+    if (this.skyUniforms) this.skyUniforms.uSkyOffset.value.set(this.view.x * 0.04 / CLOUD_TILE + time * 0.0035, this.view.y * 0.04 / CLOUD_TILE + time * 0.0005);
     // 手绘材质到位后 0.6 s 内淡入（缺失则永远停在经济着色上）
     if (this.texMix < this.texTarget) { this.texMix = Math.min(this.texTarget, this.texMix + dt / 0.6); this.texU.uTexMix.value = this.texMix; }
     // 节点底垫 / 旗：被 pin() 钉住的锚对象 → 实例矩阵（石座贴地、旗立在石座东北角）。
@@ -2156,13 +2435,14 @@
       this.padMesh.instanceMatrix.needsUpdate = true; this.penMesh.instanceMatrix.needsUpdate = true;
     }
     var attr = this.firefliesMesh.geometry.attributes.position, col = this.firefliesMesh.geometry.attributes.color;
+    var glowTint = this.shared.uGlow.value, duskK = 0.45 + 0.55 * this.shared.uDusk.value; // 黄昏地区萤火更亮（#68）
     for (i = 0; i < this.fireflies.length; i++) {
       var fly = this.fireflies[i], t = time * fly.speed + fly.phase;
       attr.array[i * 3] = fly.x + Math.sin(t * 0.31) * 24;
       attr.array[i * 3 + 1] = fly.h + Math.cos(t * 0.23) * 10;
       attr.array[i * 3 + 2] = fly.y * kz + Math.cos(t * 0.23) * 18;
-      var glow = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.1));
-      col.array[i * 3] = 0.85 * glow; col.array[i * 3 + 1] = 1.0 * glow; col.array[i * 3 + 2] = 0.35 * glow;
+      var glow = (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.1))) * duskK;
+      col.array[i * 3] = 0.85 * glow * glowTint.x; col.array[i * 3 + 1] = 1.0 * glow * glowTint.y; col.array[i * 3 + 2] = 0.35 * glow * glowTint.z;
     }
     attr.needsUpdate = true; col.needsUpdate = true;
     for (i = 0; i < pinned.length; i++) {
@@ -2176,12 +2456,12 @@
     if (!this.section.isConnected) { this.destroy(); return; }
     if (Core.isReducedMotion(this.game.state)) { this.destroy(); return; } // 中途开启动效减弱：落回 SVG
     this.raf = requestAnimationFrame(this.onLoop);
-    var dt = this.lastTime ? Math.min(0.1, (now - this.lastTime) / 1000) : 0;
+    var rawDt = this.lastTime ? (now - this.lastTime) / 1000 : 0, dt = Math.min(0.1, rawDt); // 动画时钟限步防跳；光色过渡用真实经过时间
     this.lastTime = now;
     this.time += dt;
     this.fpsTime += dt; this.fpsFrames++;
     if (this.fpsTime >= 0.5) { this.fps = this.fpsFrames / this.fpsTime; this.fpsTime = 0; this.fpsFrames = 0; }
-    this.syncView(false, dt);
+    this.syncView(false, dt, Math.min(1, rawDt));
     this.animate(dt);
     this.renderFrame();
     this.frames++;
@@ -2227,7 +2507,10 @@
     var self = this;
     LAYER_NAMES.forEach(function (name) { self.layers[name] = layerOn(name); });
     if (this.sea) this.sea.visible = this.layers.water;
+    if (this.skyDome) this.skyDome.visible = this.layers.sky;
     if (this.cloudMesh) this.cloudMesh.visible = this.layers.clouds;
+    if (this.birdMesh) this.birdMesh.visible = this.layers.birds;
+    if (this.skyUniforms) this.skyUniforms.uCloudAlpha.value = this.layers.sky && this.layers.clouds ? (this.tier.name === "low" ? 0 : 0.8) : 0;
     if (this.particleGroup) this.particleGroup.visible = this.layers.particles;
     if (this.smokeMesh) this.smokeMesh.visible = this.layers.particles;
     if (this.flagMesh) this.flagMesh.visible = this.layers.flags;
@@ -2272,6 +2555,106 @@
     this.section.classList.remove("is-webgl");
     if (current === this) current = null;
   };
+
+  /* ============================================================
+   * 解锁演出（#68，模块级：WebGL 与 SVG 两种地图、动效减弱与否都生效）
+   * ============================================================ */
+  var UNLOCK_MS = 1600;        // 横幅与揭幕类的停留时长（镜头落定后按可见的动画帧计）
+  var UNLOCK_FREEZE_MS = 500;  // 两帧之间超过这个间隔 = 主线程被冻住（3D 场景挂载 / 切标签页）：这段不算演出时间
+  var UNLOCK_CAP_MS = 8000;    // 兜底：页面隐藏 / 没有动画帧时也保证撤下（每次解冻重新计时）
+  var pendingUnlock = null;    // { game, id }：下一次进图要演出的关卡（试炼结算武装）
+  var cinematic = null;        // 正在演出：{ id, btn, banner, game, section, reduced, raf, timer, settledAt }
+  var subscriptions = null;    // onResult / onSettle 的取消函数（整页只订阅一次；trial.js / rift.js 晚于本文件加载，首次进图时才订阅）
+
+  function noteSettlement(ctx, fromTrial) {
+    var game = ctx && ctx.game, id = ctx && ctx.id;
+    if (!game || !id) return;
+    // 只有「首次完成试炼」才是主线解锁时刻（GDD §9：裂隙不影响主线解锁，裂隙结算不武装演出）
+    if (!fromTrial || !(ctx.result && ctx.result.firstAttempt)) return;
+    var next = Campaign.nextLevel(id);
+    if (!next || !Map.isUnlocked(game.state, next.id)) return;
+    pendingUnlock = { game: game, id: next.id };
+  }
+  function ensureSubscriptions() {
+    if (subscriptions) return;
+    subscriptions = [];
+    if (window.PyQuestTrial && typeof window.PyQuestTrial.onResult === "function") subscriptions.push(window.PyQuestTrial.onResult(function (ctx) { noteSettlement(ctx, true); }));
+    if (window.PyQuestRift && typeof window.PyQuestRift.onSettle === "function") subscriptions.push(window.PyQuestRift.onSettle(function (ctx) { noteSettlement(ctx, false); }));
+  }
+
+  function endCinematic() {
+    if (!cinematic) return;
+    var c = cinematic; cinematic = null;
+    clearTimeout(c.timer);
+    cancelAnimationFrame(c.raf);
+    c.btn.classList.remove("is-unlocking");
+    c.section.classList.remove("is-unlocking");
+    if (c.banner.parentNode) c.banner.parentNode.removeChild(c.banner);
+  }
+
+  // 演出：镜头飞到该关（fly = false 表示进图动画本身已飞向它；动效减弱时瞬时落位）+ 徽章揭幕类 + 羊皮纸横幅跟着节点走
+  function playCinematic(game, id, fly) {
+    var section = game.screen && game.screen.querySelector(".pq-map");
+    var layer = section && section.querySelector(".pq-map__nodes");
+    var btn = section && section.querySelector('.pq-node[data-pq-level="' + id + '"]');
+    var level = Campaign.levelById(id);
+    if (!layer || !btn || !level) return false;
+    endCinematic();
+    var reduced = Core.isReducedMotion(game.state);
+    if (fly || reduced) Map.focusLevel(game, id, { instant: reduced });
+    btn.classList.add("is-unlocking"); // 只加类：节点结构（徽章 / 铭牌 / 裂隙角标）归 map.js
+    var banner = document.createElement("div");
+    banner.className = "pq-unlock-banner";
+    banner.setAttribute("data-pq-unlock-banner", id);
+    banner.setAttribute("role", "status");
+    var card = document.createElement("span");
+    card.className = "pq-unlock-banner__card";
+    card.textContent = "新关卡解锁 · " + Campaign.weekLabel(level);
+    banner.appendChild(card);
+    layer.appendChild(banner);
+    if (window.PyQuestAudio && typeof window.PyQuestAudio.play === "function") {
+      try { window.PyQuestAudio.play("unlock"); } catch (error) { /* 音频缺席时静默 */ }
+    }
+    cinematic = { id: id, btn: btn, banner: banner, game: game, section: section, reduced: reduced, raf: 0, timer: 0, settledAt: 0, lastNow: 0 };
+    cinematic.timer = setTimeout(endCinematic, UNLOCK_CAP_MS);
+    // 停留时长按「可见的动画帧」计、从视口飞行落定起算：进图时主线程被场景挂载冻住的那几秒不算（用户根本没看到），
+    // 解冻后仍有完整的 UNLOCK_MS；动效减弱 / 瞬时落位则从第一帧起算。CSS 动画也在落定时才挂上（section.is-unlocking），
+    // 否则文档时间线在冻结期间照走，揭幕 / 横幅动画会在用户看到之前就播完；检测到冻结就重起一次动画
+    var track = function (now) {
+      if (!cinematic) return;
+      var c = cinematic, v = Map.view(game), coord = level.coordinate;
+      if (v && section.isConnected) c.banner.style.transform = "translate(" + ((coord[0] - v.x) * v.scale).toFixed(2) + "px," + ((coord[1] - v.y) * v.scale).toFixed(2) + "px)";
+      if (!section.isConnected) { endCinematic(); return; }
+      if (c.lastNow && now - c.lastNow > UNLOCK_FREEZE_MS) {
+        if (c.settledAt) { c.settledAt += now - c.lastNow; section.classList.remove("is-unlocking"); void section.offsetWidth; section.classList.add("is-unlocking"); }
+        clearTimeout(c.timer);
+        c.timer = setTimeout(endCinematic, UNLOCK_CAP_MS);
+      }
+      c.lastNow = now;
+      if (!c.settledAt) {
+        if (!section.hasAttribute("data-pq-anim")) {
+          c.settledAt = now;
+          section.classList.add("is-unlocking");
+          clearTimeout(c.timer);
+          c.timer = setTimeout(endCinematic, UNLOCK_CAP_MS);
+        }
+      } else if (now - c.settledAt >= UNLOCK_MS) { endCinematic(); return; }
+      c.raf = requestAnimationFrame(track);
+    };
+    cinematic.raf = requestAnimationFrame(track);
+    return true;
+  }
+
+  function unlockState() {
+    var c = cinematic, section = c && c.section;
+    return {
+      pending: pendingUnlock ? pendingUnlock.id : null,
+      active: c ? c.id : null,
+      banner: !!(c && c.banner.isConnected),
+      reduced: c ? c.reduced : null,
+      flying: !!(section && section.isConnected && section.hasAttribute("data-pq-anim")),
+    };
+  }
 
   /* ============================================================
    * 挂载入口
@@ -2321,30 +2704,69 @@
     motionObserver.observe(root, { attributes: true, attributeFilter: ["class"] });
   }
 
-  Core.hooks.after("showMap", function (game) { tryMount(game); });
+  Core.hooks.after("showMap", function (game) {
+    ensureSubscriptions();
+    tryMount(game);
+    // 解锁演出（#68）：试炼结算武装的关卡在回到地图时演出。map.js 的 enter() 已把进图动画对准前沿
+    // （= 刚解锁的关卡，1.1 s），不重复起飞；前沿不是它时才显式飞过去
+    if (pendingUnlock && (pendingUnlock.game === game || pendingUnlock.game === null)) { // game 为空 = 武装时游戏还没挂上：下一次进图不论哪个实例都演
+      var id = pendingUnlock.id;
+      pendingUnlock = null;
+      playCinematic(game, id, Map.frontier(game.state).id !== id);
+    }
+  });
 
+  function round3(v) { return Math.round(v * 1000) / 1000; }
+  function roundVec(v) { return [round3(v[0]), round3(v[1]), round3(v[2])]; }
   function snapshot() {
-    var s = current, dpr = s.pixelRatio;
+    var s = current, dpr = s.pixelRatio, cur = s.mood.current, tgt = s.mood.target, shared = s.shared, H = [((HORIZON >> 16) & 255) / 255, ((HORIZON >> 8) & 255) / 255, (HORIZON & 255) / 255], i;
+    var fogAbs = [0, 0, 0], sunAbs = [0, 0, 0];
+    for (i = 0; i < 3; i++) { fogAbs[i] = H[i] * cur.fog[i]; sunAbs[i] = LIGHT_COLOR[i] * cur.sun[i]; }
+    var cloudOffset = shared.uCloudOffset.value, shadow = shared.uCloudShadow.value, light = s.cloudShadowLight || [0, 0];
+    var birds = s.birdFlocks || [];
     return {
       active: true,
       view: s.view ? { x: s.view.x, y: s.view.y, scale: s.view.scale } : null,
       camera: {
         x: s.view ? s.view.x + s.width / (2 * s.view.scale) : 0, y: s.view ? s.view.y + s.height / (2 * s.view.scale) : 0,
         scale: s.view ? s.view.scale : 1, tilt: s.tilt, fov: FOV, dolly: s.dolly || 0, projection: "ground-locked",
-        flying: s.flying, zScale: s.shared.uKz.value, parallax: { yaw: s.parallax.yaw, pitch: s.parallax.pitch },
+        flying: s.flying, entryFly: s.entryFly, zScale: shared.uKz.value, parallax: { yaw: s.parallax.yaw, pitch: s.parallax.pitch },
       },
       canvas: { width: s.canvas.width, height: s.canvas.height, cssWidth: s.width, cssHeight: s.height, pixelRatio: dpr },
       paused: s.paused,
       frames: s.frames,
       fps: s.fps,
       drawCalls: s.drawCalls,
-      textures: { count: s.textures.length, bytes: s.textureBytesNow(), detail: s.texStatus ? { status: s.texStatus, files: s.texLoaded, mix: s.texMix === undefined ? 0 : Math.round(s.texMix * 100) / 100 } : null },
+      textures: {
+        count: s.textures.length, bytes: s.textureBytesNow(),
+        detail: s.texStatus ? { status: s.texStatus, files: s.texLoaded, mix: s.texMix === undefined ? 0 : Math.round(s.texMix * 100) / 100 } : null,
+        sky: { status: s.skyStatus, size: s.skySize.slice() },
+      },
       shadowMap: s.shadowSize,
       tier: { name: s.tier.name, source: s.tier.source, pixelRatio: dpr, shadowMap: s.shadowSize },
       layers: Object.assign({}, s.layers),
       props: s.propSummary || null,
       time: Math.round(s.time * 1000) / 1000,
       baseTexture: "terrain",
+      // 地区光色（#68）：tint = 当前雾色乘数，target = 目标乘数；sun / fog = 绝对色；glow = 窗灯 / 火苗 / 熔岩的发光色
+      light: {
+        region: s.mood.region, mix: round3(s.mood.mix), tint: roundVec(cur.fog), target: roundVec(tgt.fog),
+        sun: roundVec(sunAbs), fog: roundVec(fogAbs), glow: roundVec([shared.uGlow.value.x, shared.uGlow.value.y, shared.uGlow.value.z]), dusk: round3(cur.dusk),
+      },
+      // 天空（#68）：穹顶 / 云层 / 云影的当前偏移（大陆单位）与云图状态
+      sky: {
+        dome: !!s.skyDome, skyClouds: !!(s.skyUniforms && s.skyUniforms.uCloudAlpha.value > 0),
+        texture: { status: s.skyStatus, size: s.skySize.slice() },
+        clouds: { count: s.cloudMesh ? 1 : 0, offset: [round3(cloudOffset.x * CLOUD_TILE), round3(cloudOffset.y * CLOUD_TILE)], drift: CLOUD_DRIFT.slice() },
+        shadow: { offset: [round3(shadow.x * CLOUD_TILE), round3(shadow.y * CLOUD_TILE)], light: [round3(light[0]), round3(light[1])], strength: round3(s.texU ? s.texU.uCloudShadowStrength.value : 0) },
+        zenith: s.skyUniforms ? roundVec([s.skyUniforms.uZenith.value.r, s.skyUniforms.uZenith.value.g, s.skyUniforms.uZenith.value.b]) : null, horizon: roundVec(fogAbs),
+      },
+      life: {
+        birds: { flocks: birds.length, count: birds.reduce(function (n, f) { return n + f.count; }, 0), centers: s.birdCenters() },
+        fireflies: s.fireflies.length, smoke: s.smokeCount || 0,
+      },
+      water: { waves: true, foam: true, riverStreaks: true, bridgeFoam: s.bridgeFoam },
+      unlock: api.unlock(),
     };
   }
 
@@ -2388,6 +2810,16 @@
       var fallback = 3;
       return customSmoke ? customSmoke.length : fallback;
     },
+    // 解锁演出（#68）：地图正在显示就立刻演出；否则武装下一次进图。未知关卡返回 false
+    playUnlock: function (id) {
+      if (!Campaign.levelById(id)) return false;
+      var active = window.PyQuestGame && window.PyQuestGame.active;
+      var section = active && active.screen && active.screen.querySelector(".pq-map");
+      if (section && section.querySelector('.pq-node[data-pq-level="' + id + '"]')) return playCinematic(active, id, true);
+      pendingUnlock = { game: active || null, id: id };
+      return true;
+    },
+    unlock: unlockState,
     destroy: function () { if (current) current.destroy(); },
     // 站点唯一的一份 three.min.js 的加载 Promise（模块级缓存）：原生演示页（#83 native-objects.js）优先走这里，
     // 整页只请求一次 three.min.js、只有一个 THREE 全局；three 不可用时 reject

@@ -4,11 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>迷你运行场 · 蟒蛇远征</title>
-<!-- 运行场宿主页（GDD §7）：裸 HTML，无 Material；只借 pyv2 的运行场组件与样式，不改它们 -->
+<!-- 运行场宿主页（GDD §7）：裸 HTML，无 Material；只借 pyv2 的运行场组件与样式，不改它们。
+     换肤（#71）：这里只用游戏 token（--pq-*）写布局与提示条，token 由 PyQuestSkin 在同源加载后注入；
+     独立打开（没有游戏）时用 var() 里的兜底值。 -->
 <link rel="stylesheet" href="../../stylesheets/pyv2.css">
 <style>
   /* 宿主页自己的布局：嵌入游戏 iframe 时撑满，独立打开时居中 */
-  html, body { margin: 0; min-height: 100%; background: #fbf4e3; color: #2b1d0e; }
+  html, body { margin: 0; min-height: 100%; background: #f3e7c9; color: #2b1d0e; }
   body {
     box-sizing: border-box;
     padding: 12px 14px 16px;
@@ -17,13 +19,14 @@
     line-height: 1.6;
   }
   .pq-pg { max-width: 960px; margin: 0 auto; }
+  /* 「运行场需要联网」：游戏风格的告警条（危险色描边 + 羊皮纸底），与游戏内其它提示同一语言 */
   .pq-pg-notice {
     margin: 0 0 10px;
     padding: 10px 14px;
     border-radius: 12px;
-    border: 1.5px solid #b23a3a;
-    background: rgba(178, 58, 58, 0.08);
-    color: #b23a3a;
+    border: 1.5px solid var(--pq-danger, #b23a3a);
+    background: var(--pq-parchment, #f3e7c9);
+    color: var(--pq-danger, #b23a3a);
     font-weight: 600;
   }
   .pq-pg-expect {
@@ -31,7 +34,7 @@
     padding: 8px 12px;
     border-radius: 12px;
     border: 1px solid #d9c79c;
-    background: rgba(255, 255, 255, 0.55);
+    background: #fbf4e3;
     color: #6b5a42;
     font-size: 14px;
   }
@@ -40,7 +43,7 @@
     color: #2b1d0e;
     white-space: pre-wrap;
   }
-  .py-playground { margin: 0; background: #ffffff; }
+  .py-playground { margin: 0; }
   .py-playground textarea { min-height: 180px; }
 </style>
 </head>

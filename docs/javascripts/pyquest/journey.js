@@ -32,6 +32,13 @@
  *             div.pq-beat__placeholder[data-pq-playground-placeholder]（「运行场 · 即将开放」）
  *             + pre.pq-beat__code（只读代码）
  *
+ * #71 的落点（换肤 / 原生演示）
+ *   嵌入演示：article.pq-beat--demo 内 div.pq-skin[data-pq-skin-host=demo][data-pq-skin-page=文件名]
+ *             > div.pq-skin__bar（标题 + 地区色 + 「展开」）+ div.pq-skin__frame > iframe.pq-beat__frame；
+ *             iframe 同源加载后由 PyQuestSkin 注入 style[data-pq-skin]
+ *   原生演示：demo 节拍带 "native": "<id>"（不含 iframe）时交给 PyQuestNative.mount：
+ *             div.pq-native[data-pq-native=<id>]，换拍 / 切屏时卸载
+ *
  * 档案语义（GDD §13 形状不变）
  *   levels[wXX].journey.visited —— 看过的节拍 id（首次访问时追加）；
  *     「理解检查」在作答后才计入 visited（看 ≥80% 与「全部 check 已答」都从它推导，
@@ -67,6 +74,8 @@
     // 站点根相对路径：以 / 开头、不以 // 开头、无 scheme（GDD §15：拒绝 javascript:/data:/外链）
     return typeof src === "string" && /^\/(?!\/)/.test(src) && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(src);
   }
+  // 原生演示 id（#71）：与 PyQuestNative.register 的 id 规则一致
+  function isNativeId(value) { return typeof value === "string" && /^[a-z0-9][a-z0-9-]*$/.test(value); }
 
   function assertJourney(data) {
     if (!data || typeof data !== "object" || !Array.isArray(data.beats) || !data.beats.length) {
@@ -76,7 +85,9 @@
       if (!beat || typeof beat.id !== "string" || typeof beat.kind !== "string" || !KIND_LABEL[beat.kind]) {
         throw new Error("课程旅程内容损坏：节拍 id / kind 非法");
       }
-      if (beat.kind === "demo" && !isSafeSrc(beat.src)) throw new Error("课程旅程内容损坏：演示地址必须是站点根相对路径");
+      if (beat.kind === "demo" && !isSafeSrc(beat.src) && !isNativeId(beat.native)) {
+        throw new Error("课程旅程内容损坏：演示地址必须是站点根相对路径，或原生演示 id");
+      }
     });
     return data;
   }
@@ -257,6 +268,17 @@
     demo: function (view, beat, article) {
       appendTitle(article, beat);
       var box = Core.element("div", "pq-beat__demo");
+      var Native = window.PyQuestNative;
+      if (beat.native && Native && typeof Native.mount === "function") {
+        // 原生演示（#71）：不含 iframe，容器由 native.js 提供（标题条 / 重置 / 展开 / 状态机）；
+        // 实例记在 view 上，换拍时在 showBeat 里 destroy()
+        view.native = Native.mount(box, {
+          id: beat.native, title: beat.title || "原生演示",
+          ctx: { game: view.game, id: view.id, journey: view.journey, beat: beat, level: view.level, region: view.region },
+        });
+      } else if (beat.native) {
+        box.appendChild(Core.element("p", "pq-alert", "原生演示容器未加载"));
+      } else {
       var frame = document.createElement("iframe");
       frame.className = "pq-beat__frame";
       frame.title = beat.title || "嵌入演示";
@@ -265,7 +287,13 @@
       frame.setAttribute("allow", "fullscreen");
       frame.setAttribute("loading", "lazy");
       frame.setAttribute("data-pq-demo-src", beat.src);
-      box.appendChild(frame);
+      // 换肤（#71）：同源加载后注入游戏皮肤，外面套去边框的游戏容器（工具条 + 展开）；
+      // 地区色由皮肤模块从 section 的 --pq-accent 读取。皮肤模块缺失时退回裸 iframe。
+      var skin = window.PyQuestSkin && typeof PyQuestSkin.apply === "function"
+        ? PyQuestSkin.apply(frame, { kind: "demo", page: beat.src, title: frame.title })
+        : null;
+      box.appendChild(skin ? skin.el : frame);
+      }
       if (beat.hint) box.appendChild(paragraphs(Core.element("div", "pq-beat__hints"), beat.hint, "pq-beat__hint"));
       article.appendChild(box);
     },

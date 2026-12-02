@@ -41,7 +41,7 @@
   font-family: var(--pq-font-mono);
   font-size: 12px;
   letter-spacing: 0.04em;
-  color: var(--pq-rock);
+  color: color-mix(in srgb, var(--pq-rock) 40%, var(--pq-ink)); /* 纯 --pq-rock 在羊皮纸上只有 3.67:1，压到 AA */
 }
 
 /* ---------- 两条路线 ---------- */

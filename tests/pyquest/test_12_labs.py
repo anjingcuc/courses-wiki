@@ -618,10 +618,12 @@ def test_registry_contract_merges_scenes_and_frame_pass_completes_custom_scene(p
     expected = {}
     for scene_id, (lab_id, _) in WRAPPED.items():
         expected.setdefault(lab_id, []).append(scene_id)
+    # m1-interpreter 自 #81 起由原生演示承载（kind=native）；其余仍是 iframe 包装（kind=wrapped）
+    kinds = {scene_id: ("native" if scene_id == "m1-interpreter" else "wrapped") for scene_id in WRAPPED}
     for lab_id, scene_ids in expected.items():
         got = [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED]  # 本工单的包装场景；其余由 #56 / #57 等追加
         assert [s["id"] for s in got] == scene_ids, f"{lab_id} 的包装场景顺序"
-        assert all(s["ok"] and s["kind"] == "wrapped" and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got)
+        assert all(s["ok"] and s["kind"] == kinds[s["id"]] and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got)
     for lab_id in ("lab-m0", "lab-m5", "lab-m6", "lab-m7"):
         # 包装场景只归 m1–m4；这几个实验室的场景由 #56 / #57 等按注册表追加（不写死有没有）
         assert not [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED], f"{lab_id} 不含本工单的包装场景"

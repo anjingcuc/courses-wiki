@@ -50,7 +50,6 @@ from test_23_skin import GAME, enter_map, journey, open_journey, open_lab_scene 
 pytestmark = pytest.mark.pyquest
 
 ROOT = Path(__file__).resolve().parents[2]
-FIXTURES = Path(__file__).parent / "fixtures"
 GAME_DIR = ROOT / "docs" / "pyquest" / "game"
 DOCS_ROOT = ROOT / "docs"
 SHOTS = ROOT / "test-results" / "screenshots" / "native"
@@ -74,6 +73,8 @@ PY_STAGES = ["源代码", "编译为字节码", "PVM", "解释执行", "运行�
 # 原件的令牌文字随步骤变化（TOK_C / TOK_P）
 C_TOKENS = ["hello.c", "hello.c", "hello.i", "hello.s", "hello.o", "hello.exe", "hello.exe", "hello.exe"]
 PY_TOKENS = ["hello.py", "hello.py", "hello.pyc", "字节码", "字节码", "字节码", "字节码", "字节码"]
+C_IDS = [f"c{i}" for i in range(1, 7)]
+PY_IDS = [f"py{i}" for i in range(1, 7)]
 C_COMMAND = "$ gcc hello.c -o hello"
 PY_COMMAND = "$ python hello.py"
 
@@ -360,10 +361,11 @@ def test_next_and_prev_step_through_the_original_eight_steps(pyquest_page: Page,
     expect(prev).to_be_disabled()
     expect(root.locator("[data-pq-ip-play]")).to_have_text("▶ 播放")
 
-    for _ in range(7):
+    for n in range(1, 8):  # 逐下到第 7 步：每一步令牌文字 = 原件 TOK_C / TOK_P 在该步的值，亮到第 min(n, 6) 阶段
         nxt.click()
-    assert step_of(root) == 7 and lit(root, "py") == ["py1", "py2", "py3", "py4", "py5", "py6"]
-    assert token_text(root, "c") == "hello.exe" and token_text(root, "py") == "字节码"
+        assert step_of(root) == n
+        assert token_text(root, "c") == C_TOKENS[n] and token_text(root, "py") == PY_TOKENS[n], f"第 {n} 步的令牌形态"
+        assert lit(root, "c") == C_IDS[: min(n, 6)] and lit(root, "py") == PY_IDS[: min(n, 6)]
     assert console_lines(root, "c") == C_CONSOLE_AT_END and console_lines(root, "py") == PY_CONSOLE_AT_END
     expect(nxt).to_be_disabled()
     expect(root.locator("[data-pq-ip-play]")).to_have_text("▶ 重播"), "走到第 7 步就是走完"

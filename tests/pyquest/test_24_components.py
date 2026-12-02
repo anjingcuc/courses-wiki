@@ -260,7 +260,7 @@ def visit_screens(page: Page, check, shot=None) -> dict:
     lab = region(page, "解释器之旅")
     lab.locator("[data-pq-scene='m1-interpreter']").get_by_role("button", name=re.compile(r"^(开始|继续|再做一次)$")).click()
     scene = region(page, "编译 vs 解释流水线")
-    expect(scene.locator("iframe.pq-lab-demo")).to_have_attribute("src", re.compile(r"interpreter\.html$"))
+    expect(scene.locator("[data-pq-challenge] [data-pq-native='interpreter-pipeline']")).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)  # 原生演示（#81）
     at("lab scene")
     scene.get_by_role("button", name="返回实验室", exact=True).click()
     lab.get_by_role("button", name="返回地图", exact=True).click()

@@ -1108,6 +1108,7 @@
     this.nodes = {};
     this.view = { x: 0, y: 0, scale: 1 };
     this.anim = 0;
+    this.target = null; // 进行中的视口动画的目的地（animateTo 写、cancelAnim 清）
     this.width = 0;
     this.height = 0;
     this.overview = false;
@@ -1130,6 +1131,10 @@
 
     var viewport = Core.element("div", "pq-map__viewport");
     viewport.setAttribute("data-pq-map-viewport", "");
+    // 不做滚动容器：聚焦视口外的节点时，浏览器会把 overflow:hidden 的容器原生卷动到节点处，这个偏移叠在
+    // transform 投影上就让整张地图错位（#77 移交）。overflow:clip 不可卷动；旧浏览器退回样式表的 hidden，
+    // 由 applyView / ensureVisible 里的 resetScroll() 清零兜底。
+    viewport.style.overflow = "clip";
     var world = Core.element("div", "pq-map__world");
     world.appendChild(buildContinentSvg(document));
     viewport.appendChild(world);
@@ -1238,6 +1243,13 @@
     }
     this.section.classList.toggle("is-far", far);
     this.section.setAttribute("data-pq-view", fmt(v.x) + "," + fmt(v.y) + "," + fmt(s * 1000) / 1000);
+    this.resetScroll();
+  };
+
+  // overflow:clip 的兜底（退回 hidden 的浏览器里它仍是可编程卷动的容器）：每次投影后把原生卷动偏移清零
+  MapView.prototype.resetScroll = function () {
+    var el = this.viewportEl;
+    if (el && (el.scrollLeft || el.scrollTop)) { el.scrollLeft = 0; el.scrollTop = 0; }
   };
 
   MapView.prototype.setOverview = function (on) {
@@ -1250,6 +1262,7 @@
   MapView.prototype.cancelAnim = function () {
     cancelAnimationFrame(this.anim);
     this.anim = 0;
+    this.target = null;
     this.section.removeAttribute("data-pq-anim");
   };
 
@@ -1258,6 +1271,7 @@
     var reduced = Core.isReducedMotion(this.game.state);
     if (!duration || reduced) { this.view = this.clampView(target); this.applyView(); return; }
     var self = this, from = this.view, start = performance.now();
+    this.target = this.clampView(target); // 进行中动画的目的地：ensureVisible 以它为参照
     // data-pq-anim 标记动画进行中：测试与后续工单据此等待镜头落定
     this.section.setAttribute("data-pq-anim", "true");
     var step = function (now) {
@@ -1267,7 +1281,7 @@
       self.view = self.clampView({ x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, scale: from.scale + (target.scale - from.scale) * e });
       self.applyView();
       if (t < 1) { self.anim = requestAnimationFrame(step); }
-      else { self.anim = 0; self.section.removeAttribute("data-pq-anim"); }
+      else { self.anim = 0; self.target = null; self.section.removeAttribute("data-pq-anim"); }
     };
     this.anim = requestAnimationFrame(step);
   };
@@ -1332,7 +1346,10 @@
 
   MapView.prototype.ensureVisible = function (id) {
     if (this.overview) return;
-    var v = this.view, c = Campaign.levelById(id).coordinate;
+    this.resetScroll(); // 聚焦可能已让浏览器原生卷动（overflow:clip 不可用时的兜底）：先归零再判断
+    // 平移进行中以目的地为参照，而不是中途的位置：进图动画（总览→前沿）途中是远景，整块大陆都「可见」，
+    // 若按当时的位置判断就不会改道，落定后节点却留在视口外。需要移动时 animateTo 先取消进行中的动画。
+    var v = this.anim && this.target ? this.target : this.view, c = Campaign.levelById(id).coordinate;
     var margin = 120 / v.scale;
     if (c[0] < v.x + margin || c[0] > v.x + this.width / v.scale - margin || c[1] < v.y + margin || c[1] > v.y + this.height / v.scale - margin) {
       this.animateTo(this.focusTarget(id), 450);

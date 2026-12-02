@@ -1,0 +1,151 @@
+/* ============================================================
+ * motion.css — 动效规范（GDD §14 · #80）：屏幕推入、面板滑入、星级弹出与火花、
+ *             按压反馈、金币精灵外观、HUD 脉冲
+ *
+ * 时长 / 缓动只引用 base.css .pq-root 上的 --pq-dur-* / --pq-ease-* token（不写秒数）。
+ * 动效减弱：base.css 的两条全局规则（.pq-reduced-motion / prefers-reduced-motion）杀掉这里的全部
+ * animation / transition，所以每条动画的终态都写成元素本来的样式（没有动画就是终态）。
+ * 必须 JS 的部分（金币飞行、焦点环淡入、火花的生成时机）在 motion.js，它们先问 PyQuestMotion.reduced()。
+ * 后续工单加动画请复用这里的 keyframes 与 token，不要再写第四套时长。
+ * ============================================================ */
+
+/* ---------- 1. 屏幕切换：0.35 s 推入（宽屏右→左 + 淡入；≤700px 只淡入）----------
+ * game.js 在 Game#show 建屏时加 .is-entering，动画结束即移除。只动 transform / opacity，不触发布局。
+ * 窄屏的 .pq-screen-host 是铺满视口的纵向滚动列：整列位移会露出底下的木板、还会让「屏幕铺满视口」
+ * 的验收在动画期间读到偏移的盒子，所以窄屏只淡入（与铺满视口的弹窗同口径）。 */
+.pq-root .pq-screen.is-entering {
+  animation: pq-screen-enter var(--pq-dur-screen) var(--pq-ease-out) both;
+}
+@keyframes pq-screen-enter {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+@media (max-width: 700px) {
+  .pq-root .pq-screen.is-entering {
+    animation-name: pq-screen-fade-in;
+  }
+}
+@keyframes pq-screen-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* 推入途中屏幕会立刻把焦点交给第一个控件（如结算页的「返回地图」）：它此刻还在框架右缘外一点，浏览器就会把
+ * overflow:hidden 的 .pq-frame（里面是未缩放的 1600 宽舞台，本身就是可卷动容器）原生卷动 200 多 px 去露出它，
+ * 而且永不复位——整块舞台从此错位。clip 让框架只裁切、不可卷动（不支持 clip 的浏览器保持 hidden）。 */
+.pq-root .pq-frame {
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* ---------- 2. 面板 / 弹窗：0.25 s 滑入，遮罩同步淡入（Core.openModal 建的 .pq-modal-backdrop > .pq-modal） ---------- */
+.pq-root .pq-modal-backdrop {
+  animation: pq-backdrop-in var(--pq-dur-panel) var(--pq-ease-out) both;
+}
+.pq-root .pq-modal {
+  animation: pq-panel-in var(--pq-dur-panel) var(--pq-ease-out) both;
+}
+@keyframes pq-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pq-panel-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@media (max-width: 700px) {
+  /* 窄屏弹窗是铺满视口的覆盖层（base.css）：只淡入不位移——整屏的板子滑 18 px 只会露出底下的遮罩，
+   * 而且 tests/pyquest/test_22 要求弹窗一打开其可视盒就等于视口 */
+  .pq-root .pq-modal {
+    animation-name: pq-panel-fade-in;
+  }
+}
+@keyframes pq-panel-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- 3. 星级：0.6 s 逐颗弹出（keyframes pq-star-pop 来自 trial.css）+ 金色火花 ----------
+ * 火花由 motion.js 在每颗星的 pq-star-pop 开始时生成（span.pq-particles > span.pq-spark），
+ * 每颗的方向 / 距离不同，所以飞行用 WAAPI 带 explicit 终点（motion.js，先问 PyQuestMotion.reduced()）；
+ * 这里只定外观，初始 opacity:0 保证动画启动前不闪。 */
+.pq-root .pq-result__stars {
+  position: relative; /* 火花层的定位上下文：星心 = offsetLeft / offsetTop（布局值，不受弹出动画影响） */
+}
+.pq-root .pq-result__star[data-pq-star="on"] {
+  animation: pq-star-pop var(--pq-dur-star) var(--pq-ease-spring);
+}
+.pq-particles {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.pq-spark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  background: var(--pq-gold-bright);
+  box-shadow: 0 0 0 1px var(--pq-brass);
+  opacity: 0;
+}
+
+/* ---------- 4. 按压反馈：120 ms 缩到 0.97（叠加既有的 1px 下压）+ 一层径向高光 ---------- */
+.pq-root .pq-btn {
+  position: relative;
+  transition:
+    transform var(--pq-dur-press) var(--pq-ease-out),
+    box-shadow var(--pq-dur-press) var(--pq-ease-out),
+    background-color var(--pq-dur-press) var(--pq-ease-out),
+    color var(--pq-dur-press) var(--pq-ease-out);
+}
+.pq-root .pq-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--pq-white) 55%, transparent), transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+.pq-root .pq-btn:active {
+  transform: translateY(1px) scale(0.97);
+}
+.pq-root .pq-btn:active::after {
+  animation: pq-press-ripple var(--pq-dur-press) var(--pq-ease-out);
+}
+@keyframes pq-press-ripple {
+  from { opacity: 0.9; transform: scale(0.7); }
+  to { opacity: 0; transform: scale(1); }
+}
+
+/* ---------- 5. 金币飞入 HUD：精灵外观与到达时的 HUD 脉冲（飞行弧线由 motion.js 用 WAAPI 驱动） ----------
+ * 精灵是 22×22 的盒子、负外边距把盒子中心放到原点：motion.js 的 translate(x, y) 即金币中心的位置。
+ * 不用 0×0 锚点——Material 的全局 `svg { max-width: 100% }` 会把里面的图标压成 0 宽。 */
+.pq-coin-fly {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  z-index: 30;
+  pointer-events: none;
+}
+.pq-coin-fly > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  filter: drop-shadow(0 2px 1px color-mix(in srgb, var(--pq-ink) 60%, transparent));
+}
+.pq-root .pq-coins.is-pulse {
+  animation: pq-hud-pulse var(--pq-dur-pulse) var(--pq-ease-spring);
+}
+@keyframes pq-hud-pulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}

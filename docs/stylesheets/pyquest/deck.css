@@ -41,24 +41,17 @@
   to { opacity: 1; transform: none; }
 }
 
-/* 课件切换（W07）：与旅程顶栏 tab（journey.css，#75 token 化后）同一外观，地区色来自 section 的 --pq-accent */
+/* 课件切换（W07）：这里只排布局；颜色由 chrome.css 统一（#75：钢板、选中金描边——与标题栏同一材质） */
 .pq-deck__tab {
   min-height: 32px;
   padding: 0 14px;
   border-radius: 999px;
-  border: 1px solid var(--pq-ink);
-  background: color-mix(in srgb, var(--pq-white) 55%, transparent);
-  color: var(--pq-ink);
+  border: 1px solid;
   font: inherit;
   font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-}
-.pq-deck__tab[aria-selected="true"] {
-  background: color-mix(in srgb, var(--pq-accent) 18%, var(--pq-parchment));
-  border-color: var(--pq-accent);
-  color: var(--pq-accent-ink);
 }
 .pq-deck__tab:focus-visible,
 .pq-deck__frame:focus-visible {

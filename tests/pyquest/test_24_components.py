@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -534,40 +535,52 @@ def test_buttons_expose_rest_hover_pressed_and_focus_states(pyquest_page: Page, 
     danger = nav.get_by_role("button", name="新游戏", exact=True)  # 次要按钮；危险变体在确认弹窗里
     gear = pyquest_page.locator(f"{GAME} [data-pq-settings]")
 
-    def state(loc):
-        pyquest_page.wait_for_timeout(220)  # 悬停 / 按压的过渡是 0.12s：落定后再读
+    def read(loc):
         return loc.evaluate(
             "el => { const cs = getComputedStyle(el); return { bg: cs.backgroundColor, color: cs.color, transform: cs.transform, shadow: cs.boxShadow, variant: cs.fontVariant, spacing: cs.letterSpacing }; }")
 
-    rest = {"primary": state(primary), "secondary": state(secondary), "gear": state(gear)}
+    def state(loc, done=lambda s: True):
+        """过渡是 0.12s：轮询到 done(s) 成立（上限 3s）再返回，机器高负载下不会读到半截的矩阵。"""
+        deadline = time.monotonic() + 3
+        while True:
+            s = read(loc)
+            if done(s) or time.monotonic() > deadline:
+                return s
+            pyquest_page.wait_for_timeout(40)
+
+    def pressed_y(s: dict) -> float:  # matrix(1, 0, 0, 1, 0, ty) → ty
+        return float(s["transform"].rsplit(",", 1)[1].rstrip(")")) if s["transform"].startswith("matrix") else 0.0
+
+    rest = {"primary": state(primary, lambda s: s["bg"] == STEEL_DARK), "secondary": state(secondary, lambda s: s["bg"] == PARCHMENT), "gear": state(gear, lambda s: s["transform"] == "none")}
     assert rest["primary"]["bg"] == STEEL_DARK and rest["primary"]["color"] == GOLD_BRIGHT, rest["primary"]
     assert rest["primary"]["variant"] == "small-caps" or "small-caps" in rest["primary"]["variant"], rest["primary"]
     assert rest["secondary"]["bg"] == PARCHMENT and rest["secondary"]["color"] == INK, rest["secondary"]
     assert rest["gear"]["transform"] == "none"
 
-    # 悬停：底色变化；主按钮内圈出现金色描边
+    # 悬停：底色变化；主按钮内圈出现金色描边（内圈从钢色过渡到金色，等到插值结束才是 rgb(242,195,61)）
     primary.hover()
-    hovered = state(primary)
-    assert hovered["bg"] != rest["primary"]["bg"] and "rgb(242, 195, 61)" in hovered["shadow"], hovered
+    hovered = state(primary, lambda s: "rgb(242, 195, 61)" in s["shadow"])
+    assert hovered["bg"] != rest["primary"]["bg"], hovered
     secondary.hover()
-    hovered_secondary = state(secondary)
+    hovered_secondary = state(secondary, lambda s: s["bg"] != rest["secondary"]["bg"])
     assert hovered_secondary["bg"] != rest["secondary"]["bg"], hovered_secondary
+    pyquest_page.wait_for_timeout(200)  # 次按钮的阴影过渡落定，供下面按压态对比
 
     # 按压：位移 1px、阴影换成按压态。读完后把指针拖离按钮再松开——否则松开就是一次点击（「集市」会真的打开集市）
     def press(loc):
         loc.hover()
         pyquest_page.mouse.down()
-        pressed = state(loc)
+        pressed = state(loc, lambda s: pressed_y(s) >= 0.999)
         pyquest_page.mouse.move(2, 2)
         pyquest_page.mouse.up()
         return pressed
 
     pressed = press(secondary)
-    assert pressed["transform"] == "matrix(1, 0, 0, 1, 0, 1)" and pressed["shadow"] != hovered_secondary["shadow"], pressed
+    assert abs(pressed_y(pressed) - 1) < 0.01 and pressed["shadow"] != hovered_secondary["shadow"], pressed
     pressed_primary = press(primary)
-    assert pressed_primary["transform"] == "matrix(1, 0, 0, 1, 0, 1)" and pressed_primary["shadow"] != hovered["shadow"], pressed_primary
+    assert abs(pressed_y(pressed_primary) - 1) < 0.01 and pressed_primary["shadow"] != hovered["shadow"], pressed_primary
     pressed_gear = press(gear)
-    assert pressed_gear["transform"] == "matrix(1, 0, 0, 1, 0, 1)", pressed_gear
+    assert abs(pressed_y(pressed_gear) - 1) < 0.01, pressed_gear
     expect(region(pyquest_page, "主菜单")).to_be_visible()  # 三次按压都没有触发点击
     pyquest_page.wait_for_timeout(250)
 

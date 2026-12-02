@@ -34,6 +34,7 @@ NATIVE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 NATIVE_SOURCE: dict[str, str] = {
     "rag-retrieval": "rag.html",
     "interpreter-pipeline": "interpreter.html",  # #81：W02 旅程的解释器演示节拍
+    "object-space": "objects.html",  # #83：对象空间（native-objects.js）
 }
 # 标签形态：<tag ...> 或 </tag>；< 3、<class 'dict'> 之类的「<字母」后无「>」闭合不算
 HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^<>]*>")

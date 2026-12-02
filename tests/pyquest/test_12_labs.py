@@ -29,7 +29,9 @@ LABS = {
     "lab-m3": ("M3", "爬虫靶场"), "lab-m4": ("M4", "工匠诊所"), "lab-m5": ("M5", "魔导工坊"),
     "lab-m6": ("M6", "联调哨塔"), "lab-m7": ("M7", "星象台"),
 }
-# 本工单交付的 6 个包装场景：场景 id → (实验室, 演示页路径)；m2-objects 自 #83 起改为原生演示（不再嵌 iframe）
+# 本工单交付的 6 个包装场景：场景 id → (实验室, 演示页路径)
+# （m1-interpreter 自 #81 起挂原生演示 interpreter-pipeline、m2-objects 自 #83 起挂原生演示 object-space，
+#   路径只是它们在游戏内重制的原件；见 test_29_native_interpreter.py / test_32_native_objects.py）
 WRAPPED = {
     "m1-interpreter": ("lab-m1", "/python/demos/interpreter.html"),
     "m2-objects": ("lab-m2", "/python/demos/objects.html"),
@@ -38,7 +40,7 @@ WRAPPED = {
     "m3-pipeline": ("lab-m3", "/python/demos/w07-visualization-lab.html?mode=pipeline"),
     "m4-venv-conflict": ("lab-m4", "/python/demos/w07-venv-lab.html?mode=conflict"),
 }
-NATIVE_SCENES = {"m2-objects": "object-space"}  # 原生演示承载的包装场景（kind=native，#83）
+NATIVE_SCENES = {"m1-interpreter": "interpreter-pipeline", "m2-objects": "object-space"}  # 原生演示承载的包装场景（kind=native，#81 / #83）
 SCENE_SHAPE = {"done": False, "attempts": 0}
 
 
@@ -435,7 +437,7 @@ def test_draft_persists_across_reload_and_scenes_need_no_external_network(pyques
     seed0 = archive_in_browser(pyquest_page)["rngState"]
 
     scene = enter_scene(pyquest_page, "lab-m1", "m1-interpreter", "解释器之旅", "编译 vs 解释流水线")
-    expect(scene.locator("iframe.pq-lab-demo")).to_have_attribute("src", re.compile(r"/courses-wiki/python/demos/interpreter\.html$"))
+    expect(scene.locator("[data-pq-challenge] [data-pq-native='interpreter-pipeline']")).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)  # 原生演示（#81）
     first_order = option_texts(scene)
     assert sorted(first_order) == sorted([
         "先编译成机器码 hello.exe，再由 CPU 直接执行", "先编译成字节码（.pyc 只是它的缓存），再由 PVM 逐条解释执行",
@@ -485,7 +487,7 @@ def test_draft_persists_across_reload_and_scenes_need_no_external_network(pyques
     assert not [url for url in network_log if "jsdelivr" in url or "pyodide" in url]
     game_urls = [url for url in network_log if re.search(r"/(python/demos|javascripts/pyquest|stylesheets/pyquest)/", url)]
     assert game_urls and {url.split("/")[2] for url in game_urls} == {pyquest_url.split("/")[2]}
-    assert any(url.endswith("/courses-wiki/python/demos/interpreter.html") for url in network_log), "演示从本站加载"
+    assert any(re.search(r"/javascripts/pyquest/native-interpreter\.js", url) for url in network_log), "演示（原生演示脚本）从本站加载"
 
 
 # ---------------------------------------------------------------- 键盘 / 窄屏 / 嵌入演示的滚动边界
@@ -545,7 +547,7 @@ def test_scene_completes_with_keyboard_only(pyquest_page: Page, pyquest_url: str
     pyquest_page.keyboard.press("Enter")
     scene = pyquest_page.get_by_role("region", name="编译 vs 解释流水线", exact=True)
     expect(scene).to_be_visible()
-    expect(scene.locator("iframe.pq-lab-demo")).to_be_visible()
+    expect(scene.locator("[data-pq-challenge] [data-pq-native='interpreter-pipeline']")).to_be_visible()  # 原生演示（#81），无 iframe
 
     radios = "input[name='pq-lab-opt-m1-interpreter']"
     tab_until(pyquest_page, radios)
@@ -620,10 +622,12 @@ def test_registry_contract_merges_scenes_and_frame_pass_completes_custom_scene(p
     expected = {}
     for scene_id, (lab_id, _) in WRAPPED.items():
         expected.setdefault(lab_id, []).append(scene_id)
+    # m1-interpreter（#81）/ m2-objects（#83）由原生演示承载（kind=native）；其余仍是 iframe 包装（kind=wrapped）
+    kinds = {scene_id: ("native" if scene_id in NATIVE_SCENES else "wrapped") for scene_id in WRAPPED}
     for lab_id, scene_ids in expected.items():
         got = [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED]  # 本工单的包装场景；其余由 #56 / #57 等追加
         assert [s["id"] for s in got] == scene_ids, f"{lab_id} 的包装场景顺序"
-        assert all(s["ok"] and s["kind"] == ("native" if s["id"] in NATIVE_SCENES else "wrapped") and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got), "包装场景 kind=wrapped；原生演示承载的（#83）kind=native，契约字段相同"
+        assert all(s["ok"] and s["kind"] == kinds[s["id"]] and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got), "包装场景 kind=wrapped；原生演示承载的 kind=native，契约字段相同"
     for lab_id in ("lab-m0", "lab-m5", "lab-m6", "lab-m7"):
         # 包装场景只归 m1–m4；这几个实验室的场景由 #56 / #57 等按注册表追加（不写死有没有）
         assert not [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED], f"{lab_id} 不含本工单的包装场景"

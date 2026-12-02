@@ -411,33 +411,27 @@ def test_check_answers_never_change_stars_or_coins(pyquest_page: Page, pyquest_u
 # ---------------------------------------------------------------- 其他周的旅程 JSON（导入驱动）
 
 
-def test_w02_journey_embeds_interpreter_demo_interactively(pyquest_page: Page, pyquest_url: str) -> None:
-    """W01 已通关的档案：W02 旅程可进入；第 13 拍嵌入 /python/demos/interpreter.html，
-    iframe src 是带真实 /courses-wiki/ 前缀的绝对地址（站点根由加载器推导），allowfullscreen、懒加载；
-    演示在 iframe 里可交互（下一步改变步数）；同源样式与脚本来自站点根。"""
+def test_w02_journey_renders_interpreter_demo_natively(pyquest_page: Page, pyquest_url: str) -> None:
+    """W01 已通关的档案：W02 旅程可进入；第 13 拍带 native=interpreter-pipeline（#81），不建 iframe：
+    容器 div.pq-native[data-pq-native=interpreter-pipeline] 就绪、标题条写节拍标题；演示在旅程里可交互
+    （下一步改变步数，步数按原件 0 / 7 起算）；全程不发金币。"""
     import_fixture_and_continue(pyquest_page, pyquest_url, "archive-w01-cleared.json")
     region = open_journey(pyquest_page, "w02", "环境与工具链")
     w02 = json.loads((Path(__file__).resolve().parents[2] / "docs" / "pyquest" / "game" / "w02.journey.json").read_text(encoding="utf-8"))
     demo = next(i for i, b in enumerate(w02["beats"]) if b["kind"] == "demo")
-    assert w02["beats"][demo]["src"] == "/python/demos/interpreter.html"
-    assert site_root(pyquest_url).endswith("/courses-wiki/"), "子路径由加载器从 currentScript 推导"
+    assert w02["beats"][demo]["native"] == "interpreter-pipeline" and "src" not in w02["beats"][demo], "W02 的解释器演示改为原生演示（#81）"
     expect(region.locator(".pq-journey__eyebrow")).to_contain_text("工匠镇")
     jump_to(pyquest_page, region, demo)
     card = beat(region)
     expect(card).to_have_attribute("data-pq-beat-kind", "demo")
-    frame = card.locator("iframe.pq-beat__frame")
-    expect(frame).to_have_attribute("src", f"{site_root(pyquest_url)}python/demos/interpreter.html")
-    expect(frame).to_have_attribute("data-pq-demo-src", "/python/demos/interpreter.html")
-    expect(frame).to_have_attribute("allowfullscreen", "")
-    expect(frame).to_have_attribute("loading", "lazy")
-    expect(frame).to_have_attribute("title", w02["beats"][demo]["title"])
-    demo_frame = pyquest_page.frame_locator(f"{GAME} .pq-beat--demo iframe")
-    expect(demo_frame.locator("h1")).to_contain_text("编译 vs 解释")
-    step = demo_frame.locator("#stepNo")
-    expect(step).to_have_text(re.compile(r"^0 / \d+$"))
-    total = step.inner_text().split("/")[1].strip()
-    demo_frame.locator("#btnNext").click()
-    expect(step).to_have_text(f"1 / {total}")
+    expect(card.locator("iframe")).to_have_count(0), "原生演示不含 iframe"
+    host = card.locator("[data-pq-native='interpreter-pipeline']")
+    expect(host).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)
+    expect(host.locator(".pq-native__bar .pq-native__title")).to_have_text(w02["beats"][demo]["title"])
+    root = host.locator("[data-pq-ip]")
+    expect(root.locator("[data-pq-ip-stepno]")).to_have_text("0 / 7")
+    root.locator("[data-pq-ip-next]").click()
+    expect(root.locator("[data-pq-ip-stepno]")).to_have_text("1 / 7")
     assert coins(pyquest_page) == 90, "看演示不发金币"
 
 

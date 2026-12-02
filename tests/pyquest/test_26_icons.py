@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures"
 GAME = "[data-pyquest-game]"
 ARCHIVE_KEY = "pyquest:archive:v1"
-INK = "#1f1a17"  # refs/README.md §3 墨线（图标 v2 描边）
+INK = "#1f1a17"  # refs/README.md §3 墨线（图标 v2 描边；皮肤 / 大陆 / CSS 仍用 GDD §14 的 --pq-ink）
+INK_CSS = "rgb(43, 29, 14)"  # base.css --pq-ink = GDD §14 墨 #2b1d0e：奖章墨线走 token，不另起色值
 GOLD = "rgb(227, 163, 59)"  # GDD §14 日落金 #e3a33b：精通节点的金边
 GOLD_BRIGHT = "rgb(242, 195, 61)"  # base.css --pq-gold-bright：焦点环
 SHOTS = ROOT / "test-results" / "screenshots" / "icons"
@@ -134,7 +135,7 @@ def test_every_previous_icon_name_still_resolves_and_new_badges_exist(pyquest_pa
     assert pyquest_page.evaluate("PyQuestArt.iconUrl('no-such-icon')") is None
     url = pyquest_page.evaluate("PyQuestArt.iconUrl('region-camp')")
     assert isinstance(url, str) and url.startswith("data:image/svg+xml;charset=utf-8,"), url[:60]
-    assert "innerHTML" not in (ROOT / "docs/javascripts/pyquest/art.js").read_text(encoding="utf-8"), "图标只能用 DOM API 构建"
+    assert ".innerHTML" not in (ROOT / "docs/javascripts/pyquest/art.js").read_text(encoding="utf-8"), "图标只能用 DOM API 构建"
 
 
 # ---------------------------------------------------------------- 2. 节点徽章：四态 / 星 / 裂隙 / 焦点
@@ -170,7 +171,7 @@ def test_node_badges_render_four_states_with_distinct_rim_and_face(pyquest_page:
                 (("locked", LOCKED), ("available", AVAILABLE), ("cleared", CLEARED), ("mastered", MASTERED))}
     for state, r in by_state.items():
         assert r["state"] == [f"is-{state}"], (state, r["state"])
-        assert r["stroke"] == "rgb(31, 26, 23)" and r["strokeWidth"] == "2px", (state, r["stroke"], r["strokeWidth"])
+        assert r["stroke"] == INK_CSS and r["strokeWidth"] == "2px", (state, r["stroke"], r["strokeWidth"])
         assert r["dropShadow"] and r["dropShadow"] != "none", (state, "奖章必须有落在地图上的投影")
         assert re.fullmatch(r"W\d{2}", r["week"]), (state, r["week"])
         assert r["title"] and not r["titleOverflow"], (state, r["title"])
@@ -183,7 +184,7 @@ def test_node_badges_render_four_states_with_distinct_rim_and_face(pyquest_page:
     assert by_state["available"]["badgeAnimation"] == "pq-node-pulse"
     assert by_state["mastered"]["rim"] == GOLD, by_state["mastered"]["rim"]
     assert by_state["cleared"]["rim"] != GOLD and by_state["cleared"]["rim"] != by_state["available"]["rim"]
-    assert by_state["cleared"]["regionIcon"] == "region-forge" and by_state["mastered"]["regionIcon"] == "region-camp"
+    assert by_state["cleared"]["regionIcon"] == "region-crown" and by_state["mastered"]["regionIcon"] == "region-camp"  # W04 王城核心 / W01 启程营地
     expect(pyquest_page.locator(f"{GAME} .pq-node .pq-node__medallion-rim")).to_have_count(16)
 
 
@@ -223,11 +224,15 @@ def test_node_keyboard_focus_shows_gold_ring_and_badges_fit_390px(pyquest_page: 
     load_archive(pyquest_page, pyquest_url, load_fixture("archive-w01-w08-done.json"))
     settle(pyquest_page)
     pyquest_page.evaluate("PyQuestMap.focusLevel(PyQuestGame.active, 'w09', { instant: true })")
+    wait_map_settled(pyquest_page)
     target = node(pyquest_page, "w09")
+    # 键盘模态下一次按键 + 聚焦镜头已落定的前沿（ensureVisible 不再平移；off-screen 节点聚焦会触发 .pq-map__viewport 的原生滚动，
+    # 那是既有问题，不在此测）。先按一个键把焦点模态切成键盘，脚本聚焦才算 :focus-visible（Chromium 启发式）
+    pyquest_page.keyboard.press("Shift")
     target.focus()
-    pyquest_page.keyboard.press("Shift+Tab")
-    pyquest_page.keyboard.press("Tab")
     expect(target).to_be_focused()
+    assert target.evaluate("el => el.matches(':focus-visible')")
+    wait_map_settled(pyquest_page)
     # 节点自身的投影有 0.15s 过渡：等墨色衬边（#75 的 box-shadow !important）落到计算值再读
     try:
         target.evaluate("el => { window.__pqNode = el; }")

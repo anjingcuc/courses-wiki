@@ -29,6 +29,7 @@ TIER_ICONS = ["tier-intro", "tier-stage", "tier-lab", "tier-master", "tier-hidde
 MISC_ICONS = ["phantom", "rift", "lab", "journey", "trial"]
 REGION_ICONS = ["camp", "forge", "crown", "harbor", "fort", "spire", "lair", "triumph"]
 ALL_ICONS = HUD_ICONS + ITEM_ICONS + TIER_ICONS + MISC_ICONS + REGION_ICONS
+INK = "#1f1a17"  # 图标 v2 墨线（refs/README.md §3；#77 起，原贴纸风为 --pq-ink #2b1d0e）
 SKINS = ["default", "jade", "ember", "glacier", "ink", "sunburst", "peach", "void"]
 
 
@@ -116,7 +117,7 @@ def test_skin_svg_files_are_original_namespaced_vector_art() -> None:
 
 
 def test_icon_returns_sticker_svg_for_every_name_and_null_for_unknown(pyquest_page: Page, pyquest_url: str) -> None:
-    """PyQuestArt.icon(name) → 带 pq-icon 类的 <svg>（2px 墨线贴纸风、对辅助技术隐藏）；未知名返回 null。"""
+    """PyQuestArt.icon(name) → 带 pq-icon 类的 <svg>（2px 墨线 #1f1a17 + 平涂 + 高光，#77 图标 v2；对辅助技术隐藏）；未知名返回 null。"""
     open_game(pyquest_page, pyquest_url)
     result = pyquest_page.evaluate(
         """(names) => names.map((name) => {
@@ -126,7 +127,7 @@ def test_icon_returns_sticker_svg_for_every_name_and_null_for_unknown(pyquest_pa
                 return {
                     name, tag: el.tagName, cls: el.getAttribute('class'), viewBox: el.getAttribute('viewBox'),
                     hidden: el.getAttribute('aria-hidden'), shapes: el.childElementCount,
-                    ink: strokes.includes('#2b1d0e'),
+                    ink: strokes.includes('#1f1a17'),
                 };
             })""",
         ALL_ICONS,
@@ -135,9 +136,9 @@ def test_icon_returns_sticker_svg_for_every_name_and_null_for_unknown(pyquest_pa
     for r in result:
         assert r["tag"] == "svg" and r["viewBox"] == "0 0 24 24" and r["hidden"] == "true", r
         assert "pq-icon" in r["cls"].split(), r
-        assert r["shapes"] >= 1 and r["ink"], f"{r['name']} 必须是 2px 墨线贴纸风"
+        assert r["shapes"] >= 1 and r["ink"], f"{r['name']} 必须是 2px 墨线 {INK}"
     assert pyquest_page.evaluate("PyQuestArt.icon('no-such-icon')") is None
-    assert pyquest_page.evaluate("PyQuestArt.iconNames.length") >= 36
+    assert pyquest_page.evaluate("PyQuestArt.iconNames.length") >= 50  # #77：38 → 54 枚
 
 
 def test_icon_swaps_into_hud_titlebar_and_map_controls(pyquest_page: Page, pyquest_url: str) -> None:

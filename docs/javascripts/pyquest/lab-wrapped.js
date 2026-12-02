@@ -10,7 +10,8 @@
  *                                        kind="native"。旅程 W01 仍嵌入原件，不在该工单范围）
  *   lab-m2 对象空间    m2-objects       ← 原生演示 object-space（#83：按 objects.html 在游戏内重制，不再嵌 iframe；
  *                                        kind="native"。原生演示在游戏自己的三维内存空间里逐条执行语句）
- *                      m2-base64        ← /python/demos/base64.html
+ *                      m2-base64        ← 原生演示 base64-encoder（#82：按 base64.html 在游戏内重制，不再嵌 iframe；
+ *                                        kind="native"）
  *   lab-m3 爬虫靶场    m3-selectors     ← /python/demos/crawler-web-bp.html（加载后滚到 #sc-selectors 工作台）
  *                      m3-pipeline      ← /python/demos/w07-visualization-lab.html?mode=pipeline
  *   lab-m4 工匠诊所    m4-venv-conflict ← /python/demos/w07-venv-lab.html?mode=conflict
@@ -222,7 +223,7 @@
       wrapped({
         id: "m2-base64",
         title: "Base64 重排台",
-        src: "python/demos/base64.html",
+        native: "base64-encoder", // #82：原生演示（native-base64.js），不再嵌 base64.html
         frameTitle: "Manim 风格演示 · Base64 编码原理",
         brief: "依次点「Man」「Py」「A」三个预设，每次看 3 个 ASCII 字符如何变成 24 位比特流、再按 6 位一组查表得到 Base64 字符。留意：为什么恰好 3 个字符进、4 个字符出？输入 2 个或 1 个字符时末尾多出的「=」又是怎么回事？",
         hint: "3 个字节 = 24 比特；24 ÷ 6 = 4。",

@@ -45,6 +45,7 @@
     "stylesheets/pyquest/native-interpreter.css",
     "stylesheets/pyquest/native-objects.css",
     "stylesheets/pyquest/motion.css",
+    "stylesheets/pyquest/native-base64.css",
   ];
 
   /* 有序模块：后出现的依赖先出现的（game.js 依赖 core.js） */
@@ -78,6 +79,7 @@
     "javascripts/pyquest/native-interpreter.js",
     "javascripts/pyquest/native-objects.js",
     "javascripts/pyquest/motion.js",
+    "javascripts/pyquest/native-base64.js",
   ];
 
   function assetUrl(path) { return siteRoot + path + "?v=" + VER; }

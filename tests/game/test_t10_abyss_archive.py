@@ -8,7 +8,7 @@ import re
 
 import pytest
 from playwright.sync_api import Page, expect
-
+from conftest import assert_detail_panel_does_not_cover, assert_projected_label_is_operable, landmark_geometry
 from test_t07_dawn_expansion import (
     choose_wrong_answer,
     complete_with_one_star,
@@ -407,13 +407,16 @@ def test_old_world_archive_unlocks_only_after_every_mainline_and_has_no_trial(
     expect(archive_node).to_have_attribute("data-state", "available")
     expect(archive_node).to_have_class(re.compile(r"\bis-next\b"))
     expect(game_page.locator(".zg-node.is-next")).to_have_count(1)
-    # 档案入口位于暗潮深渊底行：在猎手核心右侧、自动化工坊左侧，与两处深渊节点同一行。
-    def left_of(level_id: str) -> float:
-        return float(game_page.locator(f"[data-level-id='{level_id}']").evaluate("node => parseFloat(node.style.left)"))
-    def top_of(level_id: str) -> float:
-        return float(game_page.locator(f"[data-level-id='{level_id}']").evaluate("node => parseFloat(node.style.top)"))
-    assert left_of("hunter-core") < left_of(ARCHIVE_ID) < left_of("automation-workshop")
-    assert top_of(ARCHIVE_ID) == top_of("plague-zone") == top_of("hunter-core")
+    # 档案入口位于暗潮深渊底行：投影后在猎手核心右侧、自动化工坊左侧；同排地标随等轴视角逐列下沉，
+    # 且档案在上一排同列的镜像浮岛之下——这些关系全部来自公开的投影锚点，不写死任何像素。
+    def anchor(level_id: str) -> dict:
+        geometry = landmark_geometry(game_page, level_id)
+        assert geometry["anchor"] is not None, f"{level_id} 没有投影锚点"
+        return geometry["anchor"]
+
+    assert anchor("hunter-core")["x"] < anchor(ARCHIVE_ID)["x"] < anchor("automation-workshop")["x"]
+    assert anchor("plague-zone")["y"] < anchor("hunter-core")["y"] < anchor(ARCHIVE_ID)["y"] < anchor("automation-workshop")["y"]
+    assert anchor("mirror-isle")["y"] < anchor(ARCHIVE_ID)["y"]
     expect(game_page.get_by_text("旧世界档案", exact=True)).to_have_count(1)
 
     details = game_page.get_by_role("complementary", name="节点详情", exact=True)
@@ -522,32 +525,6 @@ def test_old_world_archive_unlocks_only_after_every_mainline_and_has_no_trial(
 ALL_NODES = ALL_RATED_LEVELS + (ARCHIVE_ID,)
 
 
-def assert_detail_panel_does_not_cover(page: Page, level_id: str, label: str) -> None:
-    """节点详情面板不得盖住被选中的节点本身。"""
-    node_box = page.locator(f"[data-level-id='{level_id}']").bounding_box()
-    detail_box = page.get_by_role("complementary", name="节点详情", exact=True).bounding_box()
-    assert node_box and detail_box
-    overlaps = not (
-        node_box["x"] + node_box["width"] <= detail_box["x"]
-        or detail_box["x"] + detail_box["width"] <= node_box["x"]
-        or node_box["y"] + node_box["height"] <= detail_box["y"]
-        or detail_box["y"] + detail_box["height"] <= node_box["y"]
-    )
-    assert not overlaps, f"节点详情面板盖住了 {level_id}（{label}）"
-
-
-def assert_node_fits(page: Page, level_id: str, width: int, height: int, label: str) -> None:
-    node = page.locator(f"[data-level-id='{level_id}']")
-    node.click()
-    expect(node).to_be_visible()
-    box = node.bounding_box()
-    assert box is not None
-    assert box["x"] >= 0 and box["y"] >= 0
-    assert box["x"] + box["width"] <= width, f"{level_id} 右侧越出视口（{label}）"
-    assert box["y"] + box["height"] <= height, f"{level_id} 底部越出视口（{label}）"
-    assert_detail_panel_does_not_cover(page, level_id, label)
-
-
 def test_abyss_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
     game_page: Page,
     game_url: str,
@@ -568,7 +545,8 @@ def test_abyss_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
         game_page.set_viewport_size({"width": width, "height": height})
         expect(game_page.locator(".zg-node")).to_have_count(11)
         for level_id in ALL_RATED_LEVELS:
-            assert_node_fits(game_page, level_id, width, height, f"锁定态 {width}×{height}")
+            game_page.locator(f"[data-level-id='{level_id}']").click()
+            assert_projected_label_is_operable(game_page, level_id, f"锁定态 {width}×{height}")
 
     # 全部主线完成：档案出现，共十二处节点；十二种独立底色与十一种独立徽记形状。
     seed_completed_mainline(game_page, game_url, ALL_MAINLINE)
@@ -595,7 +573,8 @@ def test_abyss_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
         game_page.set_viewport_size({"width": width, "height": height})
         expect(game_page.locator(".zg-node")).to_have_count(12)
         for level_id in ALL_NODES:
-            assert_node_fits(game_page, level_id, width, height, f"完成态 {width}×{height}")
+            game_page.locator(f"[data-level-id='{level_id}']").click()
+            assert_projected_label_is_operable(game_page, level_id, f"完成态 {width}×{height}")
         details = game_page.get_by_role("complementary", name="节点详情", exact=True)
         game_page.locator("[data-level-id='hunter-core']").click()
         expect(details.get_by_role("button", name="进入裂隙模式", exact=True)).to_be_attached()
@@ -716,7 +695,9 @@ def test_abyss_chapters_have_no_unexpected_broken_resources(
     def on_request_failed(request) -> None:
         if request.url == expected_missing_lfs:
             return
-        if request.url.startswith(game_server):
+        # 页面跳转（如 seed 存档后的 reload）会中止仍在飞行中的按需模块请求：net::ERR_ABORTED 是浏览器主动取消，
+        # 不是资源损坏；真正的断链是 ERR_CONNECTION_REFUSED / ERR_FILE_NOT_FOUND 或上面的 4xx/5xx。
+        if request.url.startswith(game_server) and "ERR_ABORTED" not in str(request.failure):
             broken.append(f"FAILED {request.url} {request.failure}")
 
     game_page.on("response", on_response)
@@ -746,7 +727,8 @@ def test_old_world_archive_has_no_unexpected_broken_resources(
     """旧慕课资料的四张示意图与外链按部署前缀解析；同源失败请求为 0。"""
     broken: list[str] = []
     game_page.on("response", lambda response: broken.append(f"{response.status} {response.url}") if response.url.startswith(game_server) and response.status >= 400 else None)
-    game_page.on("requestfailed", lambda request: broken.append(f"FAILED {request.url}") if request.url.startswith(game_server) else None)
+    # 页面跳转（如 seed 存档后的 reload）会中止仍在飞行中的按需模块请求：net::ERR_ABORTED 是浏览器主动取消，不是资源损坏。
+    game_page.on("requestfailed", lambda request: broken.append(f"FAILED {request.url}") if request.url.startswith(game_server) and "ERR_ABORTED" not in str(request.failure) else None)
     seed_completed_mainline(game_page, game_url, ALL_MAINLINE)
     game_page.locator(f"[data-level-id='{ARCHIVE_ID}']").click()
     game_page.get_by_role("button", name="查阅旧世界档案", exact=True).click()

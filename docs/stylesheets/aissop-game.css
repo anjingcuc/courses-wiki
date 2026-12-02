@@ -433,6 +433,125 @@ body.zg-active .md-content__inner {
   0%, 100% { box-shadow: 0 0 22px color-mix(in srgb, var(--node-accent) 25%, transparent); }
   50% { box-shadow: 0 0 54px color-mix(in srgb, var(--node-accent) 68%, transparent); }
 }
+
+/* ---------- 视觉 T02：三维投影驱动的地标标签 ----------
+   投影层每帧把建筑顶部的投影写进 --project-x/--project-y，标签、异常入口与星尘彩蛋由此贴附在建筑上；
+   选中环与键盘焦点环画在建筑轮廓（.zg-focus-ring 凸包），标签自身不再出矩形框。SVG 降级与窄屏没有投影，沿用各自布局。 */
+/* 用透明度而非 visibility 隐藏：标签仍可读、可被定位器命中，只是等投影就位后再显形。 */
+.zg-map-field.zg-map-pending .zg-node,
+.zg-map-field.zg-map-pending .zg-anomaly-entry,
+.zg-map-field.zg-map-pending .zg-stardust {
+  opacity: 0;
+}
+.zg-render-host canvas {
+  pointer-events: auto;
+}
+.zg-focus-rings {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.zg-focus-ring {
+  visibility: hidden;
+  fill: rgba(255, 255, 255, 0.08);
+  stroke: #ffffff;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.zg-focus-ring.is-selected {
+  visibility: visible;
+}
+.zg-focus-ring.is-focused {
+  visibility: visible;
+  fill: rgba(255, 211, 106, 0.12);
+  stroke: var(--zg-gold);
+}
+.zg-focus-ring.is-tutorial {
+  visibility: visible;
+  stroke: var(--zg-gold);
+  animation: zg-focus-ring-pulse 1.4s ease-in-out infinite;
+}
+@keyframes zg-focus-ring-pulse {
+  0%, 100% { stroke-width: 3; }
+  50% { stroke-width: 7; }
+}
+@media (min-width: 701px) {
+  .zg-map-field.is-projected [data-projected][data-project-place] {
+    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, -50%);
+  }
+  .zg-map-field.is-projected [data-projected][data-project-place="above"] {
+    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, -100%);
+  }
+  .zg-map-field.is-projected [data-projected][data-project-place="below"] {
+    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, 0);
+  }
+  /* 投影标签收窄到建筑上方的空隙：放不下相邻两列的间距就会被邻居盖住；完成后的补星记录收成单行，不往上顶到后排。 */
+  .zg-map-field.is-projected .zg-node {
+    width: 140px;
+    min-height: 44px !important;
+    grid-template-columns: 28px 1fr;
+    column-gap: 6px;
+    padding: 6px 8px;
+    transition: box-shadow 140ms ease, border-color 140ms ease, filter 140ms ease;
+  }
+  .zg-map-field.is-projected .zg-node:hover {
+    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, -100%) translateY(-2px);
+  }
+  .zg-map-field.is-projected .zg-node .zg-node-marker {
+    width: 28px;
+    height: 28px;
+    font-size: 11px;
+  }
+  .zg-map-field.is-projected .zg-node-name {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .zg-map-field.is-projected .zg-node-state {
+    font-size: 10px;
+    line-height: 1.1;
+    letter-spacing: 0.08em;
+  }
+  .zg-map-field.is-projected .zg-starboost-node-record {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+    margin-top: 3px;
+    padding-top: 3px;
+  }
+  .zg-map-field.is-projected .zg-starboost-node-stars,
+  .zg-map-field.is-projected .zg-starboost-node-badges {
+    font-size: 9px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .zg-map-field.is-projected .zg-starboost-node-badges {
+    gap: 3px;
+  }
+  .zg-map-field.is-projected .zg-starboost-node-badges > span {
+    padding: 0 4px;
+    font-size: 9px;
+  }
+  .zg-map-field.is-projected .zg-rift-node-badge {
+    right: 6px;
+    top: -8px;
+    font-size: 10px;
+  }
+  /* 焦点环与选中环都画在建筑轮廓上，标签自身只保留一枚柔和的光晕。 */
+  .zg-map-field.is-projected .zg-node.is-selected,
+  .zg-map-field.is-projected .zg-node.is-tutorial-target {
+    outline: none;
+    animation: none;
+  }
+  .zg-map-field.is-projected .zg-node:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--zg-gold), 0 0 34px color-mix(in srgb, var(--node-accent) 38%, transparent);
+  }
+}
 .zg-node-detail {
   position: absolute;
   z-index: 3;

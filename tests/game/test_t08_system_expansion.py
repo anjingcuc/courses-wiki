@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from conftest import assert_projected_label_is_operable
 from playwright.sync_api import Page, expect
 import json
 from pathlib import Path
@@ -357,13 +358,8 @@ def test_system_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(game_page
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})
         for level_id in new_nodes:
-            node = game_page.locator(f"[data-level-id='{level_id}']")
-            expect(node).to_be_visible()
-            box = node.bounding_box()
-            assert box is not None
-            assert box["x"] >= 0 and box["y"] >= 0
-            assert box["x"] + box["width"] <= width
-            assert box["y"] + box["height"] <= height
+            # 标签由三维投影贴在建筑上方：完整露出且可点击，而不是钉在某个网格百分比上。
+            assert_projected_label_is_operable(game_page, level_id, f"{width}×{height}")
     game_page.screenshot(path="test-results/t08-system-map-1920.png", full_page=True)
 
     game_page.evaluate("localStorage.clear()")

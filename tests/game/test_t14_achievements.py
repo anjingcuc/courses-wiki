@@ -718,6 +718,9 @@ def test_stardust_secret_is_discoverable_on_the_map_and_unlocks_once(game_page: 
     expect(egg).to_have_attribute("data-stardust", "unfound")
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})
+        # 三维模式下星尘同样投影到空中（data-anchor-x/y），位置随取景变化，只核对它与周围元素的关系。
+        expect(egg).to_have_attribute("data-anchor-x", re.compile(r"^-?\d"))
+        egg.click(trial=True)
         box = egg.bounding_box()
         assert box is not None and box["x"] >= 0 and box["y"] >= 0
         assert box["x"] + box["width"] <= width and box["y"] + box["height"] <= height

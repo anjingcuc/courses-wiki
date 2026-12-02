@@ -9,6 +9,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from conftest import assert_detail_panel_does_not_cover, assert_projected_label_is_operable
 from test_t07_dawn_expansion import (
     choose_wrong_answer,
     complete_with_one_star,
@@ -431,20 +432,6 @@ def test_new_intel_completion_records_content_ids_and_pays_once_per_level(
 ALL_NODES = PREDECESSORS + ("boot-gate", "process-tower", "automation-workshop")
 
 
-def assert_detail_panel_does_not_cover(page: Page, level_id: str, label: str) -> None:
-    """节点详情面板（含裂隙入口后更高）不得盖住被选中的节点本身。"""
-    node_box = page.locator(f"[data-level-id='{level_id}']").bounding_box()
-    detail_box = page.get_by_role("complementary", name="节点详情", exact=True).bounding_box()
-    assert node_box and detail_box
-    overlaps = not (
-        node_box["x"] + node_box["width"] <= detail_box["x"]
-        or detail_box["x"] + detail_box["width"] <= node_box["x"]
-        or node_box["y"] + node_box["height"] <= detail_box["y"]
-        or detail_box["y"] + detail_box["height"] <= node_box["y"]
-    )
-    assert not overlaps, f"节点详情面板盖住了 {level_id}（{label}）"
-
-
 def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
     game_page: Page,
     game_url: str,
@@ -464,19 +451,12 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
     ]
     assert markers == ["05", "06"]
 
-    # 锁定态：九处节点在两种桌面视口都完整露出，且选中后不被详情面板遮挡。
+    # 锁定态：九处节点在两种桌面视口都由投影贴在建筑上方、完整露出、可点击，且选中后不被详情面板遮挡。
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})
         for level_id in ALL_NODES:
-            node = game_page.locator(f"[data-level-id='{level_id}']")
-            node.click()
-            expect(node).to_be_visible()
-            box = node.bounding_box()
-            assert box is not None
-            assert box["x"] >= 0 and box["y"] >= 0
-            assert box["x"] + box["width"] <= width
-            assert box["y"] + box["height"] <= height
-            assert_detail_panel_does_not_cover(game_page, level_id, f"锁定态 {width}×{height}")
+            game_page.locator(f"[data-level-id='{level_id}']").click()
+            assert_projected_label_is_operable(game_page, level_id, f"锁定态 {width}×{height}")
 
     # 解锁态面板更高（含情报站、试炼与裂隙入口三枚按钮），同样不得遮挡新节点。
     seed_completed_mainline(game_page, game_url, PREDECESSORS + ("boot-gate",))
@@ -728,7 +708,9 @@ def test_new_chapters_have_no_unexpected_broken_resources(
             broken.append(f"{response.status} {response.url}")
 
     def on_request_failed(request) -> None:
-        if request.url.startswith(game_server):
+        # 页面跳转（如本用例 seed 存档后的 reload）会中止仍在飞行中的按需模块请求：net::ERR_ABORTED 是浏览器
+        # 主动取消，不是资源损坏；真正的断链是 ERR_CONNECTION_REFUSED / ERR_FILE_NOT_FOUND 或上面的 4xx/5xx。
+        if request.url.startswith(game_server) and "ERR_ABORTED" not in str(request.failure):
             broken.append(f"FAILED {request.url} {request.failure}")
 
     game_page.on("response", on_response)

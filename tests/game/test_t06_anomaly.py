@@ -171,6 +171,23 @@ def test_map_entry_is_keyboard_operable_and_clear_of_nodes_and_details(
     expect(game_page.locator("[data-level-id='old-world-archive']")).to_have_count(0)
     level_name = {"terminal-rift": "终端裂谷", "zero-gate": "零号城门", "data-repair": "数据维修带", "pipeline-foundry": "管线铸厂", "boot-gate": "引导之门"}[expected_level]
     expect(entry).to_have_accessible_name(f"异常信号 · {KIND_NAMES[0]} · {level_name}")
+    # 三维模式下入口由投影贴在异常所属浮岛的正下方（data-anchor-x/y）：与该节点标签的锚点同一竖线、位于其之下；
+    # 两个锚点在同一帧读取，镜头冲击期间也不受采样间隔影响。
+    expect(entry).to_have_attribute("data-anchor-x", re.compile(r"^-?\d"))
+    anchors = game_page.evaluate(
+        """
+        (levelId) => {
+          const field = document.querySelector('.zg-map-field');
+          const fb = field.getBoundingClientRect();
+          const scale = fb.width / field.offsetWidth;
+          const anchor = (el) => ({ x: fb.x + Number.parseFloat(el.dataset.anchorX) * scale, y: fb.y + Number.parseFloat(el.dataset.anchorY) * scale });
+          return { entry: anchor(field.querySelector('.zg-anomaly-entry')), node: anchor(field.querySelector(`[data-level-id='${levelId}']`)) };
+        }
+        """,
+        expected_level,
+    )
+    assert abs(anchors["entry"]["x"] - anchors["node"]["x"]) <= 3, "异常入口应投影在异常所属浮岛的竖直轴上"
+    assert anchors["entry"]["y"] > anchors["node"]["y"], "异常入口应贴在浮岛之下，而不是压在名称标签上"
 
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})

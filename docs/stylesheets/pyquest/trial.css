@@ -8,8 +8,8 @@
 /* ---------- 试炼页 ---------- */
 .pq-trial {
   background:
-    radial-gradient(ellipse at 50% -10%, rgba(111, 99, 168, 0.14), transparent 55%),
-    radial-gradient(ellipse at 50% 110%, rgba(58, 167, 184, 0.12), transparent 55%),
+    radial-gradient(ellipse at 50% -10%, color-mix(in srgb, var(--pq-rift-purple) 14%, transparent), transparent 55%),
+    radial-gradient(ellipse at 50% 110%, color-mix(in srgb, var(--pq-river) 12%, transparent), transparent 55%),
     var(--pq-parchment);
 }
 .pq-trial__bar {
@@ -89,8 +89,8 @@
   padding: 30px 36px 26px;
   border: 1.5px solid var(--pq-gold-line);
   border-radius: var(--pq-radius);
-  background: rgba(255, 255, 255, 0.58);
-  box-shadow: 0 16px 40px rgba(43, 29, 14, 0.16);
+  background: color-mix(in srgb, var(--pq-white) 58%, transparent);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--pq-ink) 16%, transparent);
 }
 .pq-root h2.pq-trial__question {
   font-size: 28px;
@@ -102,7 +102,7 @@
 .pq-trial__feedback code {
   padding: 0 6px;
   border-radius: 6px;
-  background: rgba(43, 29, 14, 0.08);
+  background: color-mix(in srgb, var(--pq-ink) 8%, transparent);
   font-size: 0.92em;
   color: var(--pq-ink);
 }
@@ -121,7 +121,7 @@
   padding: 12px 16px;
   border: 1.5px solid var(--pq-ink);
   border-radius: 12px;
-  background: #fff;
+  background: var(--pq-white);
   color: var(--pq-ink);
   font: inherit;
   font-size: 18px;
@@ -134,8 +134,8 @@
   display: none;
 }
 .pq-trial__option:hover:not([disabled]) {
-  background: #fff8e8;
-  box-shadow: 0 4px 12px rgba(43, 29, 14, 0.14);
+  background: var(--pq-cream);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--pq-ink) 14%, transparent);
 }
 .pq-trial__option:active:not([disabled]) {
   transform: translateY(1px);
@@ -147,17 +147,17 @@
 .pq-trial__option[aria-pressed="true"] {
   opacity: 1;
   border-color: var(--pq-forest);
-  box-shadow: 0 0 0 3px rgba(47, 107, 58, 0.22);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pq-forest) 22%, transparent);
 }
 .pq-trial__option.is-answer {
   opacity: 1;
   border-color: var(--pq-forest);
-  background: rgba(47, 107, 58, 0.1);
+  background: color-mix(in srgb, var(--pq-forest) 10%, transparent);
 }
 .pq-trial__option.is-wrong {
   opacity: 1;
   border-color: var(--pq-danger);
-  background: rgba(178, 58, 58, 0.08);
+  background: color-mix(in srgb, var(--pq-danger) 8%, transparent);
 }
 .pq-trial__key {
   flex: none;
@@ -175,12 +175,12 @@
 .pq-trial__option.is-answer .pq-trial__key {
   background: var(--pq-forest);
   border-color: var(--pq-forest);
-  color: #fff;
+  color: var(--pq-white);
 }
 .pq-trial__option.is-wrong .pq-trial__key {
   background: var(--pq-danger);
   border-color: var(--pq-danger);
-  color: #fff;
+  color: var(--pq-white);
 }
 
 /* 解题卡 */
@@ -200,7 +200,7 @@
   padding: 14px 18px;
   border-left: 4px solid var(--pq-forest);
   border-radius: 10px;
-  background: rgba(47, 107, 58, 0.08);
+  background: color-mix(in srgb, var(--pq-forest) 8%, transparent);
   animation: pq-fade-in 0.3s ease-out;
 }
 .pq-trial__feedback[hidden] {
@@ -208,11 +208,11 @@
 }
 .pq-trial__feedback.is-wrong {
   border-left-color: var(--pq-danger);
-  background: rgba(178, 58, 58, 0.08);
+  background: color-mix(in srgb, var(--pq-danger) 8%, transparent);
 }
 .pq-trial__feedback.is-notice {
   border-left-color: var(--pq-river);
-  background: rgba(58, 167, 184, 0.1);
+  background: color-mix(in srgb, var(--pq-river) 10%, transparent);
 }
 .pq-root .pq-trial__feedback-title {
   font-weight: 700;
@@ -246,7 +246,7 @@
   padding: 28px 48px 24px;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 50% -10%, rgba(227, 163, 59, 0.2), transparent 55%),
+    radial-gradient(ellipse at 50% -10%, color-mix(in srgb, var(--pq-gold) 20%, transparent), transparent 55%),
     var(--pq-parchment);
 }
 .pq-result__lead {
@@ -268,11 +268,11 @@
   border-radius: 999px;
   font-size: 14px;
   font-weight: 700;
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--pq-white) 60%, transparent);
 }
 .pq-result__badge.is-perfect {
   border-color: var(--pq-gold);
-  background: rgba(227, 163, 59, 0.22);
+  background: color-mix(in srgb, var(--pq-gold) 22%, transparent);
 }
 .pq-result__badge.is-assisted {
   border-color: var(--pq-rock);
@@ -295,7 +295,7 @@
   padding: 10px 18px;
   border: 1px solid var(--pq-gold-line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.45);
+  background: color-mix(in srgb, var(--pq-white) 45%, transparent);
 }
 .pq-result__drop:empty {
   display: none; /* #55 掉落填充后才占位 */
@@ -358,7 +358,7 @@
   flex-direction: column;
   gap: 4px;
   border-color: var(--pq-river);
-  background: rgba(58, 167, 184, 0.08);
+  background: color-mix(in srgb, var(--pq-river) 8%, transparent);
 }
 .pq-result__tip.is-in {
   animation: pq-fade-in 0.4s ease-out;

@@ -103,11 +103,11 @@
   padding: 10px 14px;
   border-radius: 14px;
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
 }
 .pq-hall__item[data-pq-state="locked"] {
   border-style: dashed;
-  background: rgba(243, 231, 201, 0.35);
+  background: color-mix(in srgb, var(--pq-parchment) 35%, transparent);
 }
 .pq-hall__item[data-pq-state="locked"] > svg {
   opacity: 0.45;
@@ -118,10 +118,10 @@
 }
 .pq-hall__item[data-pq-state="unlocked"] {
   border-color: var(--pq-gold);
-  box-shadow: 0 0 0 2px rgba(227, 163, 59, 0.22), 0 6px 18px rgba(43, 29, 14, 0.08);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pq-gold) 22%, transparent), 0 6px 18px color-mix(in srgb, var(--pq-ink) 8%, transparent);
 }
 .pq-hall__item[data-pq-state="claimed"] {
-  background: rgba(255, 255, 255, 0.3);
+  background: color-mix(in srgb, var(--pq-white) 30%, transparent);
 }
 .pq-hall__item > svg.pq-hall__icon {
   flex: none;
@@ -247,7 +247,7 @@
   border: 1.5px solid var(--pq-gold);
   background: var(--pq-parchment);
   color: var(--pq-ink);
-  box-shadow: 0 12px 30px rgba(43, 29, 14, 0.3);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--pq-ink) 30%, transparent);
   animation: pq-notice-in 0.28s ease-out;
 }
 .pq-notice > svg.pq-notice__icon {

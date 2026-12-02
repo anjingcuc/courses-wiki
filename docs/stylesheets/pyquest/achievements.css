@@ -167,13 +167,13 @@
   white-space: nowrap;
 }
 .pq-hall__tag.is-unlocked {
-  color: var(--pq-camp);
+  color: var(--pq-camp-ink);
 }
 .pq-hall__tag.is-claimed {
   color: var(--pq-ink-soft);
 }
 .pq-hall__tag.is-hint {
-  color: var(--pq-river);
+  color: var(--pq-river-ink);
 }
 .pq-hall__item > .pq-hall__claim {
   flex: none;

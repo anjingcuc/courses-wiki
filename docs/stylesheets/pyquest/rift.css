@@ -143,7 +143,7 @@
 .pq-trial__option.pq-rift__option.is-shielded .pq-trial__key {
   background: var(--pq-river);
   border-color: var(--pq-river);
-  color: var(--pq-white);
+  color: var(--pq-ink); /* 墨字压在河海青上（4.8:1），奶白字只有 2.7:1 */
 }
 
 /* ---------- 结算页 ---------- */
@@ -338,6 +338,9 @@
     flex-wrap: wrap;
     gap: 10px;
     padding: 12px 14px 0;
+  }
+  .pq-root .pq-rift__bar .pq-trial__eyebrow {
+    white-space: normal; /* 窄屏：眉题随木框宽度换行，不再被框边裁掉 */
   }
   .pq-root .pq-rift__timer {
     margin-left: 0;

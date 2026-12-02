@@ -344,7 +344,7 @@
   min-width: 90px;
   font-size: 32px;
   font-weight: 800;
-  color: var(--pq-gold);
+  color: var(--pq-gold-ink);
   font-variant-numeric: tabular-nums;
 }
 .pq-root .pq-result__breakdown {
@@ -367,7 +367,7 @@
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: var(--pq-river);
+  color: var(--pq-river-ink);
 }
 .pq-root .pq-result__tip-text {
   font-size: 17px;

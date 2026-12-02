@@ -1,8 +1,8 @@
 """T24 · 样式表 lint（#75 验收：token 单一来源；样式表无内联硬编码色）。
 
 规则：docs/stylesheets/pyquest/*.css 里，十六进制 / rgb() / rgba() / hsl() 与具名颜色只能出现在
-token 块（选择器恰为 :root 或 .pq-root 的规则）里；其它任何声明都用 var(--pq-*) 或由 token 派生的
-color-mix() 表达。接缝：样式表源码文本（与构建产物无关，不需要浏览器）。
+base.css 的 token 块（选择器恰为 :root 或 .pq-root 的规则）里；其它任何声明都用 var(--pq-*) 或由 token
+派生的 color-mix() 表达。接缝：样式表源码文本（与构建产物无关，不需要浏览器）。
 
 写域（ADR-0004 §20 / GDD §20，并发工单互斥）：
 - OWNED：本工单可改的文件——违例即失败；
@@ -36,6 +36,9 @@ SIBLING_OWNED = {  # 兄弟工单写域：此处只报告；拿到写域后把�
     "map3d.css": "#65/#69 2.5D 地图",
     "skin.css": "#71 换肤框架（t24）",
 }
+TOKEN_FILE = "base.css"  # token 块只认这一个文件里的 :root / .pq-root
+JS_WRITTEN = {"--pq-state-art"}  # 由 game.js 写进行内样式的自定义属性（图标 data URL）
+COMPONENT_LOCAL = {"--pq-journey-pad"}  # 既有的组件内布局属性（随断点变化，不是 token）
 
 _COMMENT = re.compile(r"/\*.*?\*/", re.S)
 _HEX = re.compile(r"(?<![\w-])#[0-9a-fA-F]{3,8}\b")
@@ -46,6 +49,8 @@ _NAMED = re.compile(
     r"indigo|pink|coral|salmon|khaki|beige|bronze|copper)(?=[;\s,)!]|$)"
 )
 _TOKEN_SELECTORS = {":root", ".pq-root", ":root,.pq-root", ".pq-root,:root"}
+_DECL = re.compile(r"(--pq-[\w-]+)\s*:")
+_REF = re.compile(r"var\(\s*(--pq-[\w-]+)")
 
 
 def _strip_comments(text: str) -> str:
@@ -75,15 +80,16 @@ def _blocks(text: str, start: int = 0, end: int | None = None) -> list[tuple[str
                 out.append((prelude, body, i + 1))
             i = j
             prelude_start = j
-        elif ch == "}":
-            i += 1
-            prelude_start = i
-        elif ch == ";":
+        elif ch in "};":
             i += 1
             prelude_start = i
         else:
             i += 1
     return out
+
+
+def is_token_block(prelude: str, file_name: str) -> bool:
+    return file_name == TOKEN_FILE and prelude.replace(" ", "") in _TOKEN_SELECTORS
 
 
 def scan(path: Path) -> list[str]:
@@ -92,7 +98,7 @@ def scan(path: Path) -> list[str]:
     text = _strip_comments(raw)
     hits: list[str] = []
     for prelude, body, offset in _blocks(text):
-        if prelude.replace(" ", "") in _TOKEN_SELECTORS:
+        if is_token_block(prelude, path.name):
             continue
         for match in list(_HEX.finditer(body)) + list(_FUNC.finditer(body)) + list(_NAMED.finditer(body)):
             line = text.count("\n", 0, offset + match.start()) + 1
@@ -106,27 +112,29 @@ def stylesheet_files() -> dict[str, Path]:
 
 
 def test_owned_stylesheets_have_no_hardcoded_colours() -> None:
-    """本工单写域内的样式表：token 块之外零硬编码色（hex / rgb / hsl / 具名色）。"""
+    """本工单写域内的样式表：base.css 的 token 块之外零硬编码色（hex / rgb / hsl / 具名色）。"""
     files = stylesheet_files()
     offenders = {name: hits for name in OWNED if name in files for hits in [scan(files[name])] if hits}
     assert not offenders, "\n".join(f"{name}: {len(hits)} 处\n  " + "\n  ".join(hits[:6]) for name, hits in offenders.items())
 
 
-def test_every_token_is_declared_once_in_the_root_block() -> None:
-    """token 单一来源：每个 --pq-* 只能在 base.css 的 .pq-root 块里声明一次（其它文件只引用）。"""
+def test_every_referenced_token_is_declared_in_the_root_block() -> None:
+    """token 单一来源：样式表里引用的每个 var(--pq-*) 都要在 base.css 的 .pq-root 块里有定义
+    （JS 写进行内样式的 --pq-state-art 除外）——拼错的 token 名在这里失败，而不是在页面上静默失效。"""
     files = stylesheet_files()
-    declared: dict[str, list[str]] = {}
+    declared_root: set[str] = set()
+    for prelude, body, _ in _blocks(_strip_comments(files[TOKEN_FILE].read_text(encoding="utf-8"))):
+        if prelude.replace(" ", "") in _TOKEN_SELECTORS:
+            declared_root.update(_DECL.findall(body))
+    referenced: dict[str, str] = {}
     for name, path in files.items():
         text = _strip_comments(path.read_text(encoding="utf-8"))
-        for prelude, body, _ in _blocks(text):
-            if prelude.replace(" ", "") not in _TOKEN_SELECTORS:
-                continue
-            for token in re.findall(r"(--pq-[\w-]+)\s*:", body):
-                declared.setdefault(token, []).append(f"{name} ({prelude})")
-    duplicated = {token: where for token, where in declared.items() if len(where) > 1}
-    assert not duplicated, f"token 重复声明：{duplicated}"
-    assert declared and declared[next(iter(declared))] and all(w.startswith("base.css") for ws in declared.values() for w in ws), \
-        f"token 必须集中在 base.css 的 .pq-root 块：{[w for ws in declared.values() for w in ws if not w.startswith('base.css')]}"
+        for token in _REF.findall(text):
+            referenced.setdefault(token, name)
+    missing = {token: where for token, where in referenced.items() if token not in declared_root and token not in JS_WRITTEN and token not in COMPONENT_LOCAL}
+    assert not missing, f"引用了未在 base.css .pq-root 声明的 token：{missing}"
+    assert "--pq-accent" in declared_root, "地区强调色的根默认值必须在 token 块里"
+    assert "--pq-focus-ring" in declared_root and "--pq-deckle" in declared_root
 
 
 def test_sibling_owned_stylesheets_are_reported_not_failed() -> None:

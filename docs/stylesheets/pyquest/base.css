@@ -75,12 +75,14 @@ body.pq-active .md-content__inner.md-typeset {
   --pq-map-sea: #8fcbd6;
   --pq-code-bg: #1f1a14;
   --pq-frame-dark: #1a1410;
-  /* 文字用的派生色：地区强调色在羊皮纸上压暗（accent-ink）、在木 / 钢面上提亮（accent-bright）；
-   * 自定义属性在使用处才解析 var()，所以这里写一次，各处自动取最近的 --pq-accent */
+  /* 文字用的派生色：地区强调色在羊皮纸上压暗（accent-ink）、在木 / 钢面上提亮（accent-bright）。
+   * 注意自定义属性的计算值在本块就已替换 var()：设置 --pq-accent 的元素要在自己身上重算这两个派生色
+   * （chrome.css 的 .pq-root [style*="--pq-accent"]），这里的值只是根默认（金）的派生结果 */
   --pq-accent-ink: color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 50%, var(--pq-ink));
   --pq-accent-bright: color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 55%, var(--pq-white));
   --pq-camp-ink: color-mix(in srgb, var(--pq-camp) 50%, var(--pq-ink));
   --pq-river-ink: color-mix(in srgb, var(--pq-river) 55%, var(--pq-ink));
+  --pq-forest-ink: color-mix(in srgb, var(--pq-forest) 65%, var(--pq-ink));
   /* 形状 */
   --pq-radius: 16px;
   --pq-radius-sm: 10px;
@@ -122,6 +124,9 @@ body.pq-active .md-content__inner.md-typeset {
   /* 羊皮纸：撕边蒙版（纯几何，无颜色）、纸面侧色条默认无、分层投影（drop-shadow 作用于蒙版之后的形状） */
   --pq-deckle: url("data:image/svg+xml,%3Csvg%20xmlns='http%3A//www.w3.org/2000/svg'%20viewBox='0%200%20160%20100'%20preserveAspectRatio='none'%3E%3Cpath%20d='M3.9%200.9%20L9.0%200.8%20L14.0%200.8%20L19.1%200.4%20L24.2%201.2%20L29.3%201.1%20L34.3%201.1%20L39.4%200.9%20L44.5%201.1%20L49.6%201.3%20L54.6%201.1%20L59.7%200.7%20L64.8%201.3%20L69.9%200.7%20L74.9%200.4%20L80.0%200.6%20L85.1%200.9%20L90.1%201.3%20L95.2%200.7%20L100.3%201.1%20L105.4%200.6%20L110.4%200.4%20L115.5%201.4%20L120.6%201.0%20L125.7%200.9%20L130.7%201.1%20L135.8%200.5%20L140.9%201.3%20L146.0%200.7%20L151.0%201.4%20L159.1%203.9%20L159.5%209.0%20L159.1%2014.1%20L159.3%2019.3%20L159.0%2024.4%20L159.6%2029.5%20L159.6%2034.6%20L159.3%2039.8%20L159.6%2044.9%20L158.8%2050.0%20L159.5%2055.1%20L159.3%2060.2%20L159.1%2065.4%20L159.5%2070.5%20L158.6%2075.6%20L159.3%2080.7%20L159.0%2085.9%20L159.4%2091.0%20L156.1%2099.1%20L151.0%2099.4%20L146.0%2099.0%20L140.9%2098.9%20L135.8%2098.8%20L130.7%2098.6%20L125.7%2098.6%20L120.6%2099.2%20L115.5%2099.6%20L110.4%2099.5%20L105.4%2098.7%20L100.3%2098.6%20L95.2%2099.0%20L90.1%2099.6%20L85.1%2099.4%20L80.0%2098.8%20L74.9%2099.4%20L69.9%2099.4%20L64.8%2099.2%20L59.7%2098.9%20L54.6%2098.8%20L49.6%2099.2%20L44.5%2099.2%20L39.4%2099.1%20L34.3%2099.1%20L29.3%2098.6%20L24.2%2099.5%20L19.1%2099.2%20L14.0%2099.3%20L9.0%2099.1%20L0.9%2096.1%20L1.3%2091.0%20L1.2%2085.9%20L1.0%2080.7%20L0.8%2075.6%20L1.0%2070.5%20L1.2%2065.4%20L1.0%2060.2%20L1.3%2055.1%20L0.4%2050.0%20L0.9%2044.9%20L1.4%2039.8%20L1.0%2034.6%20L1.2%2029.5%20L0.7%2024.4%20L1.4%2019.3%20L0.6%2014.1%20L0.9%209.0Z'/%3E%3C/svg%3E");
   --pq-parchment-stripe: transparent;
+  /* 羊皮纸上的平面纸卡：左色条 / 边框色与底色（变体在 chrome.css 按语义覆写） */
+  --pq-paper-tone: var(--pq-brass);
+  --pq-paper-tint: var(--pq-parchment-light);
   --pq-shadow-paper:
     drop-shadow(0 1px 0 color-mix(in srgb, var(--pq-ink) 35%, transparent))
     drop-shadow(0 10px 18px color-mix(in srgb, var(--pq-ink) 22%, transparent));
@@ -244,6 +249,7 @@ body.pq-active .pq-root :where(h1, h2, h3, p, dl, dt, dd, nav, section) {
   height: 900px;
   overflow: hidden;
   transform-origin: top left;
+  color: var(--pq-ink); /* 羊皮纸舞台：外框的浅色字不继承进来 */
   background:
     radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--pq-white) 50%, transparent), transparent 60%),
     var(--pq-parchment);
@@ -352,6 +358,7 @@ body.pq-active .pq-root :where(h1, h2, h3, p, dl, dt, dd, nav, section) {
   font: inherit;
   font-size: 18px;
   font-weight: 600;
+  white-space: nowrap; /* 标签牌不折行（窄屏审计兜底：溢出会在 test_24 的 390px 扫描里暴露） */
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease, color 0.12s ease;
 }

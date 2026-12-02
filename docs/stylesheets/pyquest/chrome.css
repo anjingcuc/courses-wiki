@@ -18,8 +18,10 @@
   box-shadow: var(--pq-focus-casing) !important;
 }
 
-/* ---------- 1. chrome 框 ---------- */
-.pq-root :is(.pq-titlebar, .pq-frame, .pq-modal, .pq-menu__actions, .pq-map__bar, .pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift),
+/* ---------- 1. chrome 框 ----------
+   屏幕 section 带 section. 前缀：Material 的 body.pq-active .pq-root :where(section){color:inherit} 特异度 (0,2,1)，
+   不加前缀时木板会继承舞台的墨色字。 */
+.pq-root :is(.pq-titlebar, .pq-frame, .pq-modal, .pq-menu__actions, .pq-map__bar, section.pq-shop, section.pq-hall, section.pq-labs, section.pq-lab, section.pq-archive, section.pq-settings, section.pq-about, section.pq-rift),
 .pq-root .pq-chrome {
   --pq-chrome-band: 4px;
   --pq-chrome-accent: var(--pq-brass);
@@ -92,6 +94,13 @@
 /* 裂隙 / 试炼的标题牌在题卡里：就地上抬 */
 .pq-root .pq-trial__card h2.pq-screen__title {
   --pq-plate-lift: 0px;
+}
+
+/* 地区强调色的派生 token 要在「设置了 --pq-accent 的元素」上重算：自定义属性的计算值在 .pq-root 上就已把 var() 替换，
+   继承下来的只是根默认值（金）的派生结果。各模块都把 --pq-accent 写在进行内 style 上，这里一条属性选择器全覆盖。 */
+.pq-root [style*="--pq-accent"] {
+  --pq-accent-ink: color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 50%, var(--pq-ink));
+  --pq-accent-bright: color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 55%, var(--pq-white));
 }
 
 /* ---------- 2. 卷轴标题牌 ----------
@@ -268,8 +277,8 @@
   padding: 8px 10px;
   border-radius: 12px;
 }
-/* 返回 / 总览：深钢板 + 浅色字；按下态金色描边 */
-.pq-root .pq-map__bar > .pq-btn--ghost {
+/* 返回 / 总览：深钢板 + 浅色字；按下态金色描边（.pq-btn.pq-btn--ghost 压过下面 chrome 面上的通用 ghost 规则） */
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost {
   min-height: 34px;
   padding: 0 12px;
   border: 1px solid var(--pq-steel-light);
@@ -279,15 +288,15 @@
   color: var(--pq-steel-text);
   text-shadow: 0 1px 0 var(--pq-ink);
 }
-.pq-root .pq-map__bar > .pq-btn--ghost:hover {
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost:hover {
   background-color: var(--pq-steel);
   box-shadow: 0 0 0 1px var(--pq-ink), inset 0 0 0 1px var(--pq-gold-bright), var(--pq-bevel-top);
 }
-.pq-root .pq-map__bar > .pq-btn--ghost:active {
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost:active {
   background-color: var(--pq-wood-deep);
   box-shadow: 0 0 0 1px var(--pq-ink), inset 0 2px 3px color-mix(in srgb, var(--pq-ink) 70%, transparent);
 }
-.pq-root .pq-map__bar > .pq-btn--ghost[aria-pressed="true"] {
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost[aria-pressed="true"] {
   border-color: var(--pq-gold-bright);
   color: var(--pq-gold-bright);
 }
@@ -327,7 +336,7 @@
   pointer-events: none;
   filter: drop-shadow(0 2px 1px color-mix(in srgb, var(--pq-ink) 60%, transparent));
 }
-.pq-root .pq-icon-plate > .pq-btn {
+.pq-root .pq-map__bar .pq-icon-plate > .pq-btn {
   position: relative;
   z-index: 1;
   min-height: 22px;
@@ -343,13 +352,14 @@
   text-shadow: 0 1px 0 var(--pq-ink);
   white-space: nowrap;
 }
-.pq-root .pq-icon-plate > .pq-btn:hover {
+.pq-root .pq-map__bar .pq-icon-plate > .pq-btn:hover {
   background-color: var(--pq-steel-dark);
   border-color: var(--pq-gold-bright);
+  color: var(--pq-gold-bright);
   transform: none;
   box-shadow: 0 0 0 1px var(--pq-ink), inset 0 1px 0 color-mix(in srgb, var(--pq-white) 20%, transparent);
 }
-.pq-root .pq-icon-plate > .pq-btn:active {
+.pq-root .pq-map__bar .pq-icon-plate > .pq-btn:active {
   transform: translateY(1px);
   box-shadow: 0 0 0 1px var(--pq-ink), inset 0 2px 3px color-mix(in srgb, var(--pq-ink) 70%, transparent);
 }
@@ -362,7 +372,7 @@
    元素本身透明（边框清零），::before 是被蒙版的纸面（z-index:-1 落在内容之下），
    投影用 filter: drop-shadow —— 它作用于蒙版之后的渲染结果，所以阴影跟着撕边走。
    变体通过 --pq-parchment-face / --pq-parchment-stripe 换纸面与侧色条。 */
-.pq-root :is(.pq-beat, .pq-trial__card, .pq-journey__completion, .pq-lab-scene__briefrow, .pq-lab-question__set, .pq-lab-scene__explanation, .pq-rift__tools, .pq-modal__body:not(:has(iframe))),
+.pq-root :is(.pq-beat, .pq-trial__card, .pq-journey__completion, .pq-lab-scene__briefrow, .pq-lab-question__set, .pq-lab-scene__explanation, .pq-modal__body:not(:has(iframe))),
 .pq-root .pq-parchment {
   position: relative;
   isolation: isolate;
@@ -371,7 +381,7 @@
   color: var(--pq-ink);
   filter: var(--pq-shadow-paper);
 }
-.pq-root :is(.pq-beat, .pq-trial__card, .pq-journey__completion, .pq-lab-scene__briefrow, .pq-lab-question__set, .pq-lab-scene__explanation, .pq-rift__tools, .pq-modal__body:not(:has(iframe)))::before,
+.pq-root :is(.pq-beat, .pq-trial__card, .pq-journey__completion, .pq-lab-scene__briefrow, .pq-lab-question__set, .pq-lab-scene__explanation, .pq-modal__body:not(:has(iframe)))::before,
 .pq-root .pq-parchment::before {
   content: "";
   position: absolute;
@@ -384,7 +394,7 @@
   -webkit-mask: var(--pq-deckle) center / 100% 100% no-repeat;
 }
 /* 黄铜包角：四角 L 形包边 + 铆钉 */
-.pq-root :is(.pq-beat, .pq-trial__card, .pq-journey__completion, .pq-lab-scene__briefrow, .pq-lab-question__set, .pq-lab-scene__explanation, .pq-rift__tools, .pq-modal__body:not(:has(iframe)))::after,
+.pq-root :is(.pq-beat, .pq-trial__card, .pq-journey__completion, .pq-lab-scene__briefrow, .pq-lab-question__set, .pq-lab-scene__explanation, .pq-modal__body:not(:has(iframe)))::after,
 .pq-root .pq-parchment::after {
   content: "";
   position: absolute;
@@ -454,11 +464,44 @@
 .pq-root .pq-skin-choice:hover {
   background-color: var(--pq-parchment-light);
 }
-/* 羊皮纸上的平面纸卡（嵌在阅读面里）：关卡动作、解析、结算节拍、气泡、掉落条目 */
-.pq-root :is(.pq-level__action, .pq-trial__feedback, .pq-beat__feedback, .pq-result__beat, .pq-beat__bubble, .pq-drops__item, .pq-lab-scene__hint) {
+/* 羊皮纸上的平面纸卡（嵌在阅读面里）：关卡动作、解析、结算节拍、气泡、掉落条目、道具区
+   --pq-paper-tone 给左边色条 / 边框，--pq-paper-tint 给底色；变体按语义覆盖 */
+.pq-root :is(.pq-level__action, .pq-trial__feedback, .pq-beat__feedback, .pq-result__beat, .pq-beat__bubble, .pq-drops__item, .pq-lab-scene__hint, .pq-rift__tools) {
   border-color: var(--pq-brass);
-  background-color: var(--pq-parchment-light);
+  border-left-color: var(--pq-paper-tone, var(--pq-brass));
+  background-color: var(--pq-paper-tint, var(--pq-parchment-light));
   color: var(--pq-ink);
+}
+.pq-root .pq-trial__feedback {
+  --pq-paper-tone: var(--pq-forest);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-forest) 9%, var(--pq-parchment-light));
+}
+.pq-root .pq-trial__feedback.is-wrong {
+  --pq-paper-tone: var(--pq-danger);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-danger) 9%, var(--pq-parchment-light));
+}
+.pq-root .pq-trial__feedback.is-notice {
+  --pq-paper-tone: var(--pq-river);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-river) 10%, var(--pq-parchment-light));
+}
+.pq-root .pq-result__beat.pq-result__tip {
+  --pq-paper-tone: var(--pq-river);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-river) 10%, var(--pq-parchment-light));
+  border-color: var(--pq-river);
+}
+.pq-root .pq-result__beat.pq-rift__badge-beat.is-earned {
+  --pq-paper-tone: var(--pq-gold);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-gold) 16%, var(--pq-parchment-light));
+  border-color: var(--pq-gold);
+}
+.pq-root .pq-drops__item.pq-drop.is-hit {
+  --pq-paper-tone: var(--pq-rift-purple);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-rift-purple) 8%, var(--pq-parchment-light));
+  border-color: var(--pq-rift-purple);
+}
+.pq-root .pq-lab-scene__hint {
+  --pq-paper-tone: var(--pq-gold);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-gold) 12%, var(--pq-parchment-light));
 }
 .pq-root .pq-beat__bubble::before {
   background: var(--pq-parchment-light);
@@ -466,9 +509,6 @@
 }
 .pq-root .pq-beat__bubble {
   border-width: 1.5px;
-}
-.pq-root .pq-lab-scene__hint {
-  border-style: solid;
 }
 .pq-root .pq-beat--fieldnote {
   border-color: var(--pq-brass);
@@ -502,10 +542,17 @@
   width: 340px;
   padding: 16px;
 }
-/* chrome 屏幕里直接坐在木板上的说明文字 → 浅色次级字 */
-.pq-root :is(.pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift) :is(p.pq-screen__lead, p.pq-shop__lead, p.pq-hall__summary, p.pq-hall__compass-note, p.pq-labs__lead, p.pq-lab__summary, p.pq-lab__locked, span.pq-lab-scene__scrollnote, p.pq-settings__note, p.pq-rift__rules, .pq-rift__answered, .pq-rift__tool-hint, .pq-rift__shield, span.pq-hall__title-label, span.pq-hall__group-note, span.pq-shop__group-note),
-.pq-root :is(.pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift) :is(.pq-status, .pq-alert) {
+/* chrome 屏幕里直接坐在木板上的说明文字 → 浅色次级字（裂隙的规则 / 道具提示在羊皮纸题卡里，不在此列） */
+.pq-root :is(section.pq-shop, section.pq-hall, section.pq-labs, section.pq-lab, section.pq-archive, section.pq-settings, section.pq-about, section.pq-rift) :is(.pq-screen__lead, .pq-shop__lead, .pq-hall__summary, .pq-hall__compass-note, .pq-labs__lead, .pq-lab__summary, .pq-lab__locked, .pq-settings__note, .pq-rift__answered, .pq-rift__shield, .pq-hall__title-label, .pq-hall__group-note, .pq-shop__group-note, .pq-rift .pq-trial__eyebrow),
+.pq-root :is(section.pq-shop, section.pq-hall, section.pq-labs, section.pq-lab, section.pq-archive, section.pq-settings, section.pq-about, section.pq-rift) :is(.pq-status, .pq-alert) {
   color: var(--pq-steel-text-soft);
+}
+.pq-root .pq-about a.pq-link {
+  color: var(--pq-forest-bright);
+}
+/* 羊皮纸 / 纸卡上的绿色状态字：压深的森林绿（--pq-forest 在淡绿底上只有 4.3:1） */
+.pq-root :is(.pq-shop__owned, .pq-hall__progress, .pq-shop__boost-hint.is-done, .pq-beat__verdict.is-correct, .pq-lab-scene__explanation-title, .pq-lab-card__meta, .pq-lab-scene.is-done .pq-lab-scene__meta, .pq-skin-choice.is-active .pq-skin-choice__state) {
+  color: var(--pq-forest-ink);
 }
 .pq-root :is(.pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift) .pq-status,
 .pq-root .pq-lab__progress,
@@ -521,10 +568,16 @@
 .pq-root .pq-lab-scene__head .pq-lab__eyebrow {
   color: var(--pq-accent-bright);
 }
-.pq-root .pq-lab-complete {
+/* 「已全部完成」徽章：实验室屏幕头部坐在木板上用亮绿；总览卡片里是羊皮纸，用压深的森林绿 */
+.pq-root .pq-lab__head .pq-lab-complete {
   border-color: var(--pq-forest-bright);
   background: color-mix(in srgb, var(--pq-forest) 30%, transparent);
   color: var(--pq-forest-bright);
+}
+.pq-root .pq-lab-card .pq-lab-complete {
+  border-color: var(--pq-forest-ink);
+  background: color-mix(in srgb, var(--pq-forest) 14%, var(--pq-parchment));
+  color: var(--pq-forest-ink);
 }
 .pq-root .pq-shop__balance {
   border-color: var(--pq-brass);

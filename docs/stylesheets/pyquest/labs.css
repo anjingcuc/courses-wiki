@@ -17,12 +17,13 @@
   font-weight: 800;
   letter-spacing: 0.06em;
 }
+/* 眉题：卡片里（羊皮纸上）用压暗的地区色；实验室屏幕头部坐在木板上，由 chrome.css 换成提亮版 */
 .pq-root p.pq-lab-card__eyebrow,
 .pq-root p.pq-lab__eyebrow {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: var(--pq-accent, var(--pq-ink-soft));
+  color: var(--pq-accent-ink);
 }
 
 /* ---------- 总览 ---------- */

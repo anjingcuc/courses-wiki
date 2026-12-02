@@ -100,7 +100,7 @@
       "id": "w02-b13",
       "kind": "demo",
       "title": "交互演示：编译 vs 解释",
-      "src": "/python/demos/interpreter.html",
+      "native": "interpreter-pipeline",
       "hint": "点「播放」或逐步执行，观察同一段程序在 C 与 Python 两条流水线上的处理过程——为什么 Python 保存即可运行，答案就在这里。"
     },
     {

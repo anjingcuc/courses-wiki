@@ -1,12 +1,13 @@
 /* ============================================================
  * lab-wrapped.js — 七个「包装场景」：演示 + 1 道验证题
  *
- * GDD §11：包装演示的场景 = iframe 演示 + 1 道验证题（奖励要求验证题答对，杜绝「点开即得」）。
+ * GDD §11：包装演示的场景 = 演示（iframe 换肤嵌入 / 原生演示）+ 1 道验证题（奖励要求验证题答对，杜绝「点开即得」）。
  * 每个场景通过 PyQuestLabs.register({ id, scenes }) 追加到 labs.js 预置的实验室里；
  * 题目、选项与解析只在本文件（闭包），注册表只拷贝契约字段。
  *
  * 场景 id 与归属（#53 / #56 / #57 的对接表）
- *   lab-m1 解释器之旅  m1-interpreter   ← /python/demos/interpreter.html
+ *   lab-m1 解释器之旅  m1-interpreter   ← 原生演示 interpreter-pipeline（#81：按 interpreter.html 在游戏内重制，不再嵌 iframe；
+ *                                        kind="native"。旅程 W01 仍嵌入原件，不在该工单范围）
  *   lab-m2 对象空间    m2-objects       ← /python/demos/objects.html
  *                      m2-base64        ← /python/demos/base64.html
  *   lab-m3 爬虫靶场    m3-selectors     ← /python/demos/crawler-web-bp.html（加载后滚到 #sc-selectors 工作台）
@@ -177,7 +178,7 @@
     scenes: [wrapped({
       id: "m1-interpreter",
       title: "编译 vs 解释流水线",
-      src: "python/demos/interpreter.html",
+      native: "interpreter-pipeline", // #81：原生演示（native-interpreter.js），不再嵌 interpreter.html
       frameTitle: "交互演示 · 编译 vs 解释",
       brief: "同一段「向世界问好」沿两条路线走 8 步。点「播放」或「下一步 →」，盯住右侧 Python 路线：hello.py 在被执行之前先变成了什么、.pyc 又是干什么用的。走完 0 → 8 全部步骤再来答题。",
       hint: "回看第 2 步：右侧的 .pyc 只是缓存；真正逐条取指执行的是第 3 步的 PVM。",

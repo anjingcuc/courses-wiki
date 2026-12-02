@@ -63,11 +63,15 @@
   font-display: swap;
 }
 /* 展示字体：游戏标题 / 屏幕标题 / 面板标题牌 / SVG 地区名（.pq-display，由各模块挂在标题元素上）
- * + 主按钮文案（.pq-btn--primary：标题牌同款，次按钮与正文不换字体） */
+ * + 主按钮文案（.pq-btn--primary：标题牌同款，次按钮与正文不换字体）。
+ * 展示体字幅比正文宽，按钮文案一律不换行——flex 行里让旁边的文字列收缩，而不是把按钮挤成两行 */
 .pq-root .pq-display,
 .pq-root .pq-map__label text.pq-display,
 .pq-root .pq-btn--primary {
   font-family: var(--pq-font-display);
+}
+.pq-root .pq-btn--primary {
+  white-space: nowrap;
 }
 /* 面板标题牌：h3 档字阶 */
 .pq-root h2.pq-modal__title {

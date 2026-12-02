@@ -206,24 +206,26 @@ def page_wait_avatar(page: Page) -> None:
 
 def test_base_map_is_probed_and_handed_to_the_3d_renderer(pyquest_page: Page, pyquest_url: str) -> None:
     """PyQuestArt.baseMapUrl 在底图存在时解析为资源 URL；游戏开始与每次进入地图都把它交给
-    PyQuestMap3D.setBaseTexture。#50 已落地：在真实渲染器上观察——给公开接口包一层记录器，
-    并确认递交后画布底图确实换成手绘图（state().baseTexture === 'art'）。"""
+    PyQuestMap3D.setBaseTexture。#65 起 3D 大陆是高度图地形，setBaseTexture 是文档化的兼容垫片：
+    真实渲染器上递交照常发生（给公开接口包一层记录器观察），渲染器照常挂起，但不换任何贴图——
+    state().baseTexture 恒为 'terrain'，垫片 resolve false。"""
     open_game(pyquest_page, pyquest_url)
     pyquest_page.evaluate(
         """() => { window.__pqTextures = []; const real = PyQuestMap3D.setBaseTexture;
-            PyQuestMap3D.setBaseTexture = function (url) { window.__pqTextures.push(url); return real.call(this, url); }; }"""
+            PyQuestMap3D.setBaseTexture = function (url) { window.__pqTextures.push(url); return real.call(this, url).then((ok) => { window.__pqTextureResults = (window.__pqTextureResults || []).concat(ok); return ok; }); }; }"""
     )
     pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
-    pyquest_page.wait_for_function("window.__pqTextures && window.__pqTextures.length >= 1 && PyQuestMap3D.state().baseTexture === 'art'")
+    pyquest_page.wait_for_function("window.__pqTextures && window.__pqTextures.length >= 1 && PyQuestMap3D.active === true && PyQuestMap3D.state().baseTexture === 'terrain'")
     url = pyquest_page.evaluate("window.__pqTextures[0]")
     assert "/pyquest/assets/map/continent.webp" in url
     assert pyquest_page.evaluate("PyQuestArt.baseMapUrl") == url
+    assert pyquest_page.evaluate("window.__pqTextureResults") == [False], "垫片不做任何事：resolve false"
 
-    # 再次进入地图：渲染器重建，hooks.after('showMap') 再交一次，底图仍是手绘图
+    # 再次进入地图：渲染器重建，hooks.after('showMap') 再交一次，仍是地形、仍不换图
     pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
     pyquest_page.get_by_role("button", name="继续游戏", exact=True).click()
     expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
-    pyquest_page.wait_for_function("PyQuestMap3D.active === true && PyQuestMap3D.state().baseTexture === 'art'")
+    pyquest_page.wait_for_function("PyQuestMap3D.active === true && PyQuestMap3D.state().baseTexture === 'terrain'")
     count = pyquest_page.evaluate("window.__pqTextures.length")
     assert count >= 2, "进入地图时应把底图 URL 再交给渲染器"
 

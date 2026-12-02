@@ -29,6 +29,11 @@ SOURCE_RE = re.compile(r"^(w\d{2}|w07-venv)#\d+$")
 DECK_RE = re.compile(r"^w\d{2}(-[a-z0-9]+)?\.html$")
 # 原生演示 id：与 docs/javascripts/pyquest/native.js 的 ID_RE 一致
 NATIVE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+# 原生演示 → 它在游戏内重制的那份演示原件（docs/python/demos/ 下的文件名）。
+# 课件用 iframe 嵌了原件、旅程用原生演示承接时，靠这张表认定「已承接」；后续原生演示（解释器 / Base64 / 对象空间）在此追加。
+NATIVE_SOURCE: dict[str, str] = {
+    "rag-retrieval": "rag.html",
+}
 # 标签形态：<tag ...> 或 </tag>；< 3、<class 'dict'> 之类的「<字母」后无「>」闭合不算
 HTML_TAG_RE = re.compile(r"</?[a-zA-Z][^<>]*>")
 # 行内代码（反引号）是允许的展示形式，其中的 < > 不算标签
@@ -329,8 +334,21 @@ def deck_demo_paths(deck_html: str) -> list[str]:
     return out
 
 
+def demo_source_path(beat: object) -> str | None:
+    """demo 节拍承接的演示页（站点根相对路径，去掉查询串）：嵌入演示取 src，原生演示取 NATIVE_SOURCE 映射；都没有则 None。"""
+    if not isinstance(beat, dict) or beat.get("kind") != "demo":
+        return None
+    if _is_str(beat.get("src")):
+        return urlsplit(beat["src"]).path
+    native = beat.get("native")
+    source = NATIVE_SOURCE.get(native) if _is_str(native) else None
+    return "/python/demos/" + source if source else None
+
+
 def _check_deck_demos(decks: list, beats: list, docs_root: Path | str, label: str) -> list[str]:
-    """课程旅程必须用 demo 节拍承接课件的每个嵌入演示（按路径比较，忽略 ?mode= 查询串）。"""
+    """课程旅程必须用 demo 节拍承接课件的每个嵌入演示（按路径比较，忽略 ?mode= 查询串）。
+
+    承接方式二选一：嵌入演示（src 指向该页）或原生演示（native 在 NATIVE_SOURCE 里映射到该页，#74）。"""
     embedded: list[str] = []
     for deck in decks:
         deck_path = Path(docs_root) / SLIDES_URL_DIR / deck
@@ -340,9 +358,9 @@ def _check_deck_demos(decks: list, beats: list, docs_root: Path | str, label: st
                     embedded.append(path)
     if not embedded:
         return []
-    offered = {urlsplit(beat["src"]).path for beat in beats if isinstance(beat, dict) and beat.get("kind") == "demo" and _is_str(beat.get("src"))}
+    offered = {path for path in map(demo_source_path, beats) if path}
     return [
-        _tag(label, f"课件用 iframe 嵌入了演示 {path}，但课程旅程没有指向它的 demo 节拍（src={path}）")
+        _tag(label, f"课件用 iframe 嵌入了演示 {path}，但课程旅程没有指向它的 demo 节拍（src={path} 或 native 映射到它）")
         for path in embedded
         if path not in offered
     ]

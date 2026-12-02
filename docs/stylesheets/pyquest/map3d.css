@@ -15,6 +15,11 @@
   pointer-events: none; /* 指针事件留给视口（拖拽）与节点（点击）；画布只负责看 */
 }
 
+/* 3D 场景首帧上传前的底色取地平线色（与雾色一致），避免闪白 */
+.pq-map.is-webgl .pq-map__viewport {
+  background: #bfe0ea;
+}
+
 .pq-map.is-webgl .pq-map__world {
   visibility: hidden;
 }

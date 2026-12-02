@@ -15,6 +15,10 @@
  *   - 动效：archive.settings.reducedMotion 变化后调用 game.applyMotion()。
  *   - 地图：this.show("showMap", …) 已建好区域与「返回主菜单」，
  *     T03 通过 hooks.after("showMap", fn(game)) 渲染并移除 [data-pq-placeholder]。
+ *   - 标题栏上下文（#72，全窗口模式）：setTitlebarContext(fragment) 把一片「返回 + 标题 + 进度」挂进
+ *     header.pq-titlebar（加类 pq-titlebar--context，片段带 data-pq-titlebar-context），传 null 复位；
+ *     每次 Game#show 建屏都会先复位，所以普通屏幕不受影响。showDeck(context) 是完整课件的全窗口屏幕
+ *     （section.pq-screen.pq-deck-mode，内容与标题栏片段由 deck-skin.js 提供）。
  *   - UI v2（#75）：表面外观全在 stylesheets/pyquest/chrome.css（木 / 钢 chrome 框、卷轴标题牌、
  *     羊皮纸面、钢板图标按钮、空态插画）。本文件只加两处标记：showMap 在全部 after 钩子跑完后把
  *     [data-pq-*-entry] 入口按钮包进 div.pq-icon-plate（图标是按钮的兄弟）；mount() 用观察器给
@@ -36,6 +40,7 @@
     this.frame = root.querySelector("[data-pq-frame]");
     this.stage = root.querySelector("[data-pq-stage]");
     this.screen = root.querySelector("[data-pq-screen]");
+    this.titlebar = root.querySelector("[data-pq-titlebar]");
     this.modalHost = root.querySelector("[data-pq-modal]");
     this.coinValue = root.querySelector("[data-pq-coin-value]");
     this.settingsBtn = root.querySelector("[data-pq-settings]");
@@ -95,6 +100,7 @@
     this.fullscreenBtn.removeEventListener("click", this.onFullscreenClick);
     if (this.resizeFrame) { window.cancelAnimationFrame(this.resizeFrame); this.resizeFrame = 0; }
     Core.closeAllModals();
+    this.setTitlebarContext(null);
     Core.clear(this.screen);
     document.body.classList.remove("pq-active");
     this.current = null;
@@ -157,12 +163,45 @@
   Game.prototype.show = function (methodName, label, className) {
     this.token++;
     Core.hooks.runBefore(methodName, this);
+    this.setTitlebarContext(null); // 标题栏随屏幕切换复位（全窗口模式的上下文不残留到下一个屏幕）
     Core.clear(this.screen);
     var section = Core.element("section", "pq-screen pq-" + className);
     section.setAttribute("role", "region");
     section.setAttribute("aria-label", label);
     this.screen.appendChild(section);
     this.current = methodName;
+    return section;
+  };
+
+  // 标题栏上下文：全窗口模式（完整课件）把「返回 + 标题 + 进度」挂进标题栏、放在金币之前；
+  // 传 null 复位（移除片段、去掉 pq-titlebar--context 与模式写上的地区色）。片段本身由调用方构建。
+  Game.prototype.setTitlebarContext = function (fragment) {
+    var bar = this.titlebar;
+    if (!bar) return null;
+    var previous = bar.querySelector("[data-pq-titlebar-context]");
+    if (previous) previous.remove();
+    bar.classList.toggle("pq-titlebar--context", !!fragment);
+    if (!fragment) {
+      bar.style.removeProperty("--pq-accent");
+      return null;
+    }
+    fragment.setAttribute("data-pq-titlebar-context", "");
+    bar.insertBefore(fragment, bar.querySelector(".pq-coins") || bar.querySelector(".pq-titlebar__spacer"));
+    return fragment;
+  };
+
+  /* ---------- 完整课件：全窗口模式（GDD §7，#72） ---------- */
+
+  // context = { accent: 地区色, titlebar: 标题栏片段 }。只建屏与标题栏上下文——tabs / iframe / 进度由 deck-skin.js
+  // 填进 section，填完后由它跑 hooks.after("showDeck", entry)（与课程旅程同一约定：after 表示内容就绪）。
+  Game.prototype.showDeck = function (context) {
+    context = context || {};
+    var section = this.show("showDeck", "完整课件", "deck-mode");
+    if (context.accent) {
+      section.style.setProperty("--pq-accent", context.accent);
+      if (this.titlebar) this.titlebar.style.setProperty("--pq-accent", context.accent); // 标题栏的地区色强调
+    }
+    this.setTitlebarContext(context.titlebar || null);
     return section;
   };
 

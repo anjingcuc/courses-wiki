@@ -207,12 +207,12 @@ def test_course_homepage_hero_links_to_the_game_outside_weekmap_regions() -> Non
 
 # ---------------------------------------------------------------- 三道审计共用：走遍全部屏幕
 #
-# 屏幕：menu / settings / archive / hall / shop / map / level panel / journey / deck modal / trial / result /
+# 屏幕：menu / settings / archive / hall / shop / map / level panel / journey / deck mode / trial / result /
 #       rift / lab hub / lab scene。visit_screens(page, check) 每到一个屏幕调用 check(name) 并收集返回值，
 # check 内部不做断言——先收集再整体断言，一次运行就能看全所有屏幕的问题。
 
 QUIZ_SCRIPT = re.compile(r'<script type="application/json" class="quiz-data">\s*(.*?)\s*</script>', re.S)
-SCREEN_NAMES = ["menu", "settings", "archive", "hall", "shop", "map", "level panel", "journey", "deck modal", "trial",
+SCREEN_NAMES = ["menu", "settings", "archive", "hall", "shop", "map", "level panel", "journey", "deck mode", "trial",
                 "result", "rift", "lab hub", "lab scene"]
 
 
@@ -333,15 +333,17 @@ def visit_screens(page: Page, check) -> tuple[dict, dict]:
     deck_btn = journey.get_by_role("button", name="完整课件", exact=True).first
     remember_trigger(deck_btn)
     deck_btn.click()
-    deck = page.locator(f"{GAME} [data-pq-deck-modal]")
+    deck = page.locator(f"{GAME} [data-pq-deck-mode]")
     expect(deck).to_be_visible()
-    deck_frame = page.frame_locator(f"{GAME} [data-pq-deck-modal] iframe.pq-deck__frame")
+    deck_frame = page.frame_locator(f"{GAME} [data-pq-deck-mode] iframe.pq-deck__frame")
     expect(deck_frame.locator("style[data-pq-skin]")).to_have_count(1, timeout=15_000)  # 课件皮肤握手就绪
-    at("deck modal")
+    at("deck mode")
     deck_frame.locator("body").click(position={"x": 5, "y": 5})  # 焦点进课件：Esc 要经 iframe 转发
     page.keyboard.press("Escape")
-    expect(page.get_by_role("dialog")).to_have_count(0)
-    extras["deck_focus_restored"] = focus_back()
+    expect(deck).to_have_count(0)
+    # 全窗口模式（#72）返回旅程时旅程重绘：触发元素本身已不在文档里，焦点落在重绘后的「完整课件」按钮上
+    expect(journey).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
+    extras["deck_focus_restored"] = page.evaluate("() => !!document.activeElement && document.activeElement.matches('[data-pq-journey-deck]')")
     journey.locator("[data-pq-journey-back]").click()
     expect(region(page, "地图")).to_be_visible()
 
@@ -447,9 +449,10 @@ A11Y_JS = """() => {
 
 
 def keyboard_modality(page: Page) -> None:
-    """把焦点放回父文档的弹窗（若有）再按一次 Tab：之后的程序化焦点按 :focus-visible 处理。
-    课件弹层打开时 Tab 会进 iframe 文档，父文档看不到键盘事件，所以先聚焦弹窗本身。"""
-    page.evaluate("() => { const d = document.querySelector('[data-pyquest-game] .pq-modal'); if (d) d.focus(); }")
+    """把焦点放回父文档的弹窗（若有）/ 全窗口模式标题栏的「返回旅程」再按一次 Tab：之后的程序化焦点按 :focus-visible 处理。
+    课件 iframe 获得焦点时 Tab 会进 iframe 文档，父文档看不到键盘事件（Chromium 的键盘模态标记按文档记），
+    所以先把焦点放回父文档。真实用户 Shift+Tab 从课件退回父文档时焦点由键盘触发、自带焦点环（test_26 覆盖）。"""
+    page.evaluate("() => { const r = document.querySelector('[data-pyquest-game]'); const d = r && (r.querySelector('.pq-modal') || r.querySelector('[data-pq-deck-return]')); if (d) d.focus(); }")
     page.keyboard.press("Tab")
 
 
@@ -493,7 +496,7 @@ def test_reduced_motion_sweep_has_no_running_css_animation_or_transition(pyquest
 def test_a11y_sweep_regions_dialogs_names_focus_rings_and_live_regions(pyquest_page: Page, pyquest_url: str) -> None:
     """走遍全部屏幕：每个 section.pq-screen 是 role=region 且有 aria-label；弹窗 role=dialog + aria-modal + 可读标题；
     可用控件都有可访问名称；键盘模态下任何控件获得焦点都有可见焦点环；反馈区是 status / alert live region，
-    标题栏金币 aria-live。关卡面板与课件弹层经 Esc 关闭后焦点回到触发元素。"""
+    标题栏金币 aria-live。关卡面板经 Esc 关闭后焦点回到触发元素；课件全窗口模式经 Esc 返回旅程后焦点回到重绘后的「完整课件」按钮。"""
     load_archive(pyquest_page, pyquest_url, everything_done_archive())
     results, extras = sweep(pyquest_page, A11Y_JS, before=lambda: keyboard_modality(pyquest_page))
     bad = {name: issues for name, issues in results.items() if issues}
@@ -501,37 +504,35 @@ def test_a11y_sweep_regions_dialogs_names_focus_rings_and_live_regions(pyquest_p
     assert extras == {"panel_focus_restored": True, "deck_focus_restored": True}, extras
 
     # 课件 iframe：真实 Tab 进入后，焦点落在课件内的控件上（Chromium 不在 iframe 元素本身匹配 :focus-visible），
-    # 该控件必须有可见焦点指示；Shift+Tab 回到父文档的关闭按钮，带游戏的 3px 金色焦点环
-    open_deck_modal(pyquest_page)
-    keyboard_modality(pyquest_page)  # 弹窗获焦后 Tab → 第一个可聚焦项就是课件
+    # 该控件必须有可见焦点指示；标题栏的「返回旅程」在键盘模态下带游戏的 3px 金色焦点环
+    open_deck_mode(pyquest_page)
+    # 焦点交还给课件文档（上面的审计把它移到了父文档）：Tab → 课件内第一个可聚焦项
+    pyquest_page.evaluate("() => document.querySelector('[data-pyquest-game] iframe.pq-deck__frame').contentWindow.focus()")
+    pyquest_page.keyboard.press("Tab")
     inner_ring = pyquest_page.evaluate("""() => { const f = document.querySelector('[data-pyquest-game] iframe.pq-deck__frame');
         const a = f.contentDocument.activeElement; const cs = getComputedStyle(a);
         return { inFrame: document.activeElement === f, tag: a.tagName, visible: a.matches(':focus-visible'), style: cs.outlineStyle, width: cs.outlineWidth }; }""")
     assert inner_ring["inFrame"] and inner_ring["tag"] not in ("BODY", "HTML"), inner_ring
     assert inner_ring["visible"] and inner_ring["style"] != "none" and inner_ring["width"] != "0px", inner_ring
-    # 课件内一路 Shift+Tab 倒退：焦点只能在弹窗内移动（iframe 元素或弹窗控件），最终落到关闭按钮并带 3px 金色焦点环
-    outer = None
-    for _ in range(6):
-        pyquest_page.keyboard.press("Shift+Tab")
-        outer = pyquest_page.evaluate("""() => { const d = document.querySelector('[data-pyquest-game] [data-pq-deck-modal]'); const a = document.activeElement;
-            const cs = getComputedStyle(a);
-            return { inside: d.contains(a), close: a.hasAttribute('data-pq-deck-close'), tag: a.tagName, text: (a.textContent || '').trim().slice(0, 6),
-                     visible: a.matches(':focus-visible'), style: cs.outlineStyle, width: cs.outlineWidth }; }""")
-        assert outer["inside"], f"Shift+Tab 从课件倒退时穿出了弹窗：{outer}"
-        if outer["close"]:
-            break
-    assert outer["close"] and outer["visible"] and outer["style"] == "solid" and outer["width"] == "3px", outer
+    # 标题栏的「返回旅程」：真实键盘路径（Tab 到设置、Shift+Tab 退回）聚焦时带游戏的 3px 金色焦点环
+    pyquest_page.evaluate("() => document.querySelector('[data-pyquest-game] [data-pq-deck-return]').focus()")
+    pyquest_page.keyboard.press("Tab")
+    pyquest_page.keyboard.press("Shift+Tab")
+    back_ring = pyquest_page.evaluate("""() => { const a = document.querySelector('[data-pyquest-game] [data-pq-deck-return]');
+        const cs = getComputedStyle(a);
+        return { focused: document.activeElement === a, visible: a.matches(':focus-visible'), style: cs.outlineStyle, width: cs.outlineWidth }; }""")
+    assert back_ring["focused"] and back_ring["visible"] and back_ring["style"] == "solid" and back_ring["width"] == "3px", back_ring
     pyquest_page.keyboard.press("Escape")
-    expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
+    expect(pyquest_page.locator(f"{GAME} [data-pq-deck-mode]")).to_have_count(0)
 
 
-def open_deck_modal(page: Page):
+def open_deck_mode(page: Page):
     panel = open_panel(page)
     panel.locator("[data-pq-action='journey']").click()
     journey = page.locator(f"{GAME} section.pq-journey")
     expect(journey).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
     journey.get_by_role("button", name="完整课件", exact=True).first.click()
-    frame = page.frame_locator(f"{GAME} [data-pq-deck-modal] iframe.pq-deck__frame")
+    frame = page.frame_locator(f"{GAME} [data-pq-deck-mode] iframe.pq-deck__frame")
     expect(frame.locator("style[data-pq-skin]")).to_have_count(1, timeout=15_000)
     return frame
 
@@ -786,7 +787,9 @@ def test_viewport_screenshots_are_complete_without_horizontal_overflow(pyquest_p
     lab.locator("[data-pq-scene='m5-rag-retrieval']").get_by_role("button", name=re.compile(r"^(开始|继续|再做一次)$")).click()
     scene = region(page, "RAG 检索台")
     expect(scene).to_have_attribute("data-pq-scene-id", "m5-rag-retrieval")
-    page.frame_locator(f"{GAME} iframe.pq-lab-demo").locator("#goBtn").wait_for(timeout=15_000)  # 演示加载完成
+    expect(scene.locator("[data-pq-challenge] [data-pq-native='rag-retrieval']")).to_have_attribute("data-pq-native-state", "ready", timeout=15_000)  # 原生演示就绪（#74）
+    scene.locator("[data-pq-rag-ask]").click()
+    expect(scene.locator("[data-pq-rag]")).to_have_attribute("data-pq-rag-state", "done", timeout=15_000)  # 走完一遍链路再截图
     shot("08-lab")
 
     assert sorted(p.name for p in out.glob("*.png")) == [f"{name}.png" for name in SHOTS], "\n".join(hits)

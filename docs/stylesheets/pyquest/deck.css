@@ -1,74 +1,154 @@
 /* ============================================================
- * deck.css — 完整课件弹层 + 迷你运行场宿主（#54，deck-skin.js）
- * 规则只挂在 .pq-root 下；课件内部（iframe 文档）的皮肤由 deck-skin.js 注入，不在这里。
+ * deck.css — 完整课件全窗口模式 + 迷你运行场宿主（#54 → #72，deck-skin.js）
+ * 规则只挂在 .pq-root 下；课件内部（iframe 文档）的皮肤由 PyQuestSkin 注入，不在这里。
+ *
+ * 全窗口模式：section.pq-deck-mode 在 1600×900 逻辑坐标内铺满舞台（舞台本就在标题栏之下），
+ * 标题栏由 game.js 挂进 header.pq-titlebar 的上下文片段（返回 · 标题 · 进度）——片段不在舞台里，
+ * 不随舞台缩放；≤700px 折行。入场淡入上浮 0.35 s（与旅程节拍同一语言，GDD §14），动效减弱沿用 base.css。
+ * 颜色一律走 token（#75 的样式 lint）：标题栏上的片段按 chrome 的木 / 钢材质配色（chrome.css 在本文件之后加载）。
  * ============================================================ */
 
-/* ---------- 完整课件：宽弹层，不随舞台缩放，铺满可用高度 ---------- */
-.pq-root .pq-modal.pq-modal--deck {
-  width: min(1440px, 100%);
-  height: 100%;
-  padding: 14px 18px 12px;
+/* ---------- 模式：课件切换 tab + 铺满剩余高度的课件视口 ---------- */
+.pq-deck-mode {
+  --pq-accent: var(--pq-gold);
+}
+.pq-deck-mode .pq-deck__tabs {
+  flex: none;
   display: flex;
-  flex-direction: column;
-  overflow: hidden;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px 0;
 }
-.pq-root .pq-modal--deck h2.pq-modal__title {
-  margin-bottom: 10px;
-  font-size: 18px;
-  line-height: 1.4;
-}
-.pq-modal--deck .pq-modal__body {
+.pq-deck-mode .pq-deck__viewport {
   flex: 1;
   min-height: 0;
   display: flex;
-  flex-direction: column;
-}
-.pq-modal--deck .pq-modal__actions {
-  margin-top: 10px;
-}
-.pq-deck {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  padding: 10px 16px 16px;
+  animation: pq-deck-in 0.35s ease both;
 }
 .pq-deck__frame {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   width: 100%;
   border: 0;
   border-radius: 12px;
   background: var(--pq-parchment);
 }
-
-/* 弹层内的课件切换（W07）：与旅程顶栏 tab 同一外观 */
-.pq-deck__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+/* 入场与课程旅程节拍同一语言（pq-beat-in：上浮淡入 0.35 s）；不用横向位移，避免动画中在窄屏的滚动容器里产生瞬时横向溢出 */
+@keyframes pq-deck-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }
+
+/* 课件切换（W07）：这里只排布局；颜色由 chrome.css 统一（#75：钢板、选中金描边——与标题栏同一材质） */
 .pq-deck__tab {
   min-height: 32px;
   padding: 0 14px;
   border-radius: 999px;
-  border: 1px solid var(--pq-ink);
-  background: rgba(255, 255, 255, 0.55);
-  color: var(--pq-ink);
+  border: 1px solid;
   font: inherit;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
-}
-.pq-deck__tab[aria-selected="true"] {
-  background: var(--pq-accent, var(--pq-forest));
-  border-color: var(--pq-accent, var(--pq-forest));
-  color: #fff8e8;
 }
 .pq-deck__tab:focus-visible,
 .pq-deck__frame:focus-visible {
   outline: 3px solid var(--pq-gold);
   outline-offset: 2px;
+}
+
+/* ---------- 标题栏上下文：返回旅程 · 展示字体周标题 · 课内进度 ----------
+ * 标题栏是 #75 的木 / 钢 chrome（chrome.css 在本文件之后加载、颜色为 --pq-steel-text），所以这里的文字与
+ * 进度牌沿用同一语言：浅钢色字、深木底铜边的牌面；地区色由 game.showDeck 写在标题栏的 --pq-accent 上，
+ * 并映射到 chrome 的内侧强调线 --pq-chrome-accent。选择器带 .pq-titlebar 以压过 chrome.css 的同特异度规则。 */
+.pq-root .pq-titlebar.pq-titlebar--context {
+  --pq-chrome-accent: var(--pq-accent, var(--pq-brass));
+}
+.pq-root .pq-titlebar .pq-titlebar__context {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--pq-steel-text);
+}
+.pq-root .pq-titlebar .pq-titlebar__context .pq-titlebar__back {
+  flex: none;
+  white-space: nowrap;
+}
+.pq-root .pq-titlebar .pq-titlebar__context-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--pq-steel-text);
+  text-shadow: 0 1px 0 var(--pq-ink);
+}
+/* 课内进度牌：与金币牌同一材质（深木底、铜边、浅色字），填充随地区色 */
+.pq-root .pq-titlebar .pq-deck__progress {
+  position: relative;
+  flex: none;
+  width: 180px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pq-brass);
+  background-color: var(--pq-wood-deep);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pq-ink) 80%, transparent), 0 0 0 1px var(--pq-ink);
+  overflow: hidden;
+}
+.pq-root .pq-titlebar .pq-deck__progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: linear-gradient(90deg, var(--pq-accent, var(--pq-brass)), var(--pq-accent-bright));
+  transition: width 0.3s ease;
+}
+.pq-root .pq-titlebar .pq-deck__progress-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--pq-steel-text);
+  text-shadow: 0 -1px 0 var(--pq-ink);
+}
+
+/* ---------- 窄屏（≤700px）：标题栏上下文折成两行（返回 + 标题 / 进度），tab 与视口收紧边距 ---------- */
+@media (max-width: 700px) {
+  .pq-root .pq-titlebar.pq-titlebar--context {
+    height: auto;
+    min-height: var(--pq-titlebar-h);
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    row-gap: 4px;
+  }
+  .pq-root .pq-titlebar .pq-titlebar__context {
+    order: -1;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+  }
+  .pq-root .pq-titlebar .pq-titlebar__context-title {
+    flex: 1 1 0;
+  }
+  .pq-root .pq-titlebar .pq-deck__progress {
+    flex: 1 0 100%;
+    width: auto;
+  }
+  .pq-deck-mode .pq-deck__tabs {
+    padding: 8px 10px 0;
+  }
+  .pq-deck-mode .pq-deck__viewport {
+    padding: 8px 10px 10px;
+  }
 }
 
 /* ---------- 迷你运行场：旅程节拍里的宿主页 iframe（在只读代码块之上） ---------- */

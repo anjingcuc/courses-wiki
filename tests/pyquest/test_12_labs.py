@@ -40,7 +40,7 @@ WRAPPED = {
     "m3-pipeline": ("lab-m3", "/python/demos/w07-visualization-lab.html?mode=pipeline"),
     "m4-venv-conflict": ("lab-m4", "/python/demos/w07-venv-lab.html?mode=conflict"),
 }
-NATIVE_SCENES = {"m1-interpreter": "interpreter-pipeline", "m2-objects": "object-space"}  # 原生演示承载的包装场景（kind=native，#81 / #83）
+NATIVE_SCENES = {"m1-interpreter": "interpreter-pipeline", "m2-objects": "object-space", "m2-base64": "base64-encoder"}  # 原生演示承载的包装场景（kind=native，#81 / #83 / #82）；WRAPPED 里的路径指它重制的原件
 SCENE_SHAPE = {"done": False, "attempts": 0}
 
 

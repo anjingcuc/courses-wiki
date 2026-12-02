@@ -40,6 +40,7 @@
     "stylesheets/pyquest/rift.css",
     "stylesheets/pyquest/achievements.css",
     "stylesheets/pyquest/skin.css",
+    "stylesheets/pyquest/chrome.css",
   ];
 
   /* 有序模块：后出现的依赖先出现的（game.js 依赖 core.js） */

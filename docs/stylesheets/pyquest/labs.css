@@ -17,12 +17,13 @@
   font-weight: 800;
   letter-spacing: 0.06em;
 }
+/* 眉题：卡片里（羊皮纸上）用压暗的地区色；实验室屏幕头部坐在木板上，由 chrome.css 换成提亮版 */
 .pq-root p.pq-lab-card__eyebrow,
 .pq-root p.pq-lab__eyebrow {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: var(--pq-accent, var(--pq-ink-soft));
+  color: var(--pq-accent-ink);
 }
 
 /* ---------- 总览 ---------- */
@@ -56,8 +57,8 @@
   padding: 18px 20px 16px;
   border-radius: var(--pq-radius);
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.5);
-  box-shadow: 0 6px 18px rgba(43, 29, 14, 0.08);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--pq-ink) 8%, transparent);
   overflow: hidden;
 }
 .pq-lab-card::before {
@@ -94,7 +95,7 @@
   padding: 2px 10px;
   border-radius: 999px;
   border: 1px solid var(--pq-forest);
-  background: rgba(47, 107, 58, 0.12);
+  background: color-mix(in srgb, var(--pq-forest) 12%, transparent);
   color: var(--pq-forest);
   font-size: 13px;
   font-weight: 700;
@@ -131,7 +132,7 @@
 }
 .pq-lab-card.is-locked {
   opacity: 0.68;
-  background: rgba(243, 231, 201, 0.35);
+  background: color-mix(in srgb, var(--pq-parchment) 35%, transparent);
 }
 .pq-lab-card.is-locked::before {
   background: var(--pq-rock);
@@ -194,7 +195,7 @@
   padding: 16px 18px;
   border-radius: var(--pq-radius);
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
 }
 .pq-lab-scene__texts {
   flex: 1;
@@ -227,7 +228,7 @@
   padding: 0 14px;
   border: 1.5px dashed var(--pq-gold-line);
   border-radius: 12px;
-  background: rgba(227, 163, 59, 0.1);
+  background: color-mix(in srgb, var(--pq-gold) 10%, transparent);
   font-size: 14px;
   color: var(--pq-ink-soft);
 }
@@ -266,7 +267,7 @@
   padding: 10px 14px;
   border-radius: 12px;
   border: 1px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
 }
 .pq-root p.pq-lab-scene__brief {
   flex: 1;
@@ -302,7 +303,7 @@
   min-height: 0;
   border-radius: var(--pq-radius);
   border: 1.5px solid var(--pq-gold-line);
-  background: #fff;
+  background: var(--pq-white);
   overflow: hidden;
 }
 .pq-lab-demo {
@@ -337,7 +338,7 @@
   padding: 10px 12px 12px;
   border: 1.5px solid var(--pq-gold-line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
 }
 .pq-lab-question__set legend {
   padding: 0 6px;
@@ -358,11 +359,11 @@
   line-height: 1.45;
 }
 .pq-lab-question__set .pq-lab-opt:hover {
-  background: rgba(43, 29, 14, 0.05);
+  background: color-mix(in srgb, var(--pq-ink) 5%, transparent);
 }
 .pq-lab-question__set .pq-lab-opt:has(input:checked) {
   border-color: var(--pq-forest);
-  background: rgba(47, 107, 58, 0.08);
+  background: color-mix(in srgb, var(--pq-forest) 8%, transparent);
 }
 .pq-lab-question__set .pq-lab-opt:has(input:disabled) {
   cursor: default;
@@ -399,7 +400,7 @@
   padding: 10px 12px;
   border-radius: 10px;
   border: 1.5px dashed var(--pq-gold-line);
-  background: rgba(227, 163, 59, 0.14);
+  background: color-mix(in srgb, var(--pq-gold) 14%, transparent);
   font-size: 14px;
   line-height: 1.5;
 }
@@ -407,7 +408,7 @@
   padding: 12px 14px;
   border-radius: 12px;
   border-left: 4px solid var(--pq-forest);
-  background: rgba(47, 107, 58, 0.08);
+  background: color-mix(in srgb, var(--pq-forest) 8%, transparent);
   font-size: 14.5px;
   line-height: 1.6;
 }

@@ -5,31 +5,20 @@
  *       用 transform 定位，这里只管外观。所有规则挂在 .pq-root 下。
  * ============================================================ */
 
-/* ---------- 地图区域与工具条 ---------- */
+/* ---------- 地图区域与工具条（工具条的木 / 钢表面与钢板按钮在 chrome.css） ---------- */
 .pq-map {
   overflow: hidden;
-  background: #8fcbd6;
+  background: var(--pq-map-sea); /* 深海色（token --pq-map-sea）：与 SVG 浮雕的海面同色，总览留白处不突兀 */
 }
 .pq-map__bar {
   position: absolute;
-  top: 16px;
-  left: 20px;
+  top: 14px;
+  left: 16px;
   z-index: 6;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 0;
-}
-.pq-map__bar .pq-btn {
-  background: rgba(243, 231, 201, 0.92);
-  border-color: var(--pq-gold-line);
-  color: var(--pq-ink);
-  box-shadow: 0 4px 12px rgba(43, 29, 14, 0.14);
-}
-.pq-map__bar .pq-btn[aria-pressed="true"] {
-  background: var(--pq-forest);
-  border-color: var(--pq-forest);
-  color: #fff8e8;
 }
 
 /* ---------- 视口：拖拽 / 滚轮卷动；touch-action:none 让指针事件接管触摸 ---------- */
@@ -69,6 +58,43 @@
   to { transform: translateX(36px); }
 }
 
+/* ---------- SVG 浮雕降级（#69）的「生命感」：河面高光流动、篝火摇曳、炊烟上升、灯塔光束扫动 ----------
+   全部是 CSS 动画：动效减弱（系统偏好或用户开关）时 base.css 关掉全部动画，浮雕本身（面、色阶、阴影）仍完整。 */
+.pq-relief__river-highlight {
+  animation: pq-river-flow 3.2s linear infinite;
+}
+@keyframes pq-river-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -360; } /* 短划周期 70 + 110 = 180，两周期无缝 */
+}
+.pq-relief__flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: pq-flame-flicker 0.9s ease-in-out infinite alternate;
+}
+@keyframes pq-flame-flicker {
+  from { transform: scale(1, 1) skewX(0deg); }
+  to { transform: scale(0.9, 1.1) skewX(-5deg); }
+}
+.pq-relief__smoke {
+  transform-box: fill-box;
+  animation: pq-smoke-rise 4s ease-out infinite;
+}
+@keyframes pq-smoke-rise {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  20% { opacity: 0.5; }
+  100% { transform: translateY(-72px) scale(1.5); opacity: 0; }
+}
+.pq-relief__beam {
+  transform-box: fill-box;
+  transform-origin: 0% 50%; /* 楔尖 = 灯室 */
+  animation: pq-beam-sweep 7s ease-in-out infinite alternate;
+}
+@keyframes pq-beam-sweep {
+  from { transform: rotate(-38deg); }
+  to { transform: rotate(38deg); }
+}
+
 /* ---------- 关卡节点叠层（HTML，不随大陆缩放） ---------- */
 .pq-map__nodes {
   position: absolute;
@@ -88,18 +114,18 @@
   padding: 8px 16px 8px 8px;
   border: 2px solid var(--pq-accent);
   border-radius: 16px;
-  background: rgba(243, 231, 201, 0.94);
+  background: color-mix(in srgb, var(--pq-parchment) 94%, transparent);
   color: var(--pq-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 8px 20px rgba(43, 29, 14, 0.22);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--pq-ink) 22%, transparent);
   transition: box-shadow 0.15s ease, background 0.15s ease;
   will-change: transform;
 }
 .pq-node:hover {
-  background: #fff;
-  box-shadow: 0 10px 26px rgba(43, 29, 14, 0.3);
+  background: var(--pq-white);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--pq-ink) 30%, transparent);
 }
 .pq-node__badge {
   position: relative;
@@ -111,9 +137,9 @@
   height: 46px;
   border-radius: 50%;
   background: var(--pq-accent);
-  color: #fff8e8;
+  color: var(--pq-cream);
   border: 2px solid var(--pq-ink);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--pq-white) 35%, transparent);
 }
 .pq-node__icon,
 .pq-node__lock {
@@ -133,7 +159,7 @@
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: var(--pq-accent);
+  color: var(--pq-accent-ink);
 }
 .pq-node__title {
   font-size: 15px;
@@ -148,7 +174,7 @@
 .pq-node__star {
   width: 15px;
   height: 15px;
-  color: rgba(43, 29, 14, 0.28);
+  color: color-mix(in srgb, var(--pq-ink) 28%, transparent);
 }
 .pq-node__star[data-pq-star="on"] {
   color: var(--pq-gold);
@@ -162,19 +188,19 @@
 /* 四态 */
 .pq-node.is-locked {
   border-style: dashed;
-  border-color: rgba(43, 29, 14, 0.4);
-  background: rgba(243, 231, 201, 0.8);
+  border-color: color-mix(in srgb, var(--pq-ink) 40%, transparent);
+  background: color-mix(in srgb, var(--pq-parchment) 80%, transparent);
   box-shadow: none;
   cursor: not-allowed;
 }
 .pq-node.is-locked:hover {
-  background: rgba(243, 231, 201, 0.8);
+  background: color-mix(in srgb, var(--pq-parchment) 80%, transparent);
   box-shadow: none;
 }
 .pq-node.is-locked .pq-node__badge {
-  background: rgba(43, 29, 14, 0.12);
+  background: color-mix(in srgb, var(--pq-ink) 12%, transparent);
   color: var(--pq-ink-soft);
-  border-color: rgba(43, 29, 14, 0.4);
+  border-color: color-mix(in srgb, var(--pq-ink) 40%, transparent);
   box-shadow: none;
 }
 .pq-node.is-locked .pq-node__icon {
@@ -190,15 +216,15 @@
   animation: pq-node-pulse 1.8s ease-in-out infinite;
 }
 @keyframes pq-node-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(227, 163, 59, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.35); }
-  50% { box-shadow: 0 0 0 12px rgba(227, 163, 59, 0), inset 0 2px 0 rgba(255, 255, 255, 0.35); }
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pq-gold) 55%, transparent), inset 0 2px 0 color-mix(in srgb, var(--pq-white) 35%, transparent); }
+  50% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--pq-gold) 0%, transparent), inset 0 2px 0 color-mix(in srgb, var(--pq-white) 35%, transparent); }
 }
 .pq-node.is-cleared {
-  background: #fff;
+  background: var(--pq-white);
 }
 .pq-node.is-mastered {
   border-color: var(--pq-gold);
-  box-shadow: 0 0 0 3px rgba(227, 163, 59, 0.35), 0 8px 20px rgba(43, 29, 14, 0.22);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pq-gold) 35%, transparent), 0 8px 20px color-mix(in srgb, var(--pq-ink) 22%, transparent);
 }
 
 /* 远景（总览 / 进图动画前半段）：节点收成徽章、化身缩小，避免互相遮挡 */
@@ -256,7 +282,7 @@
   max-width: 80%;
   padding: 8px 16px;
   border-radius: 999px;
-  background: rgba(43, 29, 14, 0.86);
+  background: color-mix(in srgb, var(--pq-ink) 86%, transparent);
   color: var(--pq-parchment);
   font-size: 14px;
   white-space: nowrap;
@@ -274,7 +300,7 @@
   border-color: var(--pq-accent, var(--pq-gold));
 }
 .pq-level__eyebrow {
-  color: var(--pq-accent);
+  color: var(--pq-accent-ink);
   font-weight: 700;
   letter-spacing: 0.08em;
 }
@@ -309,7 +335,7 @@
   padding: 12px 14px;
   border: 1px solid var(--pq-gold-line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
 }
 .pq-level__action-text {
   display: flex;
@@ -346,7 +372,7 @@
   aspect-ratio: 16 / 9;
   border: 0;
   border-radius: 12px;
-  background: #1a1410;
+  background: var(--pq-frame-dark);
 }
 .pq-root p.pq-deck__note {
   font-size: 14px;

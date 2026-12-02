@@ -33,7 +33,7 @@
   padding: 4px 14px 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
   font-size: 17px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -82,8 +82,8 @@
   padding: 14px 16px 12px;
   border-radius: var(--pq-radius);
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.5);
-  box-shadow: 0 6px 18px rgba(43, 29, 14, 0.08);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--pq-ink) 8%, transparent);
 }
 .pq-shop__item > .pq-shop__icon {
   width: 40px;
@@ -146,7 +146,7 @@
   white-space: nowrap;
 }
 .pq-shop__tag.is-assisted {
-  color: var(--pq-camp);
+  color: var(--pq-camp-ink);
 }
 .pq-shop__tag.is-worn,
 .pq-shop__tag.is-armed {
@@ -178,7 +178,7 @@
 
 /* ---------- 货架：即将开放 ---------- */
 .pq-shop__item.is-shelf {
-  background: rgba(243, 231, 201, 0.35);
+  background: color-mix(in srgb, var(--pq-parchment) 35%, transparent);
   border-style: dashed;
   box-shadow: none;
 }

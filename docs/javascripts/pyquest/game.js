@@ -15,6 +15,12 @@
  *   - 动效：archive.settings.reducedMotion 变化后调用 game.applyMotion()。
  *   - 地图：this.show("showMap", …) 已建好区域与「返回主菜单」，
  *     T03 通过 hooks.after("showMap", fn(game)) 渲染并移除 [data-pq-placeholder]。
+ *   - UI v2（#75）：表面外观全在 stylesheets/pyquest/chrome.css（木 / 钢 chrome 框、卷轴标题牌、
+ *     羊皮纸面、钢板图标按钮、空态插画）。本文件只加两处标记：showMap 在全部 after 钩子跑完后把
+ *     [data-pq-*-entry] 入口按钮包进 div.pq-icon-plate（图标是按钮的兄弟）；mount() 用观察器给
+ *     .pq-loading / .pq-trial__empty / .pq-drops__empty / .pq-beat__placeholder 加 .pq-state 与
+ *     --pq-state-art（PyQuestArt 图标 data URL）——其它模块的占位元素（.pq-loading / .pq-trial__empty /
+ *     .pq-drops__empty / .pq-beat__placeholder / 课程旅程加载失败的 .pq-alert）不用自己处理。
  * ============================================================ */
 (function () {
   "use strict";
@@ -63,6 +69,13 @@
       }
     });
     this.detachObserver.observe(document.documentElement, { childList: true, subtree: true });
+    // UI v2（#75）：各模块异步插入的加载 / 空态占位由观察器补插画（幂等；只在子树增删时触发）
+    this.stateObserver = new MutationObserver(function () {
+      decorateStates(self.screen);
+      decorateStates(self.modalHost);
+    });
+    this.stateObserver.observe(this.screen, { childList: true, subtree: true });
+    this.stateObserver.observe(this.modalHost, { childList: true, subtree: true });
     this.state = Core.loadArchive();
     if (window.PyQuestArt) window.PyQuestArt.decorateTitlebar(this.root); // 标题栏线稿占位 → 贴纸图标（#52）
     this.renderHud();
@@ -75,6 +88,7 @@
   Game.prototype.destroy = function () {
     this.token++;
     if (this.detachObserver) { this.detachObserver.disconnect(); this.detachObserver = null; }
+    if (this.stateObserver) { this.stateObserver.disconnect(); this.stateObserver = null; }
     window.removeEventListener("resize", this.onResize);
     document.removeEventListener("fullscreenchange", this.onFullscreenChange);
     this.settingsBtn.removeEventListener("click", this.onSettingsClick);
@@ -237,6 +251,7 @@
     section.appendChild(bar);
     section.appendChild(placeholder);
     Core.hooks.runAfter("showMap", this);
+    decorateMapBar(bar); // 各模块的入口都追加完之后，再包成钢板图标按钮（#75）
     return section;
   };
 
@@ -511,6 +526,64 @@
     if (isNaN(d.getTime())) return String(iso);
     var pad = function (n) { return (n < 10 ? "0" : "") + n; };
     return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  /* ---------- UI v2（#75）：空态 / 加载态插画、地图工具条钢板图标按钮 ----------
+   * 插画来自 PyQuestArt 贴纸图标（单一美术来源），以 data URL 写进 --pq-state-art，
+   * 样式在 chrome.css（.pq-state：图标 + 地区色光晕）。各模块（journey / trial / drop）的
+   * 占位元素由 mount() 里的观察器补上，它们自己不用知道。 */
+  var STATE_ART = [
+    { sel: ".pq-loading", icon: "hourglass", live: true },
+    { sel: ".pq-trial__empty", icon: "phantom" },
+    { sel: ".pq-drops__empty", icon: "scroll" },
+    { sel: ".pq-beat__placeholder", icon: "lab" },
+    { sel: "[data-pq-journey-state='error'] > .pq-alert", icon: "phantom" },
+  ];
+  var PLATE_ART = { "data-pq-shop-entry": "coin", "data-pq-hall-entry": "tier-master", "data-pq-labs-entry": "lab", "data-pq-drops-entry": "scroll" };
+
+  // 地区色：课程旅程的 section 自带 --pq-accent；试炼 / 裂隙的 section 没有，按当前关卡的地区补上，插画光晕才是地区色的
+  function regionAccent() {
+    var active = window.PyQuestGame && window.PyQuestGame.active;
+    var id = active && active.state && active.state.levelId;
+    var region = window.PyQuestCampaign && id ? window.PyQuestCampaign.regionOf(id) : null;
+    return region && region.accent ? region.accent : null;
+  }
+
+  function decorateStates(root) {
+    var art = window.PyQuestArt;
+    if (!root || !art || typeof art.iconUrl !== "function") return;
+    STATE_ART.forEach(function (item) {
+      Array.prototype.forEach.call(root.querySelectorAll(item.sel), function (el) {
+        if (el.hasAttribute("data-pq-state-art")) return;
+        var url = art.iconUrl(item.icon);
+        if (!url) return;
+        el.setAttribute("data-pq-state-art", item.icon);
+        el.classList.add("pq-state");
+        el.style.setProperty("--pq-state-art", 'url("' + url + '")');
+        var accent = regionAccent();
+        if (accent && getComputedStyle(el).getPropertyValue("--pq-accent").trim() !== accent) el.style.setProperty("--pq-accent", accent);
+        if (item.live && !el.hasAttribute("role")) el.setAttribute("role", "status"); // 加载文案礼貌播报
+      });
+    });
+  }
+
+  // 入口按钮（集市 / 荣耀殿堂 / 实验室 / 待领取）包进 .pq-icon-plate：贴纸图标坐在深钢板上，按钮是下方的标签牌。
+  // 图标是按钮的兄弟而不是后代——.pq-map__bar .pq-btn .pq-icon 仍是「返回主菜单 · 总览」两枚（#52 契约）。
+  function decorateMapBar(bar) {
+    var art = window.PyQuestArt;
+    if (!bar || !art) return;
+    Object.keys(PLATE_ART).forEach(function (attr) {
+      var btn = bar.querySelector("[" + attr + "]");
+      if (!btn || (btn.parentElement && btn.parentElement.classList.contains("pq-icon-plate"))) return;
+      var plate = Core.element("div", "pq-icon-plate");
+      plate.setAttribute("data-pq-plate", PLATE_ART[attr]);
+      bar.insertBefore(plate, btn);
+      plate.appendChild(art.icon(PLATE_ART[attr], "pq-icon-plate__art"));
+      plate.appendChild(btn);
+      plate.addEventListener("click", function (event) { // 点在图标上也算点按钮（图标对指针透明，事件落在钢板上）
+        if (!btn.contains(event.target)) btn.click();
+      });
+    });
   }
 
   /* ---------- 入口 ---------- */

@@ -21,7 +21,7 @@
   var jsRoot = me ? new URL("./", me.src).href : "";          // .../javascripts/
   var siteRoot = jsRoot ? new URL("../", jsRoot).href : "";   // 站点根（含子路径）
 
-  var VER = "14"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增
+  var VER = "15"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增（合入 #75 后两边同为 14，再进一位避免旧缓存）
 
   /* 有序样式表：后出现的可以覆盖先出现的 */
   var STYLES = [
@@ -40,6 +40,7 @@
     "stylesheets/pyquest/rift.css",
     "stylesheets/pyquest/achievements.css",
     "stylesheets/pyquest/skin.css",
+    "stylesheets/pyquest/chrome.css",
     "stylesheets/pyquest/native-rag.css",
   ];
 

@@ -482,3 +482,170 @@ def test_reduced_motion_pans_instantly_to_frontier(pyquest_page: Page, pyquest_u
     settled = read_view(pyquest_page)
     pyquest_page.wait_for_timeout(500)
     assert read_view(pyquest_page) == settled and settled[2] < 0.5
+    # 动效减弱时 SVG 浮雕仍是完整的一张静态图：分层齐全，且大陆上没有任何动画在跑（河光 / 炊烟 / 光束全部静止）
+    assert RELIEF_KINDS <= set(attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief]", "data-pq-relief"))
+    assert pyquest_page.locator(CONTINENT).evaluate("svg => svg.getAnimations({ subtree: true }).length") == 0
+
+
+# ---------------------------------------------------------------- SVG 浮雕降级（#69：WebGL 不可用）
+
+# WebGL 关闭：HTMLCanvasElement.getContext 对 webgl* 一律返回 null（与 test_11 同一口径，走 SVG 路径）
+NO_WEBGL = """
+(() => {
+  const orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+    if (typeof type === "string" && /^webgl/i.test(type)) return null;
+    return orig.call(this, type, ...args);
+  };
+})();
+"""
+SHOTS = Path(__file__).resolve().parents[2] / "test-results" / "screenshots"
+CONTINENT = f"{GAME} svg.pq-map__continent"
+RELIEF_KINDS = {"sea", "land", "cliff", "hills", "forest", "river", "road", "props", "vignette"}
+REGION_KEYS = ("camp", "forge", "crown", "harbor", "fort", "spire", "lair", "triumph")
+
+
+def start_game_without_webgl(page: Page, pyquest_url: str) -> None:
+    page.add_init_script(NO_WEBGL)
+    start_game(page, pyquest_url)
+    expect(page.locator(f"{GAME} .pq-map canvas")).to_have_count(0)
+    expect(page.locator(CONTINENT)).to_be_visible()
+
+
+def attribute_values(page: Page, selector: str, attribute: str) -> list[str]:
+    return page.evaluate("([selector, attribute]) => [...document.querySelectorAll(selector)].map(el => el.getAttribute(attribute))", [selector, attribute])
+
+
+def test_webgl_off_shows_relief_continent_with_eight_region_landmarks(pyquest_page: Page, pyquest_url: str) -> None:
+    """WebGL 关闭：SVG 大陆是羊皮纸浮雕图而不是扁平贴纸——海有浅→深色阶与岸线泡沫、陆地有沙滩与崖面、
+    丘陵有向阳面 / 背光面与雪帽、树冠成林且带暗部与接触阴影、河有河岸与高光、路有木桥与橙色脚印串、
+    8 座地区地标各带墨线与 2–3 色阶、外加暗角。全部标记是 data-pq-*。"""
+    start_game_without_webgl(pyquest_page, pyquest_url)
+    kinds = set(attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief]", "data-pq-relief"))
+    assert RELIEF_KINDS <= kinds, f"浮雕层缺项：{sorted(RELIEF_KINDS - kinds)}"
+
+    props = attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief='props'] [data-pq-prop]", "data-pq-prop")
+    assert len(props) >= 8 and set(REGION_KEYS) <= set(props), f"8 座地区地标缺一不可，实际 {props}"
+    tones = pyquest_page.evaluate(
+        """selector => [...document.querySelectorAll(selector)].map(g => {
+            const els = [...g.querySelectorAll('*')];
+            const strokes = new Set(els.map(el => el.getAttribute('stroke')).filter(v => v && v !== 'none'));
+            const fills = new Set(els.map(el => el.getAttribute('fill')).filter(v => v && v !== 'none'));
+            return { strokes: strokes.size, fills: fills.size };
+        })""",
+        f"{CONTINENT} [data-pq-relief='props'] [data-pq-prop]",
+    )
+    assert all(t["strokes"] >= 1 and t["fills"] >= 2 for t in tones), f"每座地标都要墨线描边 + ≥2 色阶：{tones}"
+
+    hills = f"{CONTINENT} [data-pq-relief='hills']"
+    assert len(attribute_values(pyquest_page, f"{hills} [data-pq-face='lit']", "data-pq-face")) >= 10
+    assert len(attribute_values(pyquest_page, f"{hills} [data-pq-face='shade']", "data-pq-face")) >= 10
+    assert len(attribute_values(pyquest_page, f"{hills} [data-pq-snow]", "data-pq-snow")) >= 3, "高处的山脊有雪帽"
+    assert len(attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief='cliff'] [data-pq-face='cliff']", "data-pq-face")) >= 3, "海岸与台地边缘有崖面"
+
+    forest = f"{CONTINENT} [data-pq-relief='forest']"
+    trees = attribute_values(pyquest_page, f"{forest} [data-pq-tree]", "data-pq-tree")
+    assert len(trees) >= 60 and set(trees) >= {"round", "pine"}
+    shadows = pyquest_page.locator(f"{forest} [data-pq-shadow='trees']")
+    expect(shadows).to_have_count(1)
+    assert shadows.evaluate("el => (el.getAttribute('d').match(/M/g) || []).length") >= len(trees), "每棵树都有接触阴影（整片林子合成一条路径）"
+
+    assert set(attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief='river'] [data-pq-river]", "data-pq-river")) >= {"bank", "water", "highlight"}
+    assert len(attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief='road'] [data-pq-bridge]", "data-pq-bridge")) >= 2, "道路过河处有木桥"
+    trail = pyquest_page.locator(f"{CONTINENT} [data-pq-trail]")
+    expect(trail).to_have_count(1)
+    dash = trail.evaluate("el => el.getAttribute('stroke-dasharray').split(/[ ,]+/).map(Number)")
+    assert dash[0] <= 1 and dash[1] >= 20 and trail.evaluate("el => el.getAttribute('stroke-linecap')") == "round", "脚印串是圆点（0 长短划 + 圆帽）"
+    assert pyquest_page.locator(f"{CONTINENT} [data-pq-relief='sea'] [data-pq-foam]").count() >= 1, "海岸有泡沫线"
+
+
+def test_webgl_off_keeps_nodes_clickable_projected_and_map_operable(pyquest_page: Page, pyquest_url: str) -> None:
+    """WebGL 关闭：16 个节点照旧按视图契约投影（脚下的点 = 舞台像素 ((wx − x)·scale, (wy − y)·scale)）且全部可点；
+    拖拽 / 总览 / 键盘（Tab → Enter 开面板 → Esc 归还焦点）行为不变。"""
+    pyquest_page.add_init_script(NO_WEBGL)  # init script 只对此后的导航生效：先注入，再进图
+    import_fixture_and_continue(pyquest_page, pyquest_url, "archive-w01-w08-done.json")
+    page = pyquest_page
+    region = page.get_by_role("region", name="地图", exact=True)
+    expect(page.locator(CONTINENT)).to_be_visible()
+    assert page.locator(f"{GAME} .pq-map canvas").count() == 0
+    assert region.locator(".pq-node").count() == 16
+
+    x, y, scale = wait_view_settled(page)
+    stage = page.locator(f"{GAME} .pq-stage").bounding_box()
+    assert stage is not None
+    k = stage["width"] / 1600  # 舞台 1600×900 逻辑坐标被 CSS 缩放到视口
+    for level_id, (wx, wy) in page.evaluate("PyQuestCampaign.LEVELS.map(l => [l.id, l.coordinate])"):
+        box = node(page, level_id).bounding_box()
+        assert box is not None
+        assert abs(box["x"] + box["width"] / 2 - (stage["x"] + (wx - x) * scale * k)) <= 2, level_id
+        assert abs(box["y"] + box["height"] - (stage["y"] + ((wy - y) * scale - 44) * k)) <= 2, f"{level_id} 卡片悬在锚点上方 44px"
+
+    box = viewport_box(page)
+    start_x, start_y = box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.3
+    page.mouse.move(start_x, start_y)
+    page.mouse.down()
+    page.mouse.move(start_x, start_y + 120, steps=6)
+    page.mouse.up()
+    assert read_view(page)[1] < y, "向下拖拽：镜头上移"
+
+    region.get_by_role("button", name="总览", exact=True).click()
+    wait_view_settled(page)
+    hit = page.evaluate(
+        """selector => [...document.querySelectorAll(selector)].map(el => {
+            const r = el.getBoundingClientRect();
+            const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+            return !!hit && (hit === el || el.contains(hit));
+        })""",
+        f"{GAME} .pq-node",
+    )
+    assert all(hit), f"总览中 16 个节点都必须能接收点击，实际 {hit}"
+    node(page, "w01").click()
+    expect(page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(node(page, "w01")).to_be_focused()
+    page.keyboard.press("Tab")
+    focused = page.evaluate("document.activeElement && document.activeElement.getAttribute('data-pq-level')")
+    assert focused == "w02", "Tab 从 W01 移到下一个关卡"
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("dialog", name="W02 · 环境与工具链", exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(node(page, "w02")).to_be_focused()
+
+
+def test_continent_svg_builds_within_budget(pyquest_page: Page, pyquest_url: str) -> None:
+    """浮雕图必须在低端机上便宜：buildContinentSvg 在测试机上 < 150 ms，元素数有上限（不用逐元素滤镜）。"""
+    open_game(pyquest_page, pyquest_url)
+    result = pyquest_page.evaluate(
+        """() => { const times = []; let el = null;
+            for (let i = 0; i < 3; i++) { const t0 = performance.now(); el = PyQuestMap.buildContinentSvg(document); times.push(performance.now() - t0); }
+            return { min: Math.min(...times), elements: el.querySelectorAll('*').length,
+                     filters: el.querySelectorAll('filter, feDropShadow, feGaussianBlur').length }; }"""
+    )
+    assert result["min"] < 150, f"buildContinentSvg 耗时 {result['min']:.1f} ms"
+    assert result["elements"] < 6000, f"SVG 元素过多：{result['elements']}"
+    assert result["filters"] == 0, "浮雕靠面与色阶画出来，不用逐元素滤镜"
+
+
+@pytest.mark.parametrize(("width", "height"), [(1920, 1080), (390, 844)])
+def test_relief_screenshots_without_webgl_have_no_horizontal_overflow(pyquest_page: Page, pyquest_url: str, width: int, height: int) -> None:
+    """WebGL 关闭的浮雕地图截图（细节 + 总览）落到 test-results/screenshots/relief/；两档都无横向溢出。
+    单独放一个子目录：test_20 的三视口基准截图断言 <宽>x<高>/ 里只有它自己的十张图。"""
+    pyquest_page.set_viewport_size({"width": width, "height": height})
+    page = pyquest_page
+    page.add_init_script(NO_WEBGL)
+    import_fixture_and_continue(page, pyquest_url, "archive-w01-w08-done.json")
+    assert page.locator(f"{GAME} .pq-map canvas").count() == 0
+    expect(page.locator(CONTINENT)).to_be_visible()
+    out = SHOTS / "relief"
+    out.mkdir(parents=True, exist_ok=True)
+
+    def shot(name: str) -> None:
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"{name} 横向溢出"
+        page.screenshot(path=str(out / f"map-relief-{width}x{height}-{name}.png"))
+
+    wait_view_settled(page)
+    shot("detail")
+    page.get_by_role("button", name="总览", exact=True).click()
+    wait_view_settled(page)
+    shot("overview")

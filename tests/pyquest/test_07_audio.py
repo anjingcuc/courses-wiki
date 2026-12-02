@@ -171,14 +171,18 @@ def test_every_sfx_and_region_layer_runs_cleanly(pyquest_page: Page, pyquest_url
     )
     assert all(delta > 0 for _, delta in silent), f"未合成声源的音效：{[n for n, d in silent if d <= 0]}"
 
-    # 每个地区停留 300ms：调度器至少跑一轮（鸟鸣 / 铃音在首个 tick 发声，浪 / 风持续发声），再切换做交叉淡出
+    # 每个地区等到调度器真的建出声源为止（鸟鸣 / 铃音在首个 tick 发声，浪 / 风持续发声），上限 3 s：
+    # 固定 300 ms 在机器高负载下会让首个 tick 落到窗口之外，造成假失败
     result = pyquest_page.evaluate(
         """async regions => {
             const A = window.PyQuestAudio; const errors = []; const seen = []; const deltas = [];
             for (const r of regions) {
               const before = window.__pqAudioNodes;
               try { A.setAmbient(r); seen.push(A.region); } catch (e) { errors.push(r + ': ' + e.message); }
-              await new Promise(res => setTimeout(res, 300));
+              const deadline = performance.now() + 3000;
+              while (window.__pqAudioNodes <= before && performance.now() < deadline) {
+                await new Promise(res => setTimeout(res, 50));
+              }
               deltas.push([r, window.__pqAudioNodes - before]);
             }
             try { A.setAmbient(null); } catch (e) { errors.push('null: ' + e.message); }

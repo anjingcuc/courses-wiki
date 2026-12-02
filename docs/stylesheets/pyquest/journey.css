@@ -19,7 +19,7 @@
   gap: 28px;
   padding: 20px var(--pq-journey-pad) 16px;
   border-bottom: 1px solid var(--pq-gold-line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pq-white) 40%, transparent), transparent);
 }
 .pq-journey__heading {
   min-width: 0;
@@ -33,7 +33,7 @@
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: var(--pq-accent);
+  color: var(--pq-accent-ink);
 }
 .pq-root h2.pq-journey__title {
   font-size: 28px;
@@ -51,10 +51,11 @@
   color: var(--pq-ink-soft);
   white-space: nowrap;
 }
+/* 完成徽章 / 选中的课件 tab：地区色描边 + 淡色底 + 压暗的地区色字（羊皮纸上达 AA） */
 .pq-journey__done.is-done {
   border-color: var(--pq-accent);
-  background: var(--pq-accent);
-  color: #fff8e8;
+  background: color-mix(in srgb, var(--pq-accent) 18%, var(--pq-parchment));
+  color: var(--pq-accent-ink);
 }
 
 .pq-journey__progress {
@@ -64,26 +65,34 @@
   height: 26px;
   border-radius: 999px;
   border: 1.5px solid var(--pq-ink);
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
   overflow: hidden;
 }
 .pq-journey__progress-fill {
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  background: linear-gradient(90deg, var(--pq-accent), color-mix(in srgb, var(--pq-accent) 70%, #fff));
+  background: linear-gradient(90deg, var(--pq-accent), color-mix(in srgb, var(--pq-accent) 70%, var(--pq-white)));
   transition: width 0.35s ease;
 }
+/* 进度文字坐在自己的羊皮纸小牌上：不论进度条填到哪种地区色，墨字对比都不变 */
 .pq-journey__progress-text {
   position: absolute;
-  inset: 0;
-  display: flex;
+  left: 50%;
+  top: 2px;
+  bottom: 2px;
+  transform: translateX(-50%);
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
+  padding: 0 10px;
+  border-radius: var(--pq-radius-pill);
+  background: var(--pq-parchment);
+  box-shadow: 0 0 0 1px var(--pq-gold-line);
   font-size: 14px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--pq-ink);
+  white-space: nowrap;
 }
 
 .pq-journey__actions {
@@ -106,7 +115,7 @@
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--pq-ink);
-  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--pq-white) 55%, transparent);
   color: var(--pq-ink);
   font: inherit;
   font-size: 14px;
@@ -114,9 +123,9 @@
   cursor: pointer;
 }
 .pq-journey__tab[aria-selected="true"] {
-  background: var(--pq-accent);
+  background: color-mix(in srgb, var(--pq-accent) 18%, var(--pq-parchment));
   border-color: var(--pq-accent);
-  color: #fff8e8;
+  color: var(--pq-accent-ink);
 }
 
 /* ---------- 正文：一次一拍 ---------- */
@@ -136,14 +145,11 @@
   padding: 28px 36px;
   border-radius: var(--pq-radius);
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.58);
-  box-shadow: 0 10px 28px rgba(43, 29, 14, 0.12);
+  background: color-mix(in srgb, var(--pq-white) 58%, transparent);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--pq-ink) 12%, transparent);
   animation: pq-beat-in 0.35s ease-out both;
 }
-.pq-beat:focus-visible {
-  outline: 3px solid var(--pq-gold);
-  outline-offset: 3px;
-}
+/* 节拍卡是羊皮纸面（chrome.css）；键盘焦点环来自 base.css 的 .pq-root :focus-visible（3px 金环） */
 @keyframes pq-beat-in {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
@@ -172,7 +178,7 @@
 .pq-inline-code {
   padding: 0 6px;
   border-radius: 6px;
-  background: rgba(43, 29, 14, 0.08);
+  background: color-mix(in srgb, var(--pq-ink) 8%, transparent);
   font-family: var(--pq-font-mono);
   font-size: 0.92em;
 }
@@ -181,8 +187,8 @@
   padding: 18px 22px;
   border-radius: 12px;
   border: 1px solid var(--pq-gold-line);
-  background: #1f1a14;
-  color: #f3e7c9;
+  background: var(--pq-code-bg);
+  color: var(--pq-parchment);
   font-size: 17px;
   line-height: 1.6;
   white-space: pre;
@@ -205,7 +211,7 @@
   height: 112px;
   border-radius: 50%;
   border: 1.5px solid var(--pq-ink);
-  background: radial-gradient(circle at 50% 35%, #fff, color-mix(in srgb, var(--pq-accent) 35%, #fff));
+  background: radial-gradient(circle at 50% 35%, var(--pq-white), color-mix(in srgb, var(--pq-accent) 35%, var(--pq-white)));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -219,7 +225,7 @@
   padding: 20px 26px;
   border-radius: 16px;
   border: 1px solid var(--pq-gold-line);
-  background: #fff;
+  background: var(--pq-white);
 }
 .pq-beat__bubble::before {
   content: "";
@@ -228,7 +234,7 @@
   top: 40px;
   width: 18px;
   height: 18px;
-  background: #fff;
+  background: var(--pq-white);
   border-left: 1px solid var(--pq-gold-line);
   border-bottom: 1px solid var(--pq-gold-line);
   transform: rotate(45deg);
@@ -238,7 +244,7 @@
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: var(--pq-accent);
+  color: var(--pq-accent-ink);
 }
 .pq-root p.pq-beat__text {
   font-size: 22px;
@@ -258,7 +264,7 @@
   max-height: 560px;
   border: 0;
   border-radius: 12px;
-  background: #1a1410;
+  background: var(--pq-frame-dark);
 }
 .pq-root p.pq-beat__hint {
   color: var(--pq-ink-soft);
@@ -288,7 +294,7 @@
   padding: 12px 16px;
   border-radius: 12px;
   border: 1.5px solid var(--pq-ink);
-  background: rgba(255, 255, 255, 0.7);
+  background: color-mix(in srgb, var(--pq-white) 70%, transparent);
   color: var(--pq-ink);
   font: inherit;
   font-size: 18px;
@@ -298,8 +304,8 @@
   transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
 }
 .pq-beat__opt:hover:not([disabled]) {
-  background: #fff;
-  box-shadow: 0 4px 12px rgba(43, 29, 14, 0.12);
+  background: var(--pq-white);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--pq-ink) 12%, transparent);
 }
 .pq-beat__opt[disabled] {
   cursor: default;
@@ -319,32 +325,32 @@
 }
 .pq-beat__opt.is-chosen {
   border-width: 2.5px;
-  background: #fff;
+  background: var(--pq-white);
 }
 .pq-beat__opt.is-correct {
   border-color: var(--pq-forest);
-  background: rgba(47, 107, 58, 0.12);
+  background: color-mix(in srgb, var(--pq-forest) 12%, transparent);
 }
 .pq-beat__opt.is-correct .pq-beat__opt-key {
   border-color: var(--pq-forest);
   background: var(--pq-forest);
-  color: #fff8e8;
+  color: var(--pq-cream);
 }
 .pq-beat__opt.is-wrong {
   border-color: var(--pq-danger);
-  background: rgba(178, 58, 58, 0.1);
+  background: color-mix(in srgb, var(--pq-danger) 10%, transparent);
 }
 .pq-beat__opt.is-wrong .pq-beat__opt-key {
   border-color: var(--pq-danger);
   background: var(--pq-danger);
-  color: #fff;
+  color: var(--pq-white);
 }
 .pq-beat__feedback {
   margin-top: 16px;
   padding: 14px 18px;
   border-radius: 12px;
   border: 1px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.7);
+  background: color-mix(in srgb, var(--pq-white) 70%, transparent);
 }
 .pq-beat__feedback[hidden] {
   display: none;
@@ -372,8 +378,8 @@
 .pq-beat--fieldnote {
   border-color: var(--pq-gold);
   background:
-    repeating-linear-gradient(0deg, rgba(43, 29, 14, 0.035) 0 1px, transparent 1px 30px),
-    #fffdf5;
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--pq-ink) 3.5%, transparent) 0 1px, transparent 1px 30px),
+    var(--pq-paper);
 }
 .pq-root blockquote.pq-beat__quote {
   width: auto;
@@ -425,7 +431,7 @@
   color: var(--pq-ink-soft);
 }
 .pq-beat__context strong {
-  color: var(--pq-accent);
+  color: var(--pq-accent-ink);
 }
 
 /* ---------- 地区过场：强调色插画卡 ---------- */
@@ -446,8 +452,8 @@
   overflow: hidden;
   border: 1px solid var(--pq-gold-line);
   background:
-    radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--pq-accent) 55%, #2b1d0e), transparent 70%),
-    linear-gradient(180deg, color-mix(in srgb, var(--pq-accent) 45%, #fff) 0%, #f8f0de 100%);
+    radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--pq-accent) 55%, var(--pq-ink)), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--pq-accent) 45%, var(--pq-white)) 0%, var(--pq-parchment-light) 100%);
 }
 .pq-beat__art svg {
   position: absolute;
@@ -475,7 +481,7 @@
   padding: 20px;
   border-radius: 12px;
   border: 1.5px dashed var(--pq-ink);
-  background: rgba(43, 29, 14, 0.05);
+  background: color-mix(in srgb, var(--pq-ink) 5%, transparent);
   color: var(--pq-ink-soft);
 }
 .pq-beat__placeholder strong {
@@ -489,7 +495,7 @@
   padding: 18px 28px;
   border-radius: var(--pq-radius);
   border: 1.5px solid var(--pq-accent);
-  background: color-mix(in srgb, var(--pq-accent) 14%, #fff);
+  background: color-mix(in srgb, var(--pq-accent) 14%, var(--pq-white));
   text-align: center;
   animation: pq-beat-in 0.35s ease-out both;
 }
@@ -529,7 +535,7 @@
   inset: 7px;
   border-radius: 50%;
   border: 1.5px solid var(--pq-ink);
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--pq-white) 60%, transparent);
 }
 .pq-journey__tick.is-check::before {
   border-radius: 4px;

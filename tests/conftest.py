@@ -2,17 +2,50 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import os
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 import pytest
+from PIL import Image, ImageChops, ImageDraw, ImageStat
 
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 PREFIX = "/courses-wiki/"
+SCREENSHOTS = ROOT / "tests" / "game" / "screenshots"
+BASELINE_DIR = SCREENSHOTS / "baseline"
+DELIVERED_DIR = SCREENSHOTS / "delivered"
+
+# 截图比对容差：逐通道像素均方差（MSE，0–255 标度，RGB 三通道平均）。
+# 标定依据（同一台机器、同一夹具，1366×768，见 tests/game/test_visual_baseline.py）：
+#   - 同一构建两次采集：MSE = 0（字节级一致），任何非零偏差都来自渲染结果本身；
+#   - r185 重调光强后相对 r149 基线的残差：地图 10.8、Python 演示 5.4。残差来自色彩管线迁移本身
+#     （旧管线在 sRGB 数值空间做光照、高光逐通道裁剪发白；新管线线性空间计算后 sRGB 输出），不是观感回归；
+#   - 只按 π 倍标定而不做截图比对：地图 69.5、演示 61.1；完全不标定：地图 185.8、演示 61.1——都会被拒。
+#   阈值取残差的 ≈2.2 倍，既吸收字体回退等平台差异，又低于最小的人为错标定一个数量级。
+# 画布贴图漏标 sRGB 只让文字变淡，在整幅 MSE 里仅 +3，抓不住；由测试里的两条局部断言兜底。
+BASELINE_MSE_LIMIT = 24.0
+
+# objects.html 的 320 颗星尘与游戏地图的漂浮粒子都由 Math.random() 生成，每次加载不同；
+# 预置一个确定性的 PRNG（mulberry32），让同一夹具采集字节级一致。
+SEEDED_RANDOM_JS = """
+(() => {
+  let seed = 0x9e3779b9 >>> 0;
+  Math.random = function () {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+})();
+"""
+FROZEN_CLOCK_START = dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc)
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -102,3 +135,112 @@ def game_page(page, request):
     ]
     if critical and (report is None or not report.failed):
         pytest.fail("浏览器出现未处理错误：\n" + "\n".join(critical))
+
+
+@pytest.fixture
+def scene_page(game_page):
+    """在 game_page 之上固定三维场景的随机源：种子化 Math.random，视口 1366×768 已由 game_page 设定。"""
+    game_page.add_init_script(SEEDED_RANDOM_JS)
+    return game_page
+
+
+@pytest.fixture
+def frozen_scene_page(scene_page):
+    """冻结页面时钟：rAF、setTimeout、GSAP 只在 page.clock.run_for 时推进。
+
+    objects.html 的相机无输入时静止、动画纯帧计数驱动，冻结后画面是「已渲染帧数」的确定函数。
+    游戏地图不要用本夹具：Material 订阅 document$ 时的 setTimeout(boot, 0) 会被推迟到 run_for 才触发并重建游戏。
+    """
+    scene_page.clock.install(time=FROZEN_CLOCK_START)
+    scene_page.clock.pause_at(FROZEN_CLOCK_START + dt.timedelta(seconds=1))
+    return scene_page
+
+
+def mean_squared_error(current: bytes, reference: bytes, mask: Image.Image | None = None) -> float:
+    """逐通道像素均方差（0–255 标度），RGB 三通道平均；mask 为可选的 8 位区域掩码（255 参与统计）。"""
+    with Image.open(BytesIO(current)) as image:
+        actual = image.convert("RGB")
+    with Image.open(BytesIO(reference)) as image:
+        expected = image.convert("RGB")
+    assert actual.size == expected.size, f"截图尺寸不同：{actual.size} 与基线 {expected.size}"
+    difference = ImageChops.difference(actual, expected)
+    if mask is not None:
+        return sum(value * value for value in ImageStat.Stat(difference, mask=mask).rms) / 3
+    histogram = difference.histogram()
+    pixels = actual.size[0] * actual.size[1]
+    total = 0
+    for channel in range(3):
+        total += sum(value * value * count for value, count in enumerate(histogram[channel * 256 : (channel + 1) * 256]))
+    return total / (3 * pixels)
+
+
+def ring_mask(size: tuple[int, int], center: tuple[int, int], inner: int, outer: int) -> Image.Image:
+    """以 center 为圆心、半径 inner..outer 的圆环掩码，用于只统计光晕环区域。"""
+    mask = Image.new("L", size, 0)
+    draw = ImageDraw.Draw(mask)
+    cx, cy = center
+    draw.ellipse((cx - outer, cy - outer, cx + outer, cy + outer), fill=255)
+    draw.ellipse((cx - inner, cy - inner, cx + inner, cy + inner), fill=0)
+    return mask
+
+
+def darkest_luminance(shot: bytes, box: tuple[int, int, int, int]) -> float:
+    """区域內最暗像素的亮度（Rec.709），用来断言标签文字没有被色彩空间问题冲淡。"""
+    with Image.open(BytesIO(shot)) as image:
+        region = image.convert("RGB").crop(box)
+    raw = region.tobytes()
+    return min(0.2126 * raw[i] + 0.7152 * raw[i + 1] + 0.0722 * raw[i + 2] for i in range(0, len(raw), 3))
+
+
+class ScreenshotBaseline:
+    """固定机位截图与入库基线的像素比对；SCREENSHOT_RECORD=baseline|delivered 时把本次采集写入对应目录。"""
+
+    def assert_matches(self, name: str, shot: bytes, mask: Image.Image | None = None, limit: float = BASELINE_MSE_LIMIT) -> float:
+        record = os.environ.get("SCREENSHOT_RECORD")
+        if record == "baseline":
+            self._write(BASELINE_DIR, name, shot)
+        elif record == "delivered":
+            self._write(DELIVERED_DIR, name, shot)
+        reference = BASELINE_DIR / f"{name}.png"
+        if not reference.is_file():
+            pytest.fail(f"缺少基线 {reference.relative_to(ROOT)}；先在升级前用 SCREENSHOT_RECORD=baseline 采集并入库")
+        mse = mean_squared_error(shot, reference.read_bytes(), mask)
+        scope = "区域" if mask is not None else "整幅"
+        if mse > limit:
+            if mask is None:
+                self._write_diff(name, shot, reference.read_bytes())
+            pytest.fail(f"{name} 与基线{scope}偏差 MSE={mse:.2f} 超过容差 {limit}；差异图见 test-results/{name}-diff.png")
+        return mse
+
+    @staticmethod
+    def reference(name: str) -> bytes:
+        return (BASELINE_DIR / f"{name}.png").read_bytes()
+
+    @staticmethod
+    def darkest(shot: bytes, box: tuple[int, int, int, int]) -> float:
+        return darkest_luminance(shot, box)
+
+    @staticmethod
+    def ring_mask(center: tuple[int, int], inner: int, outer: int) -> Image.Image:
+        """1366×768 画面里以 center 为圆心、半径 inner..outer 的圆环掩码，用于只统计光晕环区域。"""
+        return ring_mask((1366, 768), center, inner, outer)
+
+    @staticmethod
+    def _write(directory: Path, name: str, shot: bytes) -> None:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / f"{name}.png").write_bytes(shot)
+
+    @staticmethod
+    def _write_diff(name: str, current: bytes, reference: bytes) -> None:
+        output = ROOT / "test-results"
+        output.mkdir(parents=True, exist_ok=True)
+        with Image.open(BytesIO(current)) as image:
+            actual = image.convert("RGB")
+        with Image.open(BytesIO(reference)) as image:
+            expected = image.convert("RGB")
+        ImageChops.difference(actual, expected).point(lambda value: min(255, value * 8)).save(output / f"{name}-diff.png")
+
+
+@pytest.fixture
+def baseline():
+    return ScreenshotBaseline()

@@ -1,1 +1,15 @@
 {% extends "base.html" %}
+
+{# 三维库 import map：必须出现在任何模块脚本之前，所以放在 <head> 的 extrahead 块里全站生效。
+   URL 用 MkDocs 的 base_url 渲染为相对路径（..、../..），随页面深度变化，不写部署子路径；
+   同时映射核心与后处理组件目录，addons 源码里的 'three' 裸导入无需改写。 #}
+{% block extrahead %}
+<script type="importmap">
+{
+  "imports": {
+    "three": "{{ base_url }}/javascripts/vendor/three/three.module.min.js",
+    "three/addons/": "{{ base_url }}/javascripts/vendor/three/addons/"
+  }
+}
+</script>
+{% endblock %}

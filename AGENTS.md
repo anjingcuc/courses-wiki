@@ -18,6 +18,8 @@ uv run playwright install chromium         # 首次：下载浏览器
 uv run mkdocs build && uv run pytest -m game --browser chromium   # 每次验收
 ```
 
+固定机位截图回归（`tests/game/test_visual_baseline.py`）：`tests/game/screenshots/baseline/` 是三维库升级前（r149）采集的 1366×768 基线，容差与依据见 `tests/conftest.py` 的 `BASELINE_MSE_LIMIT`。`SCREENSHOT_RECORD=delivered` 把本次采集写入 `screenshots/delivered/` 作为交付凭证（仍与基线比对）；`SCREENSHOT_RECORD=baseline` 只在有意重定基线时使用。三维库是本地化的 ES Modules（`docs/javascripts/vendor/three/`，import map 在 `overrides/main.html`），不依赖公共 CDN。
+
 本地检出缺失 LFS 附件时，新建 worktree 用 `GIT_LFS_SKIP_SMUDGE=1`，避免 smudge 被杀毒软件拦截。
 
 本地预览用 junction 静态托管（Git Bash 后台热重载不可靠，site_url 带 `/courses-wiki/` 子路径）：

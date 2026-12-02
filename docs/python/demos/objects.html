@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>一切皆对象 · 内存空间的直觉 | Python V2</title>
 <link rel="stylesheet" href="../../stylesheets/pyv2.css">
-<script src="../../javascripts/vendor/three.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "../../javascripts/vendor/three/three.module.min.js" } }
+</script>
 <script src="../../javascripts/vendor/gsap.min.js"></script>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -92,7 +94,8 @@ body {
   <div id="insBody"></div>
 </div>
 
-<script>
+<script type="module">
+import * as THREE from "three";
 (function () {
   /* ================= 代码与步骤脚本 ================= */
   var CODE = [
@@ -126,9 +129,15 @@ body {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   stageEl.appendChild(renderer.domElement);
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.95));
-  var key = new THREE.DirectionalLight(0xffffff, 1.5); key.position.set(6, 10, 8); scene.add(key);
-  var rim = new THREE.PointLight(0x7c3aed, 1.1, 60); rim.position.set(-8, -4, -10); scene.add(rim);
+  /* r155 起光照为物理模式：辐照度不再乘 π，管线改为线性空间计算、sRGB 输出。升级前的观感是按旧管线
+     （在 sRGB 数值空间做光照，高光逐通道裁剪而发白）调出来的，按 1366×768 固定机位截图基线重新标定（T01）：
+       环境光 0.95 → 0.95·π；方向光 1.5 → 1.5·3π（整幅 MSE 13.9 → 5.4）；
+       点光源的距离衰减由 (1-d/60)² 改为 1/d²，按对象群到光源 d≈15 处的等效亮度换算（≈127 倍）。 */
+  scene.add(new THREE.AmbientLight(0xffffff, 0.95 * Math.PI));
+  var key = new THREE.DirectionalLight(0xffffff, 1.5 * 3 * Math.PI); key.position.set(6, 10, 8); scene.add(key);
+  var rimLegacyAttenuation = Math.pow(1 - 15 / 60, 2);
+  var rim = new THREE.PointLight(0x7c3aed, 1.1 * Math.PI * rimLegacyAttenuation * 15 * 15, 60);
+  rim.position.set(-8, -4, -10); scene.add(rim);
 
   var grid = new THREE.GridHelper(60, 40, 0xb6c4d6, 0xdde5ef);
   grid.position.y = -4.2; scene.add(grid);
@@ -156,6 +165,8 @@ body {
     ctx.fillText(text, c.width / 2, c.height / 2 + 1);
     var tex = new THREE.CanvasTexture(c);
     tex.minFilter = THREE.LinearFilter;
+    /* 画布上的文字是 sRGB 编码；不标注色彩空间会被当作线性值再编码，文字会变淡。 */
+    tex.colorSpace = THREE.SRGBColorSpace;
     var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
     sp.scale.set(size || 4, (size || 4) * 0.25, 1);
     return sp;
@@ -166,8 +177,10 @@ body {
     var g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
     g.addColorStop(0, color + "cc"); g.addColorStop(0.35, color + "55"); g.addColorStop(1, "transparent");
     ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    var glowTex = new THREE.CanvasTexture(c);
+    glowTex.colorSpace = THREE.SRGBColorSpace; /* 与 textSprite 同理：光晕渐变是 sRGB 编码。 */
     var sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, blending: THREE.NormalBlending
+      map: glowTex, transparent: true, depthWrite: false, blending: THREE.NormalBlending
     }));
     sp.scale.set(size, size, 1);
     return sp;

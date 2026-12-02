@@ -49,6 +49,7 @@
       intelPrefix: "terminal",
       trialTitle: "恢复终端信号",
       visual: "rift",
+      region: "dawn",
       position: positionAt(0, 0, false),
       svg: svgAt(0, 0, false),
       scene: sceneAt(0, 0, false, 0x36d9e8),
@@ -74,6 +75,7 @@
       intelPrefix: "zero-gate",
       trialTitle: "重启城门防线",
       visual: "gate",
+      region: "dawn",
       position: positionAt(1, 0, false),
       svg: svgAt(1, 0, false),
       scene: sceneAt(1, 0, false, 0xffc866),
@@ -97,6 +99,7 @@
       intelPrefix: "core-district",
       trialTitle: "恢复街区控制枢纽",
       visual: "district",
+      region: "dawn",
       position: positionAt(2, 0, false),
       svg: svgAt(2, 0, false),
       scene: sceneAt(2, 0, false, 0x69a2ff),
@@ -121,6 +124,7 @@
       intelPrefix: "data-repair",
       trialTitle: "重建数据修复链路",
       visual: "repair",
+      region: "dawn",
       position: positionAt(3, 0, false),
       svg: svgAt(3, 0, false),
       scene: sceneAt(3, 0, false, 0xc185ff),
@@ -148,6 +152,7 @@
       actionSafety: "仅展示原始代码与作业说明；不会执行 Shell、截屏或邮件发送。账号信息不得写入源码或公开档案。",
       trialTitle: "重铸标准流管线",
       visual: "foundry",
+      region: "system",
       position: positionAt(3, 1, true),
       svg: svgAt(3, 1, true),
       scene: sceneAt(3, 1, true, 0xff8a65),
@@ -174,6 +179,7 @@
       intelPrefix: "mirror",
       trialTitle: "稳定镜像隔离边界",
       visual: "mirror",
+      region: "system",
       position: positionAt(2, 1, true),
       svg: svgAt(2, 1, true),
       scene: sceneAt(2, 1, true, 0x6ee7b7),
@@ -201,6 +207,7 @@
       intelPrefix: "boot-gate",
       trialTitle: "重启引导之门",
       visual: "boot",
+      region: "system",
       position: positionAt(1, 1, true),
       svg: svgAt(1, 1, true),
       scene: sceneAt(1, 1, true, 0xc3e84a),
@@ -234,6 +241,7 @@
       actionSafety: "仅呈现原始作业说明与下载地址；不会运行 homework.exe、Process Monitor 或任何可执行文件。观察未知程序请在隔离虚拟机中按课程要求进行，不要在宿主机直接运行。",
       trialTitle: "接管进程高塔调度",
       visual: "tower",
+      region: "system",
       position: positionAt(0, 1, true),
       svg: svgAt(0, 1, true),
       scene: sceneAt(0, 1, true, 0xff5c8a),
@@ -268,6 +276,7 @@
       actionSafety: "本章情报只呈现恶意代码的概念、分类与原理，不附带任何可运行样本。不要在真实主机上尝试获取或运行任何恶意代码。",
       trialTitle: "净化疫区信号",
       visual: "plague",
+      region: "abyss",
       position: positionAt(0, 2, false),
       svg: svgAt(0, 2, false),
       scene: sceneAt(0, 2, false, 0x7dff6a),
@@ -300,6 +309,7 @@
       actionBlockedAttachments: "\\.rar(?:[?#]|$)",
       trialTitle: "锁定猎手核心",
       visual: "hunter",
+      region: "abyss",
       position: positionAt(1, 2, false),
       svg: svgAt(1, 2, false),
       scene: sceneAt(1, 2, false, 0xff3d7f),
@@ -334,6 +344,7 @@
       actionSafety: "仅展示原始代码与作业说明；不会执行 Shell、截屏或邮件发送。账号信息不得写入源码或公开档案。",
       trialTitle: "接通自动化作业回路",
       visual: "workshop",
+      region: "abyss",
       marker: "03P",
       unlockAfter: "pipeline-foundry",
       position: positionAt(3, 2, false),
@@ -363,6 +374,7 @@
       archiveNote: "全部主线完成后开放的旧世界档案：保留原慕课分享资料，仅供查阅，不设试炼、不评星、不发金币。",
       marker: "档案",
       visual: "archive",
+      region: "abyss",
       unlockAfterAllMainline: true,
       position: positionAt(2, 2, false),
       svg: svgAt(2, 2, false),
@@ -386,7 +398,15 @@
 
   var archiveOrder = ["old-world-archive"];
 
+  /* 三大区域（领域词汇：区域）：地图按区域取景与运镜；地标通过 region 字段归属区域。 */
+  var regions = [
+    { id: "dawn", name: "曙光港区" },
+    { id: "system", name: "系统中枢" },
+    { id: "abyss", name: "暗潮深渊" }
+  ];
+
   window.ZhiyuCampaign = {
+    regions: regions,
     order: mainlineOrder,
     nodeOrder: mainlineOrder.concat(["automation-workshop"], archiveOrder),
     archiveOrder: archiveOrder,

@@ -166,4 +166,6 @@ extra_javascript:
   - javascripts/aissop-achievements.js
   - javascripts/aissop-tutorial.js
   - javascripts/aissop-audio.js
+  - javascripts/aissop-lowpoly.js
+  - javascripts/aissop-region-dawn.js
   - javascripts/aissop-game.js

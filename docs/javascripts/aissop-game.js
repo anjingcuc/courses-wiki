@@ -10,11 +10,30 @@
   var activeGame = null;
   var threePromise = null;
 
-  /* 三维库按需以 ES Module 动态加载：'three' 由主题层 import map（overrides/main.html）解析为本地文件，
-     不走公共 CDN；加载失败仍走等距插画降级，与此前脚本加载失败的路径一致。 */
+  /* 三维库按需以 ES Module 动态加载：'three' 与后处理组件由主题层 import map（overrides/main.html）解析为本地文件，
+     不走公共 CDN；加载失败仍走等距插画降级，与此前脚本加载失败的路径一致。
+     T03 起同时取回后处理闭包（EffectComposer / RenderPass / UnrealBloomPass / SAOPass / OutputPass），
+     解析为一个句柄 { THREE, EffectComposer, ... } 传给 startThreeMap。 */
   function loadThree() {
     if (!threePromise) {
-      threePromise = import("three").catch(function () {
+      var base = "three/addons/postprocessing/";
+      threePromise = Promise.all([
+        import("three"),
+        import(base + "EffectComposer.js"),
+        import(base + "RenderPass.js"),
+        import(base + "UnrealBloomPass.js"),
+        import(base + "SAOPass.js"),
+        import(base + "OutputPass.js")
+      ]).then(function (modules) {
+        return {
+          THREE: modules[0],
+          EffectComposer: modules[1].EffectComposer,
+          RenderPass: modules[2].RenderPass,
+          UnrealBloomPass: modules[3].UnrealBloomPass,
+          SAOPass: modules[4].SAOPass,
+          OutputPass: modules[5].OutputPass
+        };
+      }).catch(function () {
         threePromise = null;
         throw new Error("本地渲染组件不可用");
       });
@@ -695,7 +714,7 @@
      把即时投影写在 data-anchor-x/y 供核对，并按 PARALLAX_MS 延迟采样标签位置制造视差；
      建筑包围盒的投影凸包画成轮廓环（.zg-focus-ring），选中态与键盘焦点环都落在建筑轮廓而非矩形框。
      贴附入口用 data-project-level / data-project-anchor / data-project-place 声明意图：
-       anchor  top（默认，建筑顶部之上）| island-bottom（浮岛之下）| stardust（数据维修带右侧的空中） */
+        anchor  top（默认，建筑顶部之上）| island-bottom（浮岛之下）| stardust（数据维修带右侧的空中） */
   var PARALLAX_MS = 50;
   /* 标签锚点在建筑顶部之上留一点空隙；取景时为标签预留的像素高度与左右余量。 */
   var LABEL_ANCHOR_GAP = 0.25;
@@ -705,9 +724,22 @@
   var FRAME = { left: 0.015, right: 0.62, top: 0.03, bottom: 0.93 };
   /* 首次引导条横贯标题区并会探进地图区域顶部约一成：有引导条时给标签留出这段空间。 */
   var FRAME_TOP_WITH_TUTORIAL = 0.17;
+  /* 区域视图的目标矩形：详情面板未开时用满幅，面板打开后与总览一样让出右侧（见 syncDom）。 */
+  var REGION_FRAME = { left: 0.03, right: 0.97, top: 0.06, bottom: 0.94 };
+  var REGION_FRAME_WITH_PANEL = { left: 0.03, right: 0.62, top: 0.06, bottom: 0.94 };
   /* 星尘彩蛋的空中位置：取景后按地图区域的比例一次性反投影到数据维修带所在的深度，之后固定为世界坐标。 */
   var STARDUST_SCREEN = { x: 0.655, y: 0.3 };
+  /* 运镜：进入区域时镜头先抬升再俯冲降到等距视角（约 1.5 秒），拖拽或滚轮立即接管；减少动态效果下直接切换。 */
+  var FLY_MS = 1500;
+  var FLY_BUMP = 0.5;
+  var ZOOM_MIN = 0.55;
+  var ZOOM_MAX = 3.2;
   var SVG_NS = "http://www.w3.org/2000/svg";
+  var RING_STATES = ["is-selected", "is-focused", "is-tutorial"];
+  /* 轮廓环的可见状态：class 只在变化时写（见 syncDom 的说明）。 */
+  function setRingState(ring, name, on) {
+    if (ring.classList.contains(name) !== !!on) ring.classList.toggle(name, !!on);
+  }
   var BUILDING_BADGES = {
     perfect: ".zg-starboost-perfect",
     starboost: ".zg-starboost-badge",
@@ -733,40 +765,93 @@
     return lower.concat(upper);
   }
 
-  Game.prototype.startThreeMap = function (THREE, host, canvas, context) {
+  function easeInOutCubic(t) {
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  }
+
+  Game.prototype.startThreeMap = function (api, host, canvas, context) {
     var self = this;
+    var THREE = api.THREE;
     var field = host.parentNode;
     var width = Math.max(host.clientWidth, 1);
     var height = Math.max(host.clientHeight, 1);
-    var renderer = new THREE.WebGLRenderer({ canvas: canvas, context: context, antialias: true, alpha: true });
+    var renderer = new THREE.WebGLRenderer({ canvas: canvas, context: context, antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height, false);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap; /* r185：PCFSoftShadowMap 已并入 PCFShadowMap（软 PCF），旧值已弃用 */
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.9;
+    /* 渲染档位：软件渲染（SwiftShader / llvmpipe）走低档——阴影贴图减半、不做环境光遮蔽、粒子与水面细分减半；
+       档位写在画布的 data-render-tier 上，三档的玩法与可交互性完全一致（档位设置入口留给 T08）。 */
+    var gl = renderer.getContext();
+    var debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
+    var rendererName = String(debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || "");
+    var tier = /swiftshader|llvmpipe|software|mesa offscreen/i.test(rendererName) ? "low" : "high";
+    canvas.setAttribute("data-render-tier", tier);
+    var Dawn = window.ZhiyuRegionDawn || null;
+
     var scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x071022, 0.026);
+    var fogColor = Dawn ? Dawn.fogColor : 0x071022;
+    scene.background = new THREE.Color(fogColor);
+    scene.fog = new THREE.FogExp2(fogColor, 0.012);
     var aspect = width / height;
     var camera = new THREE.OrthographicCamera(-11 * aspect, 11 * aspect, 11, -11, 0.1, 120);
     camera.position.set(13, 15, 19);
     camera.lookAt(0, 0, 0);
-    /* r155 起光照为物理模式：辐照度不再乘 π，管线改为线性空间计算、sRGB 输出；升级前的观感是在 sRGB 数值空间
-       做光照、高光逐通道裁剪发白，按 1366×768 固定机位截图基线重新标定（T01）：
-       半球光 1.35 → 1.35·3π、方向光 1.2 → 1.2·2.4π（整幅 MSE 69.5 → 10.8）。 */
-    scene.add(new THREE.HemisphereLight(0x9aefff, 0x101126, 1.35 * 3 * Math.PI));
-    var keyLight = new THREE.DirectionalLight(0xa9c8ff, 1.2 * 2.4 * Math.PI);
-    keyLight.position.set(4, 12, 8);
+    /* r155 起光照为物理模式：辐照度不再乘 π，管线改为线性空间计算、sRGB 输出；T03 起经 ACES 色调映射与后处理输出，
+       光强按 1366×768 固定机位截图重新标定：暖色主光自右后上方投射阴影，冷色补光照亮朝向镜头的背光面。 */
+    scene.add(new THREE.HemisphereLight(0x9cc0ea, 0x1c2032, 0.4));
+    var keyLight = new THREE.DirectionalLight(0xffe2b8, 1.5);
+    keyLight.position.set(14, 18, -8);
+    keyLight.castShadow = true;
+    var shadowSize = tier === "low" ? 1024 : 2048;
+    keyLight.shadow.mapSize.set(shadowSize, shadowSize);
+    keyLight.shadow.camera.left = -32;
+    keyLight.shadow.camera.right = 32;
+    keyLight.shadow.camera.top = 32;
+    keyLight.shadow.camera.bottom = -32;
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 90;
+    keyLight.shadow.bias = -0.0006;
+    keyLight.shadow.normalBias = 0.03;
     scene.add(keyLight);
-
-    var water = new THREE.Mesh(
-      new THREE.PlaneGeometry(60, 40),
-      new THREE.MeshBasicMaterial({ color: 0x143e66, transparent: true, opacity: 0.18 })
-    );
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = -3;
-    scene.add(water);
+    scene.add(keyLight.target);
+    var fillLight = new THREE.DirectionalLight(0x7a9cff, 0.6);
+    fillLight.position.set(-10, 8, 16);
+    scene.add(fillLight);
+    /* 环境反射：由一枚顶点色渐变天球与一个高动态范围“落日”生成 PMREM，给水面与金属柔和的天光反射。 */
+    var pmrem = new THREE.PMREMGenerator(renderer);
+    var envScene = new THREE.Scene();
+    var envSkyGeometry = new THREE.SphereGeometry(50, 24, 16);
+    var envColors = [];
+    var envPosition = envSkyGeometry.attributes.position;
+    var zenith = new THREE.Color(0x0a1020);
+    var horizon = new THREE.Color(0x2a4a6a);
+    var nadir = new THREE.Color(0x05080f);
+    var glow = new THREE.Color(0x6a4a3a);
+    for (var v = 0; v < envPosition.count; v += 1) {
+      var ny = envPosition.getY(v) / 50;
+      var color = ny >= 0 ? horizon.clone().lerp(zenith, Math.pow(ny, 0.6)) : horizon.clone().lerp(nadir, Math.pow(-ny, 0.5));
+      if (ny > -0.1 && ny < 0.25) color.lerp(glow, (1 - Math.abs(ny - 0.08) / 0.2) * 0.6);
+      envColors.push(color.r, color.g, color.b);
+    }
+    envSkyGeometry.setAttribute("color", new THREE.Float32BufferAttribute(envColors, 3));
+    envScene.add(new THREE.Mesh(envSkyGeometry, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true })));
+    var sunDisc = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 5.2, 3.4) }));
+    sunDisc.position.set(42, 26, -22);
+    envScene.add(sunDisc);
+    var environment = pmrem.fromScene(envScene, 0.04).texture;
+    scene.environment = environment;
+    scene.environmentIntensity = 0.3;
+    pmrem.dispose();
+    envSkyGeometry.dispose();
+    sunDisc.geometry.dispose();
 
     var reduced = !!(this.state && this.state.settings && this.state.settings.reducedMotion) || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var archiveUnlocked = this.isArchiveUnlocked();
 
-    /* 地标建模：每个地标一组，建筑（顶盘之上的结构件）单独登记，用来算轮廓环与状态着色。 */
+    /* ---------- 地标：曙光港区四座由区域模块程序化建模，其余暂保持 T02 图元形态（由雾层淡出，见区域模块） ---------- */
     var landmarks = [];
     function buildIsland(level, radius, rockHeight) {
       var group = new THREE.Group();
@@ -777,46 +862,33 @@
         new THREE.MeshStandardMaterial({ color: 0x142540, roughness: 0.82, metalness: 0.2 })
       );
       rock.position.y = -rockHeight / 2;
+      rock.castShadow = true;
       group.add(rock);
+      /* 未重建区域（系统中枢、暗潮深渊）暂保持图元形态：颜色向雾色靠拢并压暗，再由区域模块的雾层罩住，避免与港区风格冲突。 */
+      var fogTint = new THREE.Color(fogColor);
       var top = new THREE.Mesh(
         new THREE.CylinderGeometry(radius * 0.96, radius, 0.3, 7),
-        new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.22, roughness: 0.65 })
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(fogTint, 0.55).multiplyScalar(0.8), emissive: color, emissiveIntensity: 0.22, roughness: 0.65 })
       );
-      top.userData.baseColor = new THREE.Color(color);
+      top.userData.baseColor = new THREE.Color(color).lerp(fogTint, 0.55).multiplyScalar(0.8);
+      top.position.y = 0.15;
+      top.receiveShadow = true;
       group.add(top);
       function structure(geometry, tint) {
         var mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-          color: tint || color,
+          color: new THREE.Color(tint || color).lerp(fogTint, 0.5).multiplyScalar(0.82),
           emissive: color,
           emissiveIntensity: 0.48,
           roughness: 0.48,
           metalness: 0.35
         }));
-        mesh.userData.baseColor = new THREE.Color(tint || color);
+        mesh.userData.baseColor = new THREE.Color(tint || color).lerp(fogTint, 0.5).multiplyScalar(0.82);
+        mesh.castShadow = true;
         group.add(mesh);
         structures.push(mesh);
         return mesh;
       }
-      if (level.visual === "gate") {
-        var leftPillar = structure(new THREE.BoxGeometry(0.55, 2.5, 0.65), 0xffd36a);
-        leftPillar.position.set(-0.85, 1.25, 0);
-        var rightPillar = structure(new THREE.BoxGeometry(0.55, 2.5, 0.65), 0xffd36a);
-        rightPillar.position.set(0.85, 1.25, 0);
-        var lintel = structure(new THREE.BoxGeometry(2.35, 0.45, 0.75), 0xffb65e);
-        lintel.position.y = 2.45;
-      } else if (level.visual === "district") {
-        [[-0.85, 1.5, 0.25], [0, 2.8, -0.2], [0.9, 2.05, 0.3]].forEach(function (tower) {
-          var building = structure(new THREE.BoxGeometry(0.85, tower[1], 0.85));
-          building.position.set(tower[0], tower[1] / 2, tower[2]);
-        });
-      } else if (level.visual === "repair") {
-        var halo = structure(new THREE.TorusGeometry(1.05, 0.18, 8, 32), 0xd3a5ff);
-        halo.position.y = 1.45;
-        var core = structure(new THREE.OctahedronGeometry(0.58), 0x83e4d0);
-        core.position.y = 1.45;
-        var repairBench = structure(new THREE.BoxGeometry(2.4, 0.35, 1.1), 0x536a91);
-        repairBench.position.y = 0.35;
-      } else if (level.visual === "foundry") {
+      if (level.visual === "foundry") {
         var foundryBase = structure(new THREE.BoxGeometry(2.2, 0.75, 1.45), 0xb9564c);
         foundryBase.position.y = 0.55;
         [-0.65, 0.6].forEach(function (offset, chimneyIndex) {
@@ -903,12 +975,6 @@
         slabTop.rotation.y = -0.12;
         var archiveLamp = structure(new THREE.OctahedronGeometry(0.2), 0xffe9a8);
         archiveLamp.position.y = 1.35;
-      } else {
-        var riftTower = structure(new THREE.ConeGeometry(radius * 0.25, radius * 1.05, 5), 0x8af9ff);
-        riftTower.position.y = radius * 0.52;
-        var fracture = structure(new THREE.TorusGeometry(radius * 0.58, 0.08, 6, 28), 0x54f4ff);
-        fracture.rotation.x = Math.PI / 2;
-        fracture.position.y = 0.4;
       }
       /* 地标包围盒（组局部坐标）= 岛面顶盘 + 顶盘之上的建筑：轮廓环、标签锚点与徽记位置都由它派生。 */
       var hullBox = new THREE.Box3();
@@ -919,13 +985,17 @@
         geometryBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrix);
         hullBox.union(geometryBox);
       });
-      var item = {
+      return {
         level: level,
         group: group,
         top: top,
         structures: structures,
         hullBox: hullBox,
         bottom: -rockHeight,
+        ringRadius: 2.55,
+        ringY: 0.4,
+        floating: true,
+        glowScale: 0.4,
         phase: 0,
         label: null,
         labelEntry: null,
@@ -933,30 +1003,40 @@
         badgesKey: null,
         badgeMeshes: []
       };
-      group.userData.landmark = item;
-      group.position.set(level.scene.x, 0, level.scene.z);
-      scene.add(group);
-      return item;
     }
+    var frameShift = new THREE.Vector3();
     window.ZhiyuCampaign.nodeOrder.forEach(function (levelId, index) {
-      var item = buildIsland(window.ZhiyuCampaign.get(levelId), 2.15, 2.8 + index * 0.2);
+      var level = window.ZhiyuCampaign.get(levelId);
+      var item = Dawn && Dawn.landmarkIds.indexOf(levelId) >= 0 ? Dawn.buildLandmark(THREE, level) : null;
+      if (!item) item = buildIsland(level, 2.15, 2.8 + index * 0.2);
       item.phase = index * 0.9;
       /* 旧世界档案在全部主线完成前完全隐藏（迷雾遮蔽由后续地形票实现）：不为它另建第二套场景。 */
-      item.group.visible = window.ZhiyuCampaign.get(levelId).kind !== "archive" || archiveUnlocked;
+      item.group.visible = level.kind !== "archive" || archiveUnlocked;
+      item.group.position.set(level.scene.x, 0, level.scene.z);
+      scene.add(item.group);
+      /* 取景用的静止包围盒：浮岛漂浮只改 position.y，取景按静止姿态算，运镜回总览时标签落在同一位置。 */
+      item.group.updateMatrixWorld(true);
+      item.frameBox = new THREE.Box3().setFromObject(item.group);
+      frameShift.set(-level.scene.x, 0, -level.scene.z);
+      item.frameBox.translate(frameShift);
       landmarks.push(item);
     });
     var islands = landmarks;
+    var region = Dawn ? Dawn.build(THREE, { tier: tier }) : null;
+    if (region) scene.add(region.group);
 
-    var routePoints = window.ZhiyuCampaign.order.map(function (levelId) {
+    /* 主线路径：自港区东端引向系统中枢与暗潮深渊的后续地标（港区内部由发光道路承担连接）。 */
+    var routeIds = ["pipeline-foundry", "mirror-isle", "boot-gate", "process-tower", "plague-zone", "hunter-core"];
+    var routePoints = [new THREE.Vector3(10.6, 0.35, 0.1)].concat(routeIds.map(function (levelId) {
       var point = window.ZhiyuCampaign.get(levelId).scene;
       return new THREE.Vector3(point.x, 0.35, point.z);
-    });
+    }));
     var route = new THREE.CatmullRomCurve3(routePoints);
     scene.add(new THREE.Mesh(
       new THREE.TubeGeometry(route, 64, 0.07, 5, false),
       new THREE.MeshBasicMaterial({ color: 0x62eafa, transparent: true, opacity: 0.75 })
     ));
-    /* 下一处可进入地标脚下的光环：跟随 .zg-node.is-next，没有目标时隐藏。 */
+    /* 下一处可进入地标脚下的光环：跟随 .zg-node.is-next，没有目标时隐藏；半径按地标广场尺寸缩放。 */
     var ring = new THREE.Mesh(
       new THREE.TorusGeometry(2.55, 0.07, 8, 64),
       new THREE.MeshBasicMaterial({ color: 0x8effff, transparent: true, opacity: 0.9 })
@@ -964,22 +1044,35 @@
     ring.rotation.x = Math.PI / 2;
     scene.add(ring);
 
-    var positions = new Float32Array(90 * 3);
-    for (var index = 0; index < 90; index += 1) {
-      positions[index * 3] = (Math.random() - 0.5) * 30;
-      positions[index * 3 + 1] = Math.random() * 10 - 1;
-      positions[index * 3 + 2] = (Math.random() - 0.5) * 24;
+    /* ---------- 后处理：渲染 → 泛光 → 环境光遮蔽 → 色调映射输出；三个开关供渲染档位切换 ---------- */
+    var composer = new api.EffectComposer(renderer);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(width, height);
+    composer.addPass(new api.RenderPass(scene, camera));
+    var bloomPass = new api.UnrealBloomPass(new THREE.Vector2(width, height), 0.2, 0.25, 1.2);
+    composer.addPass(bloomPass);
+    var saoPass = null;
+    if (tier !== "low") {
+      saoPass = new api.SAOPass(scene, camera);
+      saoPass.kernelRadius = 6;
+      saoPass.minDistance = 0.002;
+      saoPass.maxDistance = 0.06;
+      /* 环境光遮蔽只按不透明几何计算：雾层、光柱、广告牌与粒子在深度/法线 pass 中临时隐藏。 */
+      var saoExclude = region ? region.aoExclude : [];
+      var saoRender = saoPass.render.bind(saoPass);
+      saoPass.render = function (rendererArg, writeBuffer, readBuffer, deltaTime, maskActive) {
+        saoExclude.forEach(function (object) { object.visible = false; });
+        saoRender(rendererArg, writeBuffer, readBuffer, deltaTime, maskActive);
+        saoExclude.forEach(function (object) { object.visible = true; });
+      };
+      composer.addPass(saoPass);
     }
-    var particleGeometry = new THREE.BufferGeometry();
-    particleGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    var particles = new THREE.Points(particleGeometry, new THREE.PointsMaterial({ color: 0x74dfff, size: 0.07, transparent: true, opacity: 0.6 }));
-    scene.add(particles);
+    composer.addPass(new api.OutputPass());
 
     /* ---------- 投影层状态 ---------- */
     var extras = [];
     var landmarksById = {};
     landmarks.forEach(function (item) { landmarksById[item.level.id] = item; });
-    var cameraBase = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
     var rightAxis = new THREE.Vector3();
     var upAxis = new THREE.Vector3();
     var scratch = new THREE.Vector3();
@@ -993,28 +1086,41 @@
       return target;
     }
 
-    /* ---------- 取景：把全部地标（含标签余量）装进目标矩形，右侧留给详情面板 ---------- */
-    function frame() {
-      width = Math.max(host.clientWidth, 1);
-      height = Math.max(host.clientHeight, 1);
-      var nextAspect = width / height;
-      camera.left = -11 * nextAspect;
-      camera.right = 11 * nextAspect;
-      camera.top = 11;
-      camera.bottom = -11;
+    /* ---------- 取景与运镜：视图 = 相对等距基准位姿的平移偏移 + 缩放；总览/区域各算一次，运镜在两者间插值 ---------- */
+    var ISO = {
+      azimuth: Math.atan2(13, 19),
+      distance: Math.sqrt(13 * 13 + 15 * 15 + 19 * 19),
+      elevation: Math.asin(15 / Math.sqrt(13 * 13 + 15 * 15 + 19 * 19))
+    };
+    var canonicalPosition = new THREE.Vector3(13, 15, 19);
+    var canonicalQuaternion = new THREE.Quaternion();
+    camera.zoom = 1;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    canonicalQuaternion.copy(camera.quaternion);
+    rightAxis.setFromMatrixColumn(camera.matrixWorld, 0);
+    upAxis.setFromMatrixColumn(camera.matrixWorld, 1);
+    var worldBox = new THREE.Box3();
+    var corner = new THREE.Vector3();
+    var view = { kind: "overview", region: null, offset: new THREE.Vector3(), zoom: 1 };
+    var fly = null;
+    var cameraBase = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+    function regionItems(id) {
+      return landmarks.filter(function (item) { return item.level.region === id; });
+    }
+    /* 把地标（含标签余量）装进目标矩形：先按基准位姿投影包围盒，再算缩放与沿右轴/上轴的平移量。 */
+    function computeFramedView(items, rect, cap) {
+      camera.position.copy(canonicalPosition);
+      camera.quaternion.copy(canonicalQuaternion);
       camera.zoom = 1;
-      camera.position.set(13, 15, 19);
-      camera.lookAt(0, 0, 0);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      rightAxis.setFromMatrixColumn(camera.matrixWorld, 0);
-      upAxis.setFromMatrixColumn(camera.matrixWorld, 1);
       var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      var worldBox = new THREE.Box3();
-      var corner = new THREE.Vector3();
-      landmarks.forEach(function (item) {
+      items.forEach(function (item) {
         if (!item.group.visible) return;
-        worldBox.setFromObject(item.group);
+        worldBox.copy(item.frameBox);
+        frameShift.set(item.group.position.x, 0, item.group.position.z);
+        worldBox.translate(frameShift);
         for (var bit = 0; bit < 8; bit += 1) {
           corner.set(bit & 1 ? worldBox.max.x : worldBox.min.x, bit & 2 ? worldBox.max.y : worldBox.min.y, bit & 4 ? worldBox.max.z : worldBox.min.z);
           projectToScreen(corner, screenPoint);
@@ -1024,29 +1130,49 @@
           maxY = Math.max(maxY, screenPoint.y);
         }
       });
-      if (!isFinite(minX)) return;
+      if (!isFinite(minX)) return { offset: new THREE.Vector3(), zoom: 1 };
       minX -= LABEL_MARGIN_PX;
       maxX += LABEL_MARGIN_PX;
       minY -= LABEL_CLEARANCE_PX;
       maxY += 10;
-      var frameTop = self.screen.querySelector(".zg-tutorial") ? FRAME_TOP_WITH_TUTORIAL : FRAME.top;
       var zoom = Math.min(
-        (FRAME.right - FRAME.left) * width / (maxX - minX),
-        (FRAME.bottom - frameTop) * height / (maxY - minY),
-        1.15
+        (rect.right - rect.left) * width / (maxX - minX),
+        (rect.bottom - rect.top) * height / (maxY - minY),
+        cap
       );
       /* 正交相机沿自身右轴/上轴平移即整体平移画面：把包围盒中心移到目标矩形中心。 */
-      var deltaX = ((minX + maxX) / 2 - (FRAME.left + FRAME.right) / 2 * width) * 2 * camera.right / (zoom * width);
-      var deltaY = ((frameTop + FRAME.bottom) / 2 * height - (minY + maxY) / 2) * 2 * camera.top / (zoom * height);
-      camera.position.addScaledVector(rightAxis, deltaX).addScaledVector(upAxis, deltaY);
-      camera.zoom = zoom;
+      var deltaX = ((minX + maxX) / 2 - (rect.left + rect.right) / 2 * width) * 2 * camera.right / (zoom * width);
+      var deltaY = ((rect.top + rect.bottom) / 2 * height - (minY + maxY) / 2) * 2 * camera.top / (zoom * height);
+      return { offset: rightAxis.clone().multiplyScalar(deltaX).addScaledVector(upAxis, deltaY), zoom: zoom };
+    }
+    function computeOverview() {
+      var frameTop = self.screen.querySelector(".zg-tutorial") ? FRAME_TOP_WITH_TUTORIAL : FRAME.top;
+      return computeFramedView(landmarks, { left: FRAME.left, right: FRAME.right, top: frameTop, bottom: FRAME.bottom }, 1.15);
+    }
+    function computeRegionView(id) {
+      var rect = field.querySelector(".zg-node-detail") ? REGION_FRAME_WITH_PANEL : REGION_FRAME;
+      return computeFramedView(regionItems(id), rect, 1.8);
+    }
+    function applyView(bump) {
+      if (bump) {
+        /* 俯冲：视线焦点不变，仰角临时抬高，读作镜头从高空落下。 */
+        var elevation = ISO.elevation + bump;
+        camera.position.set(
+          Math.cos(elevation) * Math.sin(ISO.azimuth),
+          Math.sin(elevation),
+          Math.cos(elevation) * Math.cos(ISO.azimuth)
+        ).multiplyScalar(ISO.distance).add(view.offset);
+        camera.lookAt(view.offset);
+      } else {
+        camera.position.copy(canonicalPosition).add(view.offset);
+        camera.quaternion.copy(canonicalQuaternion);
+      }
+      camera.zoom = view.zoom;
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       cameraBase = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
-      /* 星尘的空中位置：数据维修带右侧、详情面板之上的天空空隙，按数据维修带的深度反投影成世界坐标。 */
-      var repair = landmarksById["data-repair"];
-      scratch.set(repair.level.scene.x, 0, repair.level.scene.z).project(camera);
-      stardustWorld.set(STARDUST_SCREEN.x * 2 - 1, 1 - STARDUST_SCREEN.y * 2, scratch.z).unproject(camera);
+    }
+    function resetProjectionHistory() {
       landmarks.forEach(function (item) {
         if (item.labelEntry) {
           item.labelEntry.history.length = 0;
@@ -1058,6 +1184,97 @@
         entry.history.length = 0;
         entry.placed = false;
       });
+    }
+    function syncRegionButtons() {
+      var wanted = view.kind === "region" ? view.region : "overview";
+      field.querySelectorAll(".zg-region-button").forEach(function (node) {
+        var pressed = node.getAttribute("data-region") === wanted ? "true" : "false";
+        if (node.getAttribute("aria-pressed") !== pressed) node.setAttribute("aria-pressed", pressed);
+      });
+    }
+    /* 切换视图：减少动态效果或要求即时（挂载、尺寸变化）时直接切换，否则运镜（约 FLY_MS）。 */
+    function setView(kind, id, options) {
+      var settings = options || {};
+      var target = kind === "region" ? computeRegionView(id) : computeOverview();
+      view.kind = kind;
+      view.region = kind === "region" ? id : null;
+      /* 记下进入区域视图时详情面板的开合状态，之后只在它变化时重新取景（见 syncDom），不覆盖玩家的平移缩放。 */
+      view.panelOpen = kind === "region" ? !!field.querySelector(".zg-node-detail") : undefined;
+      field.setAttribute("data-view", kind === "region" ? id : "overview");
+      syncRegionButtons();
+      if (kind !== "region") {
+        /* 星尘的空中位置：数据维修带右侧、详情面板之上的天空空隙，按数据维修带的深度反投影成世界坐标。 */
+        var repair = landmarksById["data-repair"];
+        scratch.set(repair.level.scene.x, 0, repair.level.scene.z).project(camera);
+        camera.position.copy(canonicalPosition).add(target.offset);
+        camera.zoom = target.zoom;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+        scratch.set(STARDUST_SCREEN.x * 2 - 1, 1 - STARDUST_SCREEN.y * 2, scratch.z).unproject(camera);
+        stardustWorld.copy(scratch);
+      }
+      if (reduced || settings.instant) {
+        fly = null;
+        view.offset.copy(target.offset);
+        view.zoom = target.zoom;
+        applyView();
+      } else {
+        fly = { from: { offset: view.offset.clone(), zoom: view.zoom }, to: target, started: performance.now(), ms: settings.ms || FLY_MS };
+      }
+      resetProjectionHistory();
+      requestDraw();
+    }
+    function cancelFly() {
+      if (!fly) return;
+      fly = null;
+      applyView();
+    }
+    function clampOffset() {
+      var x = view.offset.dot(rightAxis);
+      var y = view.offset.dot(upAxis);
+      view.offset.addScaledVector(rightAxis, Math.max(-24, Math.min(24, x)) - x);
+      view.offset.addScaledVector(upAxis, Math.max(-16, Math.min(16, y)) - y);
+    }
+    /* 画布的 CSS 尺寸与布局尺寸之比：游戏界面可能整体缩放，指针位移要换算到布局像素再换算成世界单位。 */
+    function screenScale() {
+      var box = canvas.getBoundingClientRect();
+      return box.width && width ? box.width / width : 1;
+    }
+    /* 拖拽平移：画面跟随指针，相机沿右轴/上轴反向移动。 */
+    function pan(deltaPx, deltaPy) {
+      var scale = screenScale();
+      var unitX = (camera.right - camera.left) / view.zoom / width;
+      var unitY = (camera.top - camera.bottom) / view.zoom / height;
+      view.offset.addScaledVector(rightAxis, -deltaPx / scale * unitX).addScaledVector(upAxis, deltaPy / scale * unitY);
+      clampOffset();
+      applyView();
+    }
+    /* 滚轮缩放：以指针所指的点为锚缩放，该点在画面上保持不动。 */
+    function zoomBy(factor, clientX, clientY) {
+      var rect = canvas.getBoundingClientRect();
+      var zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, view.zoom * factor));
+      if (zoom === view.zoom) return;
+      var scale = screenScale();
+      var unitX = (camera.right - camera.left) / view.zoom / width;
+      var unitY = (camera.top - camera.bottom) / view.zoom / height;
+      var anchorX = ((clientX - rect.left) / scale - width / 2) * unitX;
+      var anchorY = -((clientY - rect.top) / scale - height / 2) * unitY;
+      var scale = 1 - view.zoom / zoom;
+      view.offset.addScaledVector(rightAxis, anchorX * scale).addScaledVector(upAxis, anchorY * scale);
+      view.zoom = zoom;
+      applyView();
+    }
+    function frame() {
+      width = Math.max(host.clientWidth, 1);
+      height = Math.max(host.clientHeight, 1);
+      var nextAspect = width / height;
+      camera.left = -11 * nextAspect;
+      camera.right = 11 * nextAspect;
+      camera.top = 11;
+      camera.bottom = -11;
+      renderer.setSize(width, height, false);
+      composer.setSize(width, height);
+      setView(view.kind, view.region, { instant: true });
     }
 
     /* ---------- 投影层：标签、轮廓环与贴附入口 ---------- */
@@ -1073,10 +1290,11 @@
       return landmarksById[levelId] || null;
     }
     /* 延迟采样：元素位置取约 PARALLAX_MS 前的投影；静止时与即时投影重合，减少动态效果下直接贴上。
-       镜头静止且标签已贴合时目标点不变：整帧跳过，不向 DOM 写任何东西；标签仍滞后于锚点时继续采样直到贴合
-       （标签锚点取浮岛静止姿态，漂浮不会让这里抖动）。 */
+        镜头静止且标签已贴合时目标点不变：整帧跳过，不向 DOM 写任何东西；标签仍滞后于锚点时继续采样直到贴合
+        （标签锚点取浮岛静止姿态，漂浮不会让这里抖动）。 */
     function place(entry, x, y, now) {
       if (entry.placed && x === entry.targetX && y === entry.targetY && entry.lastX === x && entry.lastY === y) return;
+      var first = !entry.placed;
       entry.placed = true;
       entry.targetX = x;
       entry.targetY = y;
@@ -1084,7 +1302,8 @@
       var anchorY = y.toFixed(1);
       if (entry.el.getAttribute("data-anchor-x") !== anchorX) entry.el.setAttribute("data-anchor-x", anchorX);
       if (entry.el.getAttribute("data-anchor-y") !== anchorY) entry.el.setAttribute("data-anchor-y", anchorY);
-      if (reduced) {
+      /* 首次贴附（挂载、切换视图或尺寸变化后）与减少动态效果一样直接贴上：视差只用于镜头连续运动期间。 */
+      if (reduced || first) {
         entry.history.length = 0;
       } else {
         if (!entry.history.length) entry.history.push({ t: now - PARALLAX_MS * 2, x: entry.lastX === undefined ? x : entry.lastX, y: entry.lastY === undefined ? y : entry.lastY });
@@ -1123,8 +1342,8 @@
       entry.el.style.removeProperty("--project-y");
     }
     /* 贴附入口的世界坐标：标签落在建筑顶部之上；命名锚点相对地标（浮岛之下）或为固定空中点（星尘）。
-       锚点取浮岛的静止姿态而非漂浮中的实时位置：±0.08 的漂浮不足以让标签离开建筑，却会让 DOM 标签持续微动、
-       既影响点击稳定性也让读屏器收到无意义的位置变化；建筑轮廓环仍按实时位置绘制。 */
+        锚点取浮岛的静止姿态而非漂浮中的实时位置：±0.08 的漂浮不足以让标签离开建筑，却会让 DOM 标签持续微动、
+        既影响点击稳定性也让读屏器收到无意义的位置变化；建筑轮廓环仍按实时位置绘制。 */
     function anchorOf(entry, target) {
       var item = entry.item;
       if (entry.anchorName === "stardust") return projectToScreen(stardustWorld, target);
@@ -1136,14 +1355,14 @@
       return projectToScreen(anchorWorld, target);
     }
     /* 地标轮廓环：岛面与建筑包围盒八角投影的凸包；可见（选中、聚焦或引导高亮）时每帧重算以跟随浮岛漂移，
-       不可见时只在形状首次需要时算一次，留作公开的投影结果。 */
+        不可见时只在形状首次需要时算一次，留作公开的投影结果。 */
     function updateRing(item) {
       var selected = item.label.classList.contains("is-selected");
       var focused = item.label.matches(":focus-visible");
       var tutorial = item.label.classList.contains("is-tutorial-target");
-      item.ring.classList.toggle("is-selected", selected);
-      item.ring.classList.toggle("is-focused", focused);
-      item.ring.classList.toggle("is-tutorial", tutorial);
+      setRingState(item.ring, "is-selected", selected);
+      setRingState(item.ring, "is-focused", focused);
+      setRingState(item.ring, "is-tutorial", tutorial);
       if (!(selected || focused || tutorial) && item.ringPoints) return;
       var points = [];
       for (var bit = 0; bit < 8; bit += 1) {
@@ -1169,7 +1388,7 @@
       var glow = { locked: 0.12, completed: 0.3, mastered: 0.8, available: 0.48 }[state] || 0.48;
       item.structures.concat([item.top]).forEach(function (mesh) {
         mesh.material.color.copy(mesh.userData.baseColor).multiplyScalar(tone);
-        mesh.material.emissiveIntensity = glow;
+        mesh.material.emissiveIntensity = glow * (item.glowScale || 1);
       });
       if (item.ring.getAttribute("data-state") !== state) item.ring.setAttribute("data-state", state);
       var wanted = Object.keys(BUILDING_BADGES).filter(function (key) { return item.label.querySelector(BUILDING_BADGES[key]); });
@@ -1194,16 +1413,29 @@
       }
       if (item.ring.getAttribute("data-badges") !== key) item.ring.setAttribute("data-badges", key);
     }
-    /* DOM 与三维地标对表：标签、徽记、贴附入口与下一目标都以 DOM 为唯一事实源，建筑侧据此镜像。 */
+    /* DOM 与三维地标对表：标签、徽记、贴附入口与下一目标都以 DOM 为唯一事实源，建筑侧据此镜像。
+       区域视图里详情面板开合会改变目标矩形：面板打开让出右侧，关闭后回到满幅。 */
     function syncDom() {
       domDirty = false;
       narrow = self.root.classList.contains("zg-narrow");
-      field.classList.toggle("is-projected", !narrow);
+      /* 只在状态确实变化时写 DOM：重绘会触发 MutationObserver，若每次重绘都写回同样的值就会形成永不让出的微任务循环。 */
+      if (field.classList.contains("is-projected") === narrow) field.classList.toggle("is-projected", !narrow);
       pickables = [];
       var nextLabel = field.querySelector(".zg-node.is-next");
       var nextItem = nextLabel ? landmarkById(nextLabel.getAttribute("data-level-id")) : null;
       ring.visible = !!nextItem && nextItem.group.visible;
-      if (nextItem) ring.position.set(nextItem.level.scene.x, 0.4, nextItem.level.scene.z);
+      if (nextItem) {
+        var ringScale = nextItem.ringRadius / 2.55;
+        ring.position.set(nextItem.level.scene.x, nextItem.ringY, nextItem.level.scene.z);
+        ring.scale.set(ringScale, ringScale, ringScale);
+      }
+      if (view.kind === "region") {
+        var panelOpen = !!field.querySelector(".zg-node-detail");
+        if (panelOpen !== view.panelOpen) {
+          view.panelOpen = panelOpen;
+          setView("region", view.region, { ms: 450 });
+        }
+      }
       landmarks.forEach(function (item) {
         var label = item.group.visible ? field.querySelector(".zg-node[data-level-id='" + item.level.id + "']") : null;
         if (label !== item.label) {
@@ -1231,7 +1463,7 @@
         if (narrow) {
           if (item.labelEntry) unregister(item.labelEntry);
           item.labelEntry = null;
-          item.ring.classList.remove("is-selected", "is-focused", "is-tutorial");
+          RING_STATES.forEach(function (name) { if (item.ring.classList.contains(name)) item.ring.classList.remove(name); });
           return;
         }
         if (!item.labelEntry) item.labelEntry = register(item.label, "above", item);
@@ -1286,12 +1518,57 @@
       while (object && !object.userData.landmark) object = object.parent;
       return object ? object.userData.landmark : null;
     }
+    /* 地标组登记到 userData，拾取后沿父链回溯到地标。 */
+    landmarks.forEach(function (item) { item.group.userData.landmark = item; });
+
+    /* ---------- 镜头控制：拖拽平移、滚轮缩放；任一输入立即中断运镜 ---------- */
+    var drag = null;
+    var suppressClick = false;
+    canvas.addEventListener("pointerdown", function (event) {
+      if (event.button !== 0) return;
+      cancelFly();
+      drag = { x: event.clientX, y: event.clientY, moved: false };
+      try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* 指针捕获不可用时仍按指针事件移动 */ }
+    });
+    canvas.addEventListener("pointermove", function (event) {
+      if (drag) {
+        var dx = event.clientX - drag.x;
+        var dy = event.clientY - drag.y;
+        if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+        drag.moved = true;
+        pan(dx, dy);
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        requestDraw();
+        return;
+      }
+      canvas.style.cursor = pick(event) ? "pointer" : "";
+    });
+    function endDrag() {
+      if (drag && drag.moved) suppressClick = true;
+      drag = null;
+    }
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
     canvas.addEventListener("click", function (event) {
+      if (suppressClick) {
+        suppressClick = false;
+        return;
+      }
       var item = pick(event);
       if (item && item.label) self.showNodeDetails(item.level.id);
     });
-    canvas.addEventListener("pointermove", function (event) {
-      canvas.style.cursor = pick(event) ? "pointer" : "";
+    canvas.addEventListener("wheel", function (event) {
+      event.preventDefault();
+      cancelFly();
+      zoomBy(Math.exp(-event.deltaY * 0.0012), event.clientX, event.clientY);
+      requestDraw();
+    }, { passive: false });
+    field.querySelectorAll(".zg-region-button").forEach(function (node) {
+      node.addEventListener("click", function () {
+        var id = node.getAttribute("data-region");
+        setView(id === "overview" ? "overview" : "region", id);
+      });
     });
 
     var disposed = false;
@@ -1300,18 +1577,20 @@
     var frameId = 0;
     var shake = null;
     var bursts = [];
-    /* 大型粒子爆发：在节点浮岛上空炸开一簇光点，约 1.2 秒内衰减；减少动态效果时不生成。 */
+    /* 大型粒子爆发：在地标上空炸开一簇光点，约 1.2 秒内衰减；减少动态效果时不生成。 */
     function burst(levelId) {
       if (disposed || reduced) return;
       var level = window.ZhiyuCampaign.get(levelId);
       if (!level) return;
+      var item = landmarksById[levelId];
       var count = 80;
       var geometry = new THREE.BufferGeometry();
       var cloud = new Float32Array(count * 3);
       var velocities = [];
+      var originY = item ? item.hullBox.max.y * 0.55 + 0.6 : 1.6;
       for (var particleIndex = 0; particleIndex < count; particleIndex += 1) {
         cloud[particleIndex * 3] = level.scene.x;
-        cloud[particleIndex * 3 + 1] = 1.6;
+        cloud[particleIndex * 3 + 1] = originY;
         cloud[particleIndex * 3 + 2] = level.scene.z;
         velocities.push(new THREE.Vector3((Math.random() - 0.5) * 3.2, Math.random() * 3.4 + 0.8, (Math.random() - 0.5) * 3.2));
       }
@@ -1343,23 +1622,38 @@
         return true;
       });
     }
-    /* 持续漂浮与镜头冲击只在动画循环中推进；减少动态效果时保持单帧静态渲染，但状态反馈照常呈现。 */
+    /* 运镜、区域动态物、浮岛漂浮与镜头冲击只在动画循环中推进；减少动态效果时保持单帧静态渲染，状态反馈照常呈现。 */
     function animate(now) {
       landmarks.forEach(function (item) {
         item.badgeMeshes.forEach(function (mesh) { mesh.rotation.y = now * 0.002; });
       });
-      if (reduced) return;
-      islands.forEach(function (item) {
-        item.group.position.y = Math.sin(now * 0.0007 + item.phase) * 0.08;
-      });
-      particles.rotation.y = now * 0.00004;
-      if (shake) {
-        var progress = (now - shake.started) / 420;
+      if (reduced) {
+        if (region) region.update(0);
+        return;
+      }
+      if (fly) {
+        var progress = Math.min(1, (now - fly.started) / fly.ms);
+        var eased = easeInOutCubic(progress);
+        view.offset.lerpVectors(fly.from.offset, fly.to.offset, eased);
+        view.zoom = fly.from.zoom + (fly.to.zoom - fly.from.zoom) * eased;
         if (progress >= 1) {
+          fly = null;
+          applyView();
+        } else {
+          applyView(Math.sin(progress * Math.PI) * FLY_BUMP);
+        }
+      }
+      if (region) region.update(now);
+      islands.forEach(function (item) {
+        if (item.floating) item.group.position.y = Math.sin(now * 0.0007 + item.phase) * 0.08;
+      });
+      if (shake) {
+        var shakeProgress = (now - shake.started) / 420;
+        if (shakeProgress >= 1) {
           camera.position.set(cameraBase.x, cameraBase.y, cameraBase.z);
           shake = null;
         } else {
-          var decay = (1 - progress) * 0.32;
+          var decay = (1 - shakeProgress) * 0.32;
           camera.position.set(cameraBase.x + Math.sin(now * 0.09) * decay, cameraBase.y + Math.cos(now * 0.11) * decay * 0.5, cameraBase.z);
         }
       }
@@ -1375,7 +1669,7 @@
       if (disposed) return;
       if (now === undefined) now = performance.now();
       animate(now);
-      renderer.render(scene, camera);
+      composer.render();
       drawing = true;
       try {
         updateOverlay(now);
@@ -1414,7 +1708,6 @@
     var resizeObserver = new ResizeObserver(function (entries) {
       var box = entries[0].contentRect;
       if (!box.width || !box.height) return;
-      renderer.setSize(box.width, box.height, false);
       frame();
       domDirty = true;
       draw();
@@ -1428,18 +1721,40 @@
     syncDom();
     play();
 
-    /* 地图特效句柄：设置面板切换偏好时实时生效；镜头冲击与粒子爆发尊重减少动态效果。 */
+    /* 地图特效句柄：设置面板切换偏好时实时生效；镜头冲击与粒子爆发尊重减少动态效果。
+       showRegion 切换总览/区域视图；setPost 是后处理与阴影的运行时开关（渲染档位设置入口留给 T08）。 */
     this.mapFx = {
+      tier: tier,
+      showRegion: function (id) {
+        if (disposed) return;
+        setView(id ? "region" : "overview", id || null);
+      },
+      setPost: function (settings) {
+        var next = settings || {};
+        if (next.sao !== undefined && saoPass) saoPass.enabled = !!next.sao;
+        if (next.bloom !== undefined) bloomPass.enabled = !!next.bloom;
+        if (next.shadows !== undefined && renderer.shadowMap.enabled !== !!next.shadows) {
+          renderer.shadowMap.enabled = !!next.shadows;
+          scene.traverse(function (object) {
+            if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach(function (material) { material.needsUpdate = true; });
+          });
+        }
+        requestDraw();
+      },
       setReduced: function (value) {
         reduced = !!value;
         if (reduced) {
+          if (fly) {
+            fly = null;
+            applyView();
+          }
           stopLoop();
           islands.forEach(function (item) { item.group.position.y = 0; });
-          particles.rotation.y = 0;
           if (shake) {
             camera.position.set(cameraBase.x, cameraBase.y, cameraBase.z);
             shake = null;
           }
+          if (region) region.update(0);
         } else {
           startLoop();
         }
@@ -1457,6 +1772,10 @@
       if (entry === "shake") self.mapFx.shake();
       else self.mapFx.burst(entry);
     });
+    if (this.pendingRegion !== undefined) {
+      this.mapFx.showRegion(this.pendingRegion);
+      this.pendingRegion = undefined;
+    }
 
     this.mapCleanup = function () {
       disposed = true;
@@ -1472,21 +1791,59 @@
       });
       bursts = [];
       extras.forEach(unregister);
+      if (region) {
+        scene.remove(region.group);
+        region.dispose();
+      }
       scene.traverse(function (object) {
         if (object.geometry) object.geometry.dispose();
         if (object.material) {
           var materials = Array.isArray(object.material) ? object.material : [object.material];
-          materials.forEach(function (material) { material.dispose(); });
+          materials.forEach(function (material) {
+            ["map", "emissiveMap", "alphaMap", "normalMap"].forEach(function (slot) { if (material[slot]) material[slot].dispose(); });
+            material.dispose();
+          });
         }
       });
+      environment.dispose();
+      composer.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
       field.classList.remove("is-projected");
+      field.removeAttribute("data-view");
       host.remove();
       if (self.mapFx) self.mapFx = null;
       self.mapCleanup = null;
     };
   };
+
+  /* 区域视图条：曙光港区 / 系统中枢 / 暗潮深渊 与地图总览。接在全部地标标签之后进入 DOM（Tab 顺序不变），
+     视图切换经 mapFx.showRegion 运镜；三维地图尚未挂载时先记下目标区域，挂载后兑现。 */
+  Game.prototype.appendRegionBar = function (field) {
+    var self = this;
+    if (field.querySelector(".zg-region-bar")) return;
+    var bar = element("div", "zg-region-bar");
+    bar.setAttribute("role", "group");
+    bar.setAttribute("aria-label", "区域视图");
+    window.ZhiyuCampaign.regions.forEach(function (region) {
+      var node = button(region.name, "zg-region-button", function () { self.showRegion(region.id); });
+      node.setAttribute("data-region", region.id);
+      node.setAttribute("aria-pressed", "false");
+      bar.appendChild(node);
+    });
+    var overview = button("地图总览", "zg-region-button zg-region-overview", function () { self.showRegion(null); });
+    overview.setAttribute("data-region", "overview");
+    overview.setAttribute("aria-pressed", "true");
+    bar.appendChild(overview);
+    field.appendChild(bar);
+  };
+
+  Game.prototype.showRegion = function (id) {
+    if (this.mapFx) this.mapFx.showRegion(id);
+    else this.pendingRegion = id;
+  };
+
+
 
   Game.prototype.mountMap = function (field) {
     this.destroyMap();
@@ -1510,14 +1867,17 @@
       return;
     }
     /* 三维模块加载期间标签尚未投影：先隐藏，避免闪现在旧的网格位置；加载失败走 SVG 降级时恢复显示。 */
+    /* 区域视图条只在三维地图上出现：SVG 降级没有镜头可运。 */
+    self.appendRegionBar(field);
     field.classList.add("zg-map-pending");
-    loadThree().then(function (THREE) {
-      if (token !== self.mapToken || !host.isConnected || !THREE) return;
+    loadThree().then(function (api) {
+      if (token !== self.mapToken || !host.isConnected || !api) return;
       try {
         host.appendChild(canvas);
-        self.startThreeMap(THREE, host, canvas, context);
+        self.startThreeMap(api, host, canvas, context);
       } catch (error) {
         host.textContent = "";
+        field.querySelector(".zg-region-bar").remove();
         self.renderSvgMap(host);
       }
       field.classList.remove("zg-map-pending");
@@ -2428,6 +2788,7 @@
       node.setAttribute("data-level-id", levelId);
       node.setAttribute("data-state", state);
       node.setAttribute("data-kind", level.kind);
+      node.setAttribute("data-region", level.region || "");
       node.setAttribute("aria-label", level.name);
       node.setAttribute("aria-pressed", "false");
       node.style.left = level.position.left + "%";

@@ -1,0 +1,332 @@
+/* 《智域守望》低多边形程序化建模工具箱：倒角挤出、车削件、确定性随机、几何合并与顶点色材质。
+   纯几何工具，不接触游戏状态也不建场景；各地标与配角建筑由它拼装，不加载任何外部模型文件。 */
+(function () {
+  "use strict";
+
+  var WHITE = null;
+
+  /* mulberry32：固定种子的确定性随机，配角建筑的参数化布局每次加载一致（截图回归与玩家看到同一座城）。 */
+  function rng(seed) {
+    var state = seed >>> 0;
+    return function () {
+      state = (state + 0x6d2b79f5) >>> 0;
+      var t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function range(random, min, max) {
+    return min + (max - min) * random();
+  }
+
+  function pick(random, list) {
+    return list[Math.floor(random() * list.length) % list.length];
+  }
+
+  /* ---------- 轮廓与几何 ---------- */
+
+  /* 倒角矩形轮廓（平面坐标 x, y；对称形状不受挤出翻转影响）：四角各切掉 cut。 */
+  function chamferedRect(THREE, width, depth, cut) {
+    var hw = width / 2;
+    var hd = depth / 2;
+    var c = Math.min(cut || 0, hw * 0.9, hd * 0.9);
+    var shape = new THREE.Shape();
+    shape.moveTo(-hw + c, -hd);
+    shape.lineTo(hw - c, -hd);
+    shape.lineTo(hw, -hd + c);
+    shape.lineTo(hw, hd - c);
+    shape.lineTo(hw - c, hd);
+    shape.lineTo(-hw + c, hd);
+    shape.lineTo(-hw, hd - c);
+    shape.lineTo(-hw, -hd + c);
+    shape.closePath();
+    return shape;
+  }
+
+  /* 从世界平面坐标 (x, z) 构造轮廓与孔洞：挤出后 y 向上，z 不镜像。 */
+  function planShape(THREE, points, holes) {
+    var shape = new THREE.Shape();
+    shape.moveTo(points[0][0], -points[0][1]);
+    for (var index = 1; index < points.length; index += 1) shape.lineTo(points[index][0], -points[index][1]);
+    shape.closePath();
+    (holes || []).forEach(function (hole) {
+      var path = new THREE.Path();
+      path.moveTo(hole[0][0], -hole[0][1]);
+      for (var h = 1; h < hole.length; h += 1) path.lineTo(hole[h][0], -hole[h][1]);
+      path.closePath();
+      shape.holes.push(path);
+    });
+    return shape;
+  }
+
+  /* 沿 y 自 yBottom 挤到 yTop；bevel 为棱边倒角（外扩 bevel，厚度已计入高度）。平面坐标 (x, z)。 */
+  function extrude(THREE, shape, yBottom, yTop, bevel) {
+    var b = bevel || 0;
+    var geometry = new THREE.ExtrudeGeometry(shape, {
+      depth: Math.max(0.01, yTop - yBottom - b * 2),
+      bevelEnabled: b > 0,
+      bevelThickness: b,
+      bevelSize: b,
+      bevelOffset: 0,
+      bevelSegments: 1,
+      curveSegments: 1,
+      steps: 1
+    });
+    geometry.rotateX(-Math.PI / 2);
+    geometry.translate(0, yBottom + b, 0);
+    return geometry;
+  }
+
+  /* 倒角长方体：底面落在 y=0，中心在原点；cut 为平面四角切角，bevel 为棱边倒角。 */
+  function beveledBox(THREE, width, height, depth, bevel, cut) {
+    return extrude(THREE, chamferedRect(THREE, width, depth, cut || 0), 0, height, bevel || 0);
+  }
+
+  /* 车削件：profile 为 [半径, y] 序列，自下而上。 */
+  function lathe(THREE, profile, segments) {
+    return new THREE.LatheGeometry(profile.map(function (point) { return new THREE.Vector2(point[0], point[1]); }), segments || 10);
+  }
+
+  function cylinder(THREE, radiusTop, radiusBottom, height, segments) {
+    var geometry = new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments || 8);
+    geometry.translate(0, height / 2, 0);
+    return geometry;
+  }
+
+  function box(THREE, width, height, depth) {
+    var geometry = new THREE.BoxGeometry(width, height, depth);
+    geometry.translate(0, height / 2, 0);
+    return geometry;
+  }
+
+  function quad(THREE, width, height) {
+    /* 竖直面片，法线朝 +z，底边落在 y=0，用于发光窗格。 */
+    var geometry = new THREE.PlaneGeometry(width, height);
+    geometry.translate(0, height / 2, 0);
+    return geometry;
+  }
+
+  function matrix(THREE, x, y, z, rotationY, scale) {
+    var m = new THREE.Matrix4();
+    var q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotationY || 0);
+    var s = scale || 1;
+    m.compose(new THREE.Vector3(x || 0, y || 0, z || 0), q, new THREE.Vector3(s, s, s));
+    return m;
+  }
+
+  /* ---------- 合并：多件几何拼成一个网格，一次绘制 ---------- */
+
+  /* parts: [{ geometry, matrix?, color? }]；color 可为十六进制、THREE.Color、[r, g, b]（线性空间，可大于 1 形成高动态范围），
+     或法线函数 (nx, ny, nz) => 颜色（按面朝向着色，例如台地顶面亮、侧面暗）。 */
+  function merge(THREE, parts) {
+    if (!WHITE) WHITE = new THREE.Color(1, 1, 1);
+    var position = [];
+    var normal = [];
+    var uv = [];
+    var color = [];
+    var tint = new THREE.Color();
+    function resolve(c) {
+      if (c === undefined || c === null) tint.copy(WHITE);
+      else if (c.isColor) tint.copy(c);
+      else if (Array.isArray(c)) tint.setRGB(c[0], c[1], c[2]);
+      else tint.set(c);
+    }
+    parts.forEach(function (part) {
+      var source = part.geometry;
+      var geometry = source.index ? source.toNonIndexed() : source.clone();
+      if (part.matrix) geometry.applyMatrix4(part.matrix);
+      var p = geometry.attributes.position;
+      var n = geometry.attributes.normal;
+      var u = geometry.attributes.uv;
+      resolve(part.color);
+      var base = tint.clone();
+      for (var index = 0; index < p.count; index += 1) {
+        position.push(p.getX(index), p.getY(index), p.getZ(index));
+        if (typeof part.color === "function") resolve(part.color(n.getX(index), n.getY(index), n.getZ(index)));
+        else tint.copy(base);
+        normal.push(n.getX(index), n.getY(index), n.getZ(index));
+        uv.push(u ? u.getX(index) : 0, u ? u.getY(index) : 0);
+        color.push(tint.r, tint.g, tint.b);
+      }
+      geometry.dispose();
+    });
+    var merged = new THREE.BufferGeometry();
+    merged.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    merged.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+    merged.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    merged.setAttribute("color", new THREE.Float32BufferAttribute(color, 3));
+    return merged;
+  }
+
+  /* 零件收集器：add 登记几何与位姿，build 合并为一个网格（一次绘制调用）。 */
+  function kit() {
+    var parts = [];
+    return {
+      add: function (geometry, color, x, y, z, rotationY, scale) {
+        parts.push({ geometry: geometry, color: color, pose: [x || 0, y || 0, z || 0, rotationY || 0, scale || 1] });
+        return this;
+      },
+      addPart: function (part) {
+        parts.push(part);
+        return this;
+      },
+      get length() { return parts.length; },
+      parts: function () { return parts; },
+      build: function (THREE, material) {
+        var resolved = kitResolve(THREE, parts);
+        parts = [];
+        return new THREE.Mesh(merge(THREE, resolved), material);
+      }
+    };
+  }
+
+  function kitResolve(THREE, parts) {
+    var axis = new THREE.Vector3(0, 1, 0);
+    return parts.map(function (part) {
+      if (!part.pose) return part;
+      var m = new THREE.Matrix4();
+      m.compose(
+        new THREE.Vector3(part.pose[0], part.pose[1], part.pose[2]),
+        new THREE.Quaternion().setFromAxisAngle(axis, part.pose[3]),
+        new THREE.Vector3(part.pose[4], part.pose[4], part.pose[4])
+      );
+      return { geometry: part.geometry, color: part.color, matrix: m };
+    });
+  }
+
+  /* 把收集器直接合并为几何（不建网格）。 */
+  function kitGeometry(THREE, collector) {
+    var parts = collector.parts();
+    return merge(THREE, kitResolve(THREE, parts));
+  }
+
+  /* 平面折线按法向偏移（道路边线、平行管线）。 */
+  function offsetPolyline(points, offset) {
+    var result = [];
+    for (var index = 0; index < points.length; index += 1) {
+      var prev = points[Math.max(0, index - 1)];
+      var next = points[Math.min(points.length - 1, index + 1)];
+      var dx = next[0] - prev[0];
+      var dz = next[1] - prev[1];
+      var length = Math.sqrt(dx * dx + dz * dz) || 1;
+      result.push([points[index][0] - dz / length * offset, points[index][1] + dx / length * offset]);
+    }
+    return result;
+  }
+
+  /* 沿 x 轴的管段（中心在原点），用于横铺的管线。 */
+  function tubeX(THREE, radius, length, segments) {
+    var geometry = new THREE.CylinderGeometry(radius, radius, length, segments || 6);
+    geometry.rotateZ(Math.PI / 2);
+    return geometry;
+  }
+
+  /* ---------- 材质与贴图 ---------- */
+
+  /* 顶点色平直着色材质：一栋合并建筑只用一次绘制调用，颜色来自顶点。 */
+  function solidMaterial(THREE, options) {
+    var settings = options || {};
+    return new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      flatShading: true,
+      roughness: settings.roughness === undefined ? 0.82 : settings.roughness,
+      metalness: settings.metalness === undefined ? 0.08 : settings.metalness
+    });
+  }
+
+  /* 自发光网格（顶点色即光色，可大于 1 进入泛光）。 */
+  function glowMaterial(THREE, intensity) {
+    return new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true, fog: true, color: new THREE.Color(intensity || 1, intensity || 1, intensity || 1) });
+  }
+
+  function canvasTexture(THREE, width, height, draw) {
+    var canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    draw(canvas.getContext("2d"), width, height);
+    var texture = new THREE.CanvasTexture(canvas);
+    /* r152 起输出为 sRGB，画布贴图必须显式标注色彩空间，否则文字与光晕会变淡（T01 教训）。 */
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
+    return texture;
+  }
+
+  /* 柔和圆点：粒子与光晕的精灵贴图。 */
+  function softDot(THREE) {
+    return canvasTexture(THREE, 64, 64, function (context, width, height) {
+      var gradient = context.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, width / 2);
+      gradient.addColorStop(0, "rgba(255,255,255,1)");
+      gradient.addColorStop(0.45, "rgba(255,255,255,0.55)");
+      gradient.addColorStop(1, "rgba(255,255,255,0)");
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, width, height);
+    });
+  }
+
+  /* 沿折线铺设的地面带状几何（道路、光带）：宽 width，顶面朝上，返回非索引三角形。 */
+  function ribbon(THREE, points, width, y) {
+    var half = width / 2;
+    var position = [];
+    var normal = [];
+    var up = [0, 1, 0];
+    for (var index = 0; index < points.length - 1; index += 1) {
+      var a = points[index];
+      var b = points[index + 1];
+      var dx = b[0] - a[0];
+      var dz = b[1] - a[1];
+      var length = Math.sqrt(dx * dx + dz * dz) || 1;
+      var nx = -dz / length * half;
+      var nz = dx / length * half;
+      var quad = [
+        [a[0] + nx, y, a[1] + nz], [b[0] + nx, y, b[1] + nz], [b[0] - nx, y, b[1] - nz],
+        [a[0] + nx, y, a[1] + nz], [b[0] - nx, y, b[1] - nz], [a[0] - nx, y, a[1] - nz]
+      ];
+      quad.forEach(function (vertex) {
+        position.push(vertex[0], vertex[1], vertex[2]);
+        normal.push(up[0], up[1], up[2]);
+      });
+    }
+    var geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+    return geometry;
+  }
+
+  /* 沿样条等距采样为平面折线。 */
+  function sampleCurve(curve, count) {
+    var points = [];
+    for (var index = 0; index <= count; index += 1) {
+      var point = curve.getPointAt(index / count);
+      points.push([point.x, point.z]);
+    }
+    return points;
+  }
+
+  window.ZhiyuLowPoly = {
+    rng: rng,
+    range: range,
+    pick: pick,
+    chamferedRect: chamferedRect,
+    planShape: planShape,
+    extrude: extrude,
+    beveledBox: beveledBox,
+    lathe: lathe,
+    cylinder: cylinder,
+    box: box,
+    quad: quad,
+    matrix: matrix,
+    merge: merge,
+    kit: kit,
+    kitGeometry: kitGeometry,
+    offsetPolyline: offsetPolyline,
+    tubeX: tubeX,
+    solidMaterial: solidMaterial,
+    glowMaterial: glowMaterial,
+    canvasTexture: canvasTexture,
+    softDot: softDot,
+    ribbon: ribbon,
+    sampleCurve: sampleCurve
+  };
+}());

@@ -8,8 +8,8 @@
 /* ---------- 裂隙屏幕：紫色裂隙雾 ---------- */
 .pq-rift {
   background:
-    radial-gradient(ellipse at 50% -10%, rgba(107, 63, 160, 0.2), transparent 55%),
-    radial-gradient(ellipse at 50% 110%, rgba(227, 163, 59, 0.12), transparent 55%),
+    radial-gradient(ellipse at 50% -10%, color-mix(in srgb, var(--pq-rift-purple) 20%, transparent), transparent 55%),
+    radial-gradient(ellipse at 50% 110%, color-mix(in srgb, var(--pq-gold) 12%, transparent), transparent 55%),
     var(--pq-parchment);
 }
 .pq-rift__bar {
@@ -30,7 +30,7 @@
   padding: 4px 14px;
   border: 1.5px solid var(--pq-ink);
   border-radius: 999px;
-  background: rgba(107, 63, 160, 0.12);
+  background: color-mix(in srgb, var(--pq-rift-purple) 12%, transparent);
   color: var(--pq-ink);
   font-size: 22px;
   font-weight: 800;
@@ -40,7 +40,7 @@
 }
 .pq-root .pq-rift__timer.is-urgent {
   border-color: var(--pq-danger);
-  background: rgba(178, 58, 58, 0.14);
+  background: color-mix(in srgb, var(--pq-danger) 14%, transparent);
   color: var(--pq-danger);
 }
 .pq-rift__title {
@@ -70,12 +70,12 @@
   padding: 8px 14px;
   border: 1.5px solid var(--pq-rock);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
   font-weight: 700;
 }
 .pq-rift__record.is-done {
   border-color: var(--pq-gold);
-  background: rgba(227, 163, 59, 0.18);
+  background: color-mix(in srgb, var(--pq-gold) 18%, transparent);
 }
 .pq-rift__record .pq-rift__badge-icon {
   width: 24px;
@@ -90,7 +90,7 @@
   padding: 14px 16px;
   border: 1px dashed var(--pq-gold-line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.35);
+  background: color-mix(in srgb, var(--pq-white) 35%, transparent);
 }
 .pq-rift__item {
   justify-content: flex-start;
@@ -98,7 +98,7 @@
 .pq-rift__item[aria-pressed="true"] {
   background: var(--pq-forest);
   border-color: var(--pq-forest);
-  color: #fff8e8;
+  color: var(--pq-cream);
 }
 .pq-rift__item-icon {
   width: 20px;
@@ -138,25 +138,25 @@
 .pq-trial__option.pq-rift__option.is-shielded {
   opacity: 1;
   border-color: var(--pq-river);
-  background: rgba(58, 167, 184, 0.12);
+  background: color-mix(in srgb, var(--pq-river) 12%, transparent);
 }
 .pq-trial__option.pq-rift__option.is-shielded .pq-trial__key {
   background: var(--pq-river);
   border-color: var(--pq-river);
-  color: #fff;
+  color: var(--pq-ink); /* 墨字压在河海青上（4.8:1），奶白字只有 2.7:1 */
 }
 
 /* ---------- 结算页 ---------- */
 .pq-result__badge.is-shield {
   border-color: var(--pq-river);
-  background: rgba(58, 167, 184, 0.14);
+  background: color-mix(in srgb, var(--pq-river) 14%, transparent);
 }
 .pq-rift__badge-beat {
   border-color: var(--pq-rock);
 }
 .pq-rift__badge-beat.is-earned {
   border-color: var(--pq-gold);
-  background: rgba(227, 163, 59, 0.18);
+  background: color-mix(in srgb, var(--pq-gold) 18%, transparent);
 }
 .pq-rift__badge-beat .pq-rift__badge-icon {
   width: 36px;
@@ -172,7 +172,7 @@
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  color: #6b3fa0;
+  color: var(--pq-rift-purple);
 }
 .pq-rift-badge .pq-rift__badge-icon {
   width: 18px;
@@ -193,8 +193,8 @@
   border-radius: 50%;
   border: 2px solid var(--pq-ink);
   background: var(--pq-gold);
-  color: #6b3fa0;
-  box-shadow: 0 2px 6px rgba(43, 29, 14, 0.35);
+  color: var(--pq-rift-purple);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--pq-ink) 35%, transparent);
 }
 .pq-node[data-pq-rift="done"] .pq-node__rift,
 .pq-node[data-pq-rift="available"] .pq-node__rift {
@@ -202,12 +202,12 @@
 }
 .pq-node[data-pq-rift="available"] .pq-node__rift {
   border-style: dashed;
-  border-color: #6b3fa0;
+  border-color: var(--pq-rift-purple);
   background: var(--pq-parchment);
 }
 .pq-node[data-pq-rift="available"] .pq-node__rift-icon path {
   fill: none; /* 贴纸图标的平涂去掉，只留 2px 墨线 → 线稿 */
-  stroke: #6b3fa0;
+  stroke: var(--pq-rift-purple);
 }
 .pq-node__rift-icon {
   width: 18px;
@@ -251,7 +251,7 @@
   font-weight: 700;
 }
 .pq-drop.is-hit .pq-drop__title {
-  color: #6b3fa0;
+  color: var(--pq-rift-purple);
 }
 .pq-root .pq-drop__source {
   font-size: 14px;
@@ -265,8 +265,8 @@
   text-align: right;
 }
 .pq-drop.is-hit {
-  border-color: #6b3fa0;
-  background: rgba(107, 63, 160, 0.08);
+  border-color: var(--pq-rift-purple);
+  background: color-mix(in srgb, var(--pq-rift-purple) 8%, transparent);
 }
 
 /* ---------- 地图工具条「待领取」与弹窗 ---------- */
@@ -282,8 +282,8 @@
   height: 22px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #6b3fa0;
-  color: #fff8e8;
+  background: var(--pq-rift-purple);
+  color: var(--pq-cream);
   font-size: 13px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
@@ -306,7 +306,7 @@
   padding: 10px 14px;
   border: 1px solid var(--pq-gold-line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
 }
 .pq-drops__item-icon {
   flex: none;
@@ -338,6 +338,9 @@
     flex-wrap: wrap;
     gap: 10px;
     padding: 12px 14px 0;
+  }
+  .pq-root .pq-rift__bar .pq-trial__eyebrow {
+    white-space: normal; /* 窄屏：眉题随木框宽度换行，不再被框边裁掉 */
   }
   .pq-root .pq-rift__timer {
     margin-left: 0;

@@ -2,30 +2,19 @@
  * native-base64.css — 原生演示：Base64 重排台（#82，native-base64.js）
  * 羊皮纸内容面 + 游戏调色板（GDD §14）：字符河海青、字节值铜、比特墨色（ASCII 首两位岩灰）、
  * 重排格地区色、补零岩灰、= 占位危险色、组值森林绿、码表高亮河海青、输出铜金。
- * 颜色只用 base.css 的 token 与 color-mix() 派生（#75 token 单一来源）；规则只挂在 .pq-root 下。
+ * 颜色只用 base.css 的 token 与 color-mix() 派生（#75 token 单一来源：本文件不声明任何自定义属性）；
+ * 规则只挂在 .pq-root 下。
  *
  * 步骤图用 CSS 网格重排原件的 1200×700 SVG：位流行 / 重排行 / 组值行 / 输出行共用同一组列（列数随输入：
- * 组数 × 6 列 + 1–2 个 = 占位列，由 native-base64.js 写在内联 grid-template-columns；格宽固定、居中），
- * 比特只需竖直平移 --pq-b64-hop（native-base64.js 按布局测得）就从「8 位一组」落进「6 位一组」的格子里。
- * 版式三档按容器逻辑宽度（native-base64.js 写 data-pq-b64-layout）：
+ * 组数 × 6 列 + 1–2 个 = 占位列；列宽与每格的错峰延迟、飞行位移都由 native-base64.js 写在内联样式里），
+ * 比特只需竖直平移就从「8 位一组」落进「6 位一组」的格子里。
+ * 版式三档按容器逻辑宽度（native-base64.js 写 data-pq-b64-layout；尺寸是字面值，见文件末「版式三档」）：
  *    wide ≥ 820（实验室操作区 / 展开弹层）：比特 21px、码表 32 列两行、步骤图最宽 760px
  *    mid  520–819（旅程演示列 ≈ 554px）：比特 15px、码表 16 列四行
  *    stack < 520（窄屏纵向列）：比特 11px、码表 16 列四行、收紧内边距
  * ============================================================ */
 
 .pq-root .pq-b64 {
-  --pq-b64-fs-bit: 15px;
-  --pq-b64-bit-h: 30px;
-  --pq-b64-cell: 21px;   /* 位流 / 重排 / 组值 / 输出共用的格宽 */
-  --pq-b64-eqw: 24px;
-  --pq-b64-fs-char: 28px;
-  --pq-b64-fs-byte: 20px;
-  --pq-b64-fs-val: 20px;
-  --pq-b64-fs-out: 28px;
-  --pq-b64-fs-cell: 15px;
-  --pq-b64-fs-idx: 9.5px;
-  --pq-b64-cell-w: 64px;
-  --pq-b64-group: var(--pq-accent, var(--pq-rift-purple));
   position: relative;
   display: flex;
   flex-direction: column;
@@ -34,39 +23,10 @@
   min-width: 0;
   color: var(--pq-ink);
 }
-.pq-root .pq-b64[data-pq-b64-layout="wide"] {
-  --pq-b64-fs-bit: 21px;
-  --pq-b64-bit-h: 34px;
-  --pq-b64-cell: 28px;
-  --pq-b64-eqw: 34px;
-  --pq-b64-fs-char: 34px;
-  --pq-b64-fs-byte: 24px;
-  --pq-b64-fs-val: 26px;
-  --pq-b64-fs-out: 34px;
-  --pq-b64-fs-cell: 18px;
-  --pq-b64-fs-idx: 10px;
-  --pq-b64-cell-w: 86px;
-}
-.pq-root .pq-b64[data-pq-b64-layout="stack"] {
-  --pq-b64-fs-bit: 11px;
-  --pq-b64-bit-h: 22px;
-  --pq-b64-cell: 12.5px;
-  --pq-b64-eqw: 15px;
-  --pq-b64-fs-char: 22px;
-  --pq-b64-fs-byte: 17px;
-  --pq-b64-fs-val: 16px;
-  --pq-b64-fs-out: 22px;
-  --pq-b64-fs-cell: 13px;
-  --pq-b64-fs-idx: 9px;
-  --pq-b64-cell-w: 44px;
-}
-/* 重测飞行距离时关掉过渡、比特回到未缩放的原位：不闪一次飞行，量的也是真实矩形 */
+/* 重测飞行距离时关掉过渡（native-base64.js 同步回到原位、量中心、再落位）：不闪一次飞行 */
 .pq-root .pq-b64.is-measuring,
 .pq-root .pq-b64.is-measuring * {
   transition: none !important;
-}
-.pq-root .pq-b64.is-measuring .pq-b64__bit {
-  transform: none !important;
 }
 
 /* ---------- 输入行：输入框 · 预设芯片 ---------- */
@@ -171,8 +131,7 @@
   transform: none;
 }
 
-/* 四条网格共用同一组列（列数由 native-base64.js 按输入写在内联 grid-template-columns：组数 × 6 + = 占位列）：
-   格宽固定、居中；容器更窄时 minmax(0, …) 允许收缩，不溢出 */
+/* 四条网格共用同一组列（列宽与列数由 native-base64.js 按输入写在内联 grid-template-columns）：居中、不溢出 */
 .pq-root .pq-b64__grid {
   display: grid;
   justify-content: center;
@@ -190,15 +149,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: var(--pq-b64-cell-w);
-  height: calc(var(--pq-b64-fs-char) + 30px);
+  min-width: 64px;
+  height: 58px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1.5px solid color-mix(in srgb, var(--pq-river) 55%, transparent);
   background: color-mix(in srgb, var(--pq-river) 4%, transparent);
   color: var(--pq-river-ink);
   font-family: var(--pq-font-mono);
-  font-size: var(--pq-b64-fs-char);
+  font-size: 28px;
   font-weight: 700;
 }
 .pq-root .pq-b64__utf8 {
@@ -212,12 +171,12 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: var(--pq-b64-cell-w);
+  min-width: 64px;
   font-family: var(--pq-font-mono);
   line-height: 1.2;
 }
 .pq-root .pq-b64__byte b {
-  font-size: var(--pq-b64-fs-byte);
+  font-size: 20px;
   font-weight: 600;
   color: var(--pq-brass);
 }
@@ -236,27 +195,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: var(--pq-b64-bit-h);
+  height: 30px;
   padding-bottom: 6px;
   font-family: var(--pq-font-mono);
-  font-size: var(--pq-b64-fs-bit);
+  font-size: 15px;
   font-weight: 600;
   color: var(--pq-ink);
   opacity: 0;
   transform: scale(0.3);
   transition: transform 0.8s cubic-bezier(0.65, 0, 0.35, 1), opacity 0.25s ease;
-  transition-delay: calc(var(--pq-b64-i, 0) * 20ms);
 }
+/* 重排：native-base64.js 给每个比特写内联 transform: translateY(…)（原件的「比特飞行重组」） */
 .pq-root .pq-b64__bit.is-lead {
   color: var(--pq-rock);
 }
 .pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__bit {
   opacity: 1;
-  transform: none;
-}
-/* 重排：比特竖直平移一格距离，落进下方 6 位格（原件的「比特飞行重组」） */
-.pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__bit[data-pq-b64-fly="true"] {
-  transform: translateY(var(--pq-b64-hop, 0px));
 }
 .pq-root .pq-b64__bracket {
   grid-row: 2;
@@ -274,16 +228,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: calc(var(--pq-b64-bit-h) + 11px);
+  height: 41px;
   margin: 0 2px;
   padding: 3px 0;
   border-radius: 8px;
-  border: 1.5px solid var(--pq-b64-group);
-  background: color-mix(in srgb, var(--pq-b64-group) 7%, transparent);
+  border: 1.5px solid var(--pq-accent, var(--pq-rift-purple));
+  background: color-mix(in srgb, var(--pq-accent, var(--pq-rift-purple)) 7%, transparent);
   opacity: 0;
   transform: scale(0.92);
   transition: opacity 0.4s ease, transform 0.4s ease;
-  transition-delay: calc(var(--pq-b64-g, 0) * 60ms + 150ms);
 }
 .pq-root .pq-b64__groupbox {
   pointer-events: none; /* 只是描边：内容（格位 / 补零）在同列的 .pq-b64__group 里 */
@@ -298,13 +251,13 @@
   background: color-mix(in srgb, var(--pq-danger) 6%, transparent);
   color: var(--pq-danger);
   font-family: var(--pq-font-mono);
-  font-size: calc(var(--pq-b64-fs-bit) + 10px);
+  font-size: 25px;
   font-weight: 700;
 }
 .pq-root .pq-b64__group {
   display: flex;
   align-items: center;
-  height: calc(var(--pq-b64-bit-h) + 11px);
+  height: 41px;
   padding: 3px 0;
 }
 .pq-root .pq-b64__slot {
@@ -313,10 +266,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: var(--pq-b64-bit-h);
+  height: 30px;
   padding-bottom: 6px;
   font-family: var(--pq-font-mono);
-  font-size: var(--pq-b64-fs-bit);
+  font-size: 15px;
   font-weight: 600;
   color: var(--pq-ink);
 }
@@ -331,17 +284,16 @@
   opacity: 1;
 }
 
-/* ⑤ 组值：森林绿，与组盒同列（逐个上浮，原件 i × 0.18 s） */
+/* ⑤ 组值：森林绿，与组盒同列（逐个上浮，原件 i × 0.18 s——延迟由 JS 写内联） */
 .pq-root .pq-b64__val {
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: var(--pq-font-mono);
-  font-size: var(--pq-b64-fs-val);
+  font-size: 20px;
   font-weight: 700;
   color: var(--pq-forest);
   transform: translateY(14px);
-  transition-delay: calc(var(--pq-b64-i, 0) * 180ms);
 }
 .pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__val {
   transform: none;
@@ -353,9 +305,6 @@
   grid-template-columns: repeat(16, minmax(0, 1fr));
   gap: 3px;
 }
-.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__table {
-  grid-template-columns: repeat(32, minmax(0, 1fr));
-}
 .pq-root .pq-b64__cell {
   display: flex;
   flex-direction: column;
@@ -365,12 +314,12 @@
   border: 1.5px solid transparent;
   color: var(--pq-ink-soft);
   font-family: var(--pq-font-mono);
-  font-size: var(--pq-b64-fs-cell);
+  font-size: 15px;
   line-height: 1.1;
   transition: background-color 0.35s ease, border-color 0.35s ease;
 }
 .pq-root .pq-b64__cell small {
-  font-size: var(--pq-b64-fs-idx);
+  font-size: 9.5px;
   color: var(--pq-rock);
 }
 .pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__cell[data-pq-hit="true"] {
@@ -380,7 +329,7 @@
   font-weight: 700;
 }
 
-/* ⑦ 输出：铜盒，一个组一个字符（逐个落下，原件 0.15 + i × 0.2 s），= 危险色 */
+/* ⑦ 输出：铜盒，一个组一个字符（逐个落下，原件 0.15 + i × 0.2 s——延迟由 JS 写内联），= 危险色 */
 .pq-root .pq-b64__outgrid {
   padding: 6px 0;
   border-radius: 10px;
@@ -392,12 +341,11 @@
   flex-direction: column;
   align-items: center;
   font-family: var(--pq-font-mono);
-  font-size: var(--pq-b64-fs-out);
+  font-size: 28px;
   font-weight: 700;
   line-height: 1.1;
   color: var(--pq-brass);
   transform: translateY(-26px);
-  transition-delay: calc(150ms + var(--pq-b64-i, 0) * 200ms);
 }
 .pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__out {
   transform: none;
@@ -502,7 +450,7 @@
 .pq-root .pq-b64__pre .is-f { color: var(--pq-river-ink); }
 .pq-root .pq-b64__pre .is-c { color: var(--pq-rock); }
 
-/* ---------- 版式三档（见文件头） ---------- */
+/* ---------- 版式三档（见文件头；尺寸是字面值） ---------- */
 .pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__grid {
   max-width: 760px;
   margin: 0 auto;
@@ -510,11 +458,90 @@
 .pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__controls .pq-btn {
   min-height: 40px;
 }
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__char {
+  min-width: 86px;
+  height: 64px;
+  font-size: 34px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__byte {
+  min-width: 86px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__byte b {
+  font-size: 24px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__bit,
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__slot {
+  height: 34px;
+  font-size: 21px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__groupbox,
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__eqbox,
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__group {
+  height: 45px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__eqbox {
+  font-size: 31px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__val {
+  font-size: 26px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__table {
+  grid-template-columns: repeat(32, minmax(0, 1fr));
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__cell {
+  font-size: 18px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__cell small {
+  font-size: 10px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="wide"] .pq-b64__out {
+  font-size: 34px;
+}
+
 .pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__stage {
   padding: 10px 8px 10px;
 }
 .pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__label {
   flex-basis: 100%;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__text {
+  font-size: 16px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__char {
+  min-width: 44px;
+  height: 52px;
+  font-size: 22px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__byte {
+  min-width: 44px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__byte b {
+  font-size: 17px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__bit,
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__slot {
+  height: 22px;
+  font-size: 11px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__groupbox,
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__eqbox,
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__group {
+  height: 33px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__eqbox {
+  font-size: 21px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__val {
+  font-size: 16px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__cell {
+  font-size: 13px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__cell small {
+  font-size: 9px;
+}
+.pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__out {
+  font-size: 22px;
 }
 .pq-root .pq-b64[data-pq-b64-layout="stack"] .pq-b64__caption {
   font-size: 14px;

@@ -67,6 +67,13 @@
   var ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   var STACK_WIDTH = 520;   // 容器逻辑宽度低于此值：stack（窄屏纵向列）
   var WIDE_WIDTH = 820;    // 达到此值：wide（实验室操作区 / 展开弹层）；两者之间（旅程演示列 ≈ 554px）为 mid
+  // 四条网格共用的列宽（像素；与 native-base64.css 各档的字载一致）：比特格 / = 占位格
+  var CELL = { stack: 12.5, mid: 21, wide: 28 };
+  var EQW = { stack: 15, mid: 24, wide: 34 };
+  var STAGGER_BIT = 20;    // 比特淡入 / 飞行的错峰：i × 20 ms（原件 i × 0.03 s / 0.012 s）
+  var STAGGER_BOX = 60;    // 格子描边错峰：150 ms 后 g × 60 ms
+  var STAGGER_VAL = 180;   // 组值错峰：g × 180 ms（原件同值）
+  var STAGGER_OUT = 200;   // 输出字符错峰：150 ms 后 i × 200 ms（原件同值）
   var LAST = 6;            // 最后一步的序号（0..6）
   var PRESETS = ["Man", "Py", "A", "荷"];
   var PRESET_LABELS = { "荷": "荷→?" }; // 原件的写法：中文会变成什么？
@@ -151,7 +158,7 @@
 
   function mount(container, ctx) {
     ctx = ctx || {};
-    var live = { data: compute(DEFAULT_TEXT), caps: [], step: 0, state: "idle", timers: [], ro: null, bits: [], slots: [], cells: [], rows: [] };
+    var live = { data: compute(DEFAULT_TEXT), caps: [], step: 0, state: "idle", timers: [], ro: null, tier: "mid", cols: 0, hop: 0, bits: [], slots: [], cells: [], grids: [], rows: [] };
 
     function later(fn, ms) { live.timers.push(setTimeout(fn, ms)); }
     function clearTimers() { live.timers.forEach(clearTimeout); live.timers = []; }
@@ -280,12 +287,14 @@
 
     function grid(tag, className) {
       var g = Core.element(tag, "pq-b64__grid" + (className ? " " + className : ""));
+      live.grids.push(g);
       return g;
     }
-    // 四条网格（位流 / 重排 / 组值 / 输出）共用同一组列：组数 × 6 列（含补零位）+ = 占位列；居中、格宽固定（窄了可收缩）
-    function columns(el, n, eq) {
-      el.style.gridTemplateColumns = "repeat(" + n + ", minmax(0, var(--pq-b64-cell)))" +
-        (eq ? " repeat(" + eq + ", minmax(0, var(--pq-b64-eqw)))" : "");
+    // 四条网格（位流 / 重排 / 组值 / 输出）共用同一组列：组数 × 6 列（含补零位）+ = 占位列；列宽随版式档（layout 里重写）
+    function columns(n, eq) {
+      var tpl = "repeat(" + n + ", minmax(0, " + CELL[live.tier] + "px))" +
+        (eq ? " repeat(" + eq + ", minmax(0, " + EQW[live.tier] + "px))" : "");
+      live.grids.forEach(function (g) { g.style.gridTemplateColumns = tpl; });
     }
 
     function rebuild(text) {
@@ -297,6 +306,7 @@
       root.setAttribute("data-pq-b64-pad", String(d.pad));
       live.bits = [];
       live.slots = [];
+      live.grids = [];
       live.rows.forEach(function (row) { Core.clear(row.lastChild); });
 
       // ① 字符（多字节：每字节一格「·」，上方注记）
@@ -329,13 +339,12 @@
       // ③ 位流：与重排行同一组列，比特各占一列；8 位一组在下一行画底线
       var cols = d.groups.length * 6; // = 比特位数 + 补零位数
       var g2 = grid("div");
-      columns(g2, cols, d.eq);
       d.bits.split("").forEach(function (bit, i) {
         var cell = Core.element("span", "pq-b64__bit", bit);
         cell.setAttribute("data-pq-b64-bit", String(i));
         cell.setAttribute("data-pq-b64-fly", "false");
         if (i % 8 < 2) cell.classList.add("is-lead"); // ASCII 字节以 0 开头：首两位灰色
-        cell.style.setProperty("--pq-b64-i", String(i));
+        cell.style.transitionDelay = (i * STAGGER_BIT) + "ms";
         cell.style.gridColumn = String(i + 1);
         g2.appendChild(cell);
         live.bits.push(cell);
@@ -351,13 +360,12 @@
       // ④ 重排：每个 6 位组 = 一只描边格（装饰，略窄于 6 列）+ 一个恰好跨 6 列的格位容器（6 个格位与位流列一一对齐，
       //      比特只需竖直平移就落进来）；补零位落在尾组空位；= 占位格
       var g3 = grid("div");
-      columns(g3, cols, d.eq);
       d.groups.forEach(function (val, g) {
         var span = String(g * 6 + 1) + " / span 6";
         var box = Core.element("span", "pq-b64__groupbox pq-b64__reveal");
         box.style.gridColumn = span;
         box.style.gridRow = "1";
-        box.style.setProperty("--pq-b64-g", String(g));
+        box.style.transitionDelay = (150 + g * STAGGER_BOX) + "ms";
         g3.appendChild(box);
         var grp = Core.element("span", "pq-b64__group");
         grp.setAttribute("data-pq-b64-group", String(g));
@@ -381,19 +389,18 @@
         eb.setAttribute("data-pq-b64-eqbox", "");
         eb.style.gridColumn = String(cols + e + 1);
         eb.style.gridRow = "1";
-        eb.style.setProperty("--pq-b64-g", String(d.groups.length + e));
+        eb.style.transitionDelay = (150 + (d.groups.length + e) * STAGGER_BOX) + "ms";
         g3.appendChild(eb);
       }
       live.rows[3].lastChild.appendChild(g3);
 
       // ⑤ 组值
       var g4 = grid("div");
-      columns(g4, cols, d.eq);
       d.groups.forEach(function (val, g) {
         var v = Core.element("span", "pq-b64__val pq-b64__reveal", String(val));
         v.setAttribute("data-pq-b64-val", String(val));
         v.style.gridColumn = String(g * 6 + 1) + " / span 6";
-        v.style.setProperty("--pq-b64-i", String(g));
+        v.style.transitionDelay = (g * STAGGER_VAL) + "ms";
         g4.appendChild(v);
       });
       live.rows[4].lastChild.appendChild(g4);
@@ -419,19 +426,20 @@
       var g6 = live.rows[6].lastChild;
       g6.setAttribute("data-pq-b64-output", outStr);
       var outInner = grid("div", "pq-b64__outgrid");
-      columns(outInner, cols, d.eq);
       outStr.split("").forEach(function (ch, i) {
         var isEq = ch === "=";
         var oc = Core.element("span", "pq-b64__out pq-b64__reveal" + (isEq ? " is-eq" : ""));
         oc.setAttribute("data-pq-b64-out", String(i));
         oc.setAttribute("data-pq-b64-letter", ch);
         oc.style.gridColumn = isEq ? String(cols + (i - d.groups.length) + 1) : String(i * 6 + 1) + " / span 6";
-        oc.style.setProperty("--pq-b64-i", String(i));
+        oc.style.transitionDelay = (150 + i * STAGGER_OUT) + "ms";
         oc.appendChild(Core.element("small", "", String(i + 1)));
         oc.appendChild(document.createTextNode(ch));
         outInner.appendChild(oc);
       });
       g6.appendChild(outInner);
+      live.cols = cols;
+      columns(cols, d.eq); // 四条网格（位流 / 重排 / 组值 / 输出）同一组列
 
       // 补位说明（只在走到重排步时显示）
       if (d.eq > 0) {
@@ -465,7 +473,11 @@
       root.setAttribute("data-pq-b64-step", String(k));
       live.rows.forEach(function (row, i) { row.setAttribute("data-pq-on", i <= k ? "true" : "false"); });
       var fly = k >= 3;
-      live.bits.forEach(function (bit) { bit.setAttribute("data-pq-b64-fly", fly ? "true" : "false"); });
+      live.bits.forEach(function (bit) {
+        bit.setAttribute("data-pq-b64-fly", fly ? "true" : "false");
+        // 位流行未亮：交回 CSS 的 scale(0.3)；亮起：原位；重排：竖直平移一格距离（原件的「比特飞行重组」）
+        bit.style.transform = k < 2 ? "" : fly ? "translateY(" + live.hop + "px)" : "none";
+      });
       live.cells.forEach(function (cell) { // 查表步：本次用到的格子才高亮
         cell.setAttribute("data-pq-hit", k >= 5 && cell.getAttribute("data-pq-b64-use") === "true" ? "true" : "false");
       });
@@ -524,20 +536,24 @@
     function measureHop() {
       var bit = live.bits[0], slot = live.slots[0];
       if (!bit || !slot) return;
-      // is-measuring：关掉过渡，并让比特回到未缩放的原位（位流行未亮时比特是 scale(0.3)，量它的缩放矩形会偏）
+      // is-measuring：关掉过渡，重测不触发一次飞行；量的是中心（比特未亮时是 scale(0.3)，中心不变）
       root.classList.add("is-measuring");
-      root.style.setProperty("--pq-b64-hop", "0px");
+      void root.offsetWidth;
+      live.bits.forEach(function (b) { b.style.transform = ""; }); // 先回到原位再量
       void root.offsetWidth;
       var scale = root.clientWidth ? root.getBoundingClientRect().width / root.clientWidth : 1; // 舞台缩放
-      var dy = (slot.getBoundingClientRect().top - bit.getBoundingClientRect().top) / (scale || 1);
-      root.style.setProperty("--pq-b64-hop", Math.round(dy) + "px");
+      var b = bit.getBoundingClientRect(), s = slot.getBoundingClientRect();
+      live.hop = Math.round(((s.top + s.height / 2) - (b.top + b.height / 2)) / (scale || 1));
+      if (live.step >= 3) live.bits.forEach(function (x) { x.style.transform = "translateY(" + live.hop + "px)"; });
       void root.offsetWidth;
       root.classList.remove("is-measuring");
     }
 
     function layout() {
       var w = root.clientWidth;
-      root.setAttribute("data-pq-b64-layout", !w || w < STACK_WIDTH ? "stack" : w < WIDE_WIDTH ? "mid" : "wide");
+      live.tier = !w || w < STACK_WIDTH ? "stack" : w < WIDE_WIDTH ? "mid" : "wide";
+      root.setAttribute("data-pq-b64-layout", live.tier);
+      columns(live.cols, live.data.eq); // 列宽随档位变
       measureHop();
     }
     if (window.ResizeObserver) {

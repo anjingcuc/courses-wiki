@@ -38,6 +38,7 @@ WRAPPED = {
     "m3-pipeline": ("lab-m3", "/python/demos/w07-visualization-lab.html?mode=pipeline"),
     "m4-venv-conflict": ("lab-m4", "/python/demos/w07-venv-lab.html?mode=conflict"),
 }
+NATIVE_WRAPPED = {"m2-base64"}  # #82 起由原生演示 base64-encoder 承载（kind=native，不再嵌 iframe）；路径指它重制的原件
 SCENE_SHAPE = {"done": False, "attempts": 0}
 
 
@@ -620,7 +621,7 @@ def test_registry_contract_merges_scenes_and_frame_pass_completes_custom_scene(p
     for lab_id, scene_ids in expected.items():
         got = [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED]  # 本工单的包装场景；其余由 #56 / #57 等追加
         assert [s["id"] for s in got] == scene_ids, f"{lab_id} 的包装场景顺序"
-        assert all(s["ok"] and s["kind"] == "wrapped" and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got)
+        assert all(s["ok"] and s["kind"] == ("native" if s["id"] in NATIVE_WRAPPED else "wrapped") and s["showScene"] == "function" and s["validateDraft"] == "function" for s in got)
     for lab_id in ("lab-m0", "lab-m5", "lab-m6", "lab-m7"):
         # 包装场景只归 m1–m4；这几个实验室的场景由 #56 / #57 等按注册表追加（不写死有没有）
         assert not [s for s in contract["scenes"][lab_id] if s["id"] in WRAPPED], f"{lab_id} 不含本工单的包装场景"

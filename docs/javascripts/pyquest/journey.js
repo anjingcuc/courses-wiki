@@ -8,7 +8,9 @@
  * 接缝（后续工单只依赖这里公开的东西）
  * ------------------------------------------------------------
  * 入口
- *   PyQuestJourney.open(game, id) → 视图对象或 null（关卡不存在 / 无档案）
+ *   PyQuestJourney.open(game, id, options?) → 视图对象或 null（关卡不存在 / 无档案）
+ *                                   options.startIndex：从指定节拍开始（#72 完整课件模式「返回旅程回到原节拍」；
+ *                                   缺省 = 续看位置 = visited 中序号最大的节拍）
  *   PyQuestJourney.load(id)       → Promise<journey JSON>（按关卡缓存；关卡面板提示与
  *                                   #54 完整课件复用，不重复请求）
  *   PyQuestJourney.RATIO / REWARD —— 完成阈值 0.8、首次奖励 20
@@ -567,7 +569,7 @@
     if (window.PyQuestMap && typeof window.PyQuestMap.refresh === "function") window.PyQuestMap.refresh(game);
   }
 
-  function open(game, id) {
+  function open(game, id, options) {
     var level = Campaign.levelById(id);
     if (!level || !game.state) return null;
     var section = game.show("showJourney", "课程旅程 " + Campaign.weekLabel(level) + " · " + level.title, "journey");
@@ -587,7 +589,9 @@
       Core.clear(section);
       build(view);
       section.setAttribute("data-pq-journey-state", "ready");
-      showBeat(view, resumeIndex(view));
+      // 指定起始节拍（完整课件模式返回原节拍）优先于续看位置；越界时退回续看位置
+      var startIndex = options && Number.isInteger(options.startIndex) ? options.startIndex : NaN;
+      showBeat(view, startIndex >= 0 && startIndex < journey.beats.length ? startIndex : resumeIndex(view));
       evaluate(view); // 导入的档案可能已满足完成条件（例如 rewarded=false 的旧档）
       Core.hooks.runAfter("showJourney", view);
       return view;

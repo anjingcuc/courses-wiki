@@ -15,7 +15,7 @@
  *   PyQuestCore.hooks.before(screenName, fn) / .after(screenName, fn)
  *   screenName ∈ showMenu / showMap / showArchive / showSettings / showAbout
  *                以及后续工单新增的 showJourney / showTrial / showResult / showShop /
- *                showLabs / showRift / showHall（约定：方法名即钩子名）
+ *                showLabs / showRift / showHall / showDeck（约定：方法名即钩子名）
  *   fn(game) 在 Game 对应 show*() 的清屏前 / 建屏后调用；返回取消订阅函数。
  *   新增屏幕：在 game.js 原型上加 showXxx()，并在 SCREEN_NAMES 里登记，
  *   钩子自动生效（Game#show 统一跑钩子）。
@@ -82,10 +82,11 @@
 
   // showLevelPanel 由 map.js 在地图之上弹关卡面板时触发（钩子参数是上下文对象，见 map.js 头注释）；
   // showLabs / showLab 由 labs.js 装到 Game.prototype 上（实验室总览 / 实验室屏幕）；
-  // showTrial / showResult 由 trial.js、showRift / showRiftResult 由 rift.js、showShop 由 shop.js、showHall 由 achievements.js
-  // 经 Game#show 建屏时跑（约定：方法名即钩子名）。deck-skin.js 按这张表给每个屏幕注册「离开时关掉课件弹层」，
-  // 漏登记的屏幕就不会自动关——新增屏幕必须登记。
-  var SCREEN_NAMES = ["showMenu", "showMap", "showArchive", "showSettings", "showAbout", "showLevelPanel", "showLabs", "showLab", "showJourney", "showTrial", "showResult", "showShop", "showRift", "showRiftResult", "showHall"];
+  // showTrial / showResult 由 trial.js、showRift / showRiftResult 由 rift.js、showShop 由 shop.js、showHall 由 achievements.js、
+  // showDeck（完整课件全窗口模式）由 game.js 建屏、deck-skin.js 填内容，
+  // 经 Game#show 建屏时跑（约定：方法名即钩子名）。deck-skin.js / skin.js 按这张表给每个屏幕注册「离开时拆掉课件模式 / 展开弹层」，
+  // 漏登记的屏幕就不会自动清理——新增屏幕必须登记。
+  var SCREEN_NAMES = ["showMenu", "showMap", "showArchive", "showSettings", "showAbout", "showLevelPanel", "showLabs", "showLab", "showJourney", "showTrial", "showResult", "showShop", "showRift", "showRiftResult", "showHall", "showDeck"];
 
   function createHooks() {
     var registry = { before: {}, after: {} };

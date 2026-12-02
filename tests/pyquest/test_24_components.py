@@ -44,7 +44,7 @@ ALL_SCENES = {
     "lab-m6": ["m6-integration-pits"], "lab-m7": ["m7-ability-model"],
 }
 SCREEN_NAMES = ["menu", "settings", "archive", "about", "hall", "shop", "confirm dialog", "settings dialog", "map", "level panel",
-                "journey", "deck modal", "trial", "result", "rift", "lab hub", "lab scene"]
+                "journey", "deck mode", "trial", "result", "rift", "lab hub", "lab scene"]
 QUIZ_SCRIPT = re.compile(r'<script type="application/json" class="quiz-data">\s*(.*?)\s*</script>', re.S)
 
 
@@ -213,12 +213,12 @@ def visit_screens(page: Page, check, shot=None) -> dict:
     expect(journey).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
     at("journey")
     journey.get_by_role("button", name="完整课件", exact=True).first.click()
-    deck = page.locator(f"{GAME} [data-pq-deck-modal]")
+    deck = page.locator(f"{GAME} [data-pq-deck-mode]")  # 完整课件是全窗口模式（#72），不是弹窗
     expect(deck).to_be_visible()
-    expect(page.frame_locator(f"{GAME} [data-pq-deck-modal] iframe.pq-deck__frame").locator("style[data-pq-skin]")).to_have_count(1, timeout=15_000)
-    at("deck modal")
+    expect(page.frame_locator(f"{GAME} [data-pq-deck-mode] iframe.pq-deck__frame").locator("style[data-pq-skin]")).to_have_count(1, timeout=15_000)
+    at("deck mode")
     page.keyboard.press("Escape")
-    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(deck).to_have_count(0)
     journey.locator("[data-pq-journey-back]").click()
     expect(region(page, "地图")).to_be_visible()
 
@@ -517,7 +517,7 @@ def test_reading_surfaces_use_deckled_parchment_with_brass_corners(pyquest_page:
     assert "pq-modal__body" in seen["level panel"], seen["level panel"]
     assert "pq-modal__body" in seen["confirm dialog"], seen["confirm dialog"]
     assert "pq-lab-scene__briefrow" in seen["lab scene"], seen["lab scene"]
-    assert "pq-modal__body" not in seen["deck modal"], "课件弹层正文是 iframe，不是羊皮纸"
+    assert "pq-modal__body" not in seen["deck mode"], "课件模式正文是 iframe，不是羊皮纸"
 
 
 # ---------------------------------------------------------------- 3. 按钮三态

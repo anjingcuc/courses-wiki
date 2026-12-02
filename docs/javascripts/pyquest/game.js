@@ -19,7 +19,8 @@
  *     羊皮纸面、钢板图标按钮、空态插画）。本文件只加两处标记：showMap 在全部 after 钩子跑完后把
  *     [data-pq-*-entry] 入口按钮包进 div.pq-icon-plate（图标是按钮的兄弟）；mount() 用观察器给
  *     .pq-loading / .pq-trial__empty / .pq-drops__empty / .pq-beat__placeholder 加 .pq-state 与
- *     --pq-state-art（PyQuestArt 图标 data URL）——其它模块的占位元素不用自己处理。
+ *     --pq-state-art（PyQuestArt 图标 data URL）——其它模块的占位元素（.pq-loading / .pq-trial__empty /
+ *     .pq-drops__empty / .pq-beat__placeholder / 课程旅程加载失败的 .pq-alert）不用自己处理。
  * ============================================================ */
 (function () {
   "use strict";
@@ -531,21 +532,37 @@
    * 插画来自 PyQuestArt 贴纸图标（单一美术来源），以 data URL 写进 --pq-state-art，
    * 样式在 chrome.css（.pq-state：图标 + 地区色光晕）。各模块（journey / trial / drop）的
    * 占位元素由 mount() 里的观察器补上，它们自己不用知道。 */
-  var STATE_ART = { "pq-loading": "hourglass", "pq-trial__empty": "phantom", "pq-drops__empty": "scroll", "pq-beat__placeholder": "lab" };
+  var STATE_ART = [
+    { sel: ".pq-loading", icon: "hourglass", live: true },
+    { sel: ".pq-trial__empty", icon: "phantom" },
+    { sel: ".pq-drops__empty", icon: "scroll" },
+    { sel: ".pq-beat__placeholder", icon: "lab" },
+    { sel: "[data-pq-journey-state='error'] > .pq-alert", icon: "phantom" },
+  ];
   var PLATE_ART = { "data-pq-shop-entry": "coin", "data-pq-hall-entry": "tier-master", "data-pq-labs-entry": "lab", "data-pq-drops-entry": "scroll" };
+
+  // 地区色：课程旅程的 section 自带 --pq-accent；试炼 / 裂隙的 section 没有，按当前关卡的地区补上，插画光晕才是地区色的
+  function regionAccent() {
+    var active = window.PyQuestGame && window.PyQuestGame.active;
+    var id = active && active.state && active.state.levelId;
+    var region = window.PyQuestCampaign && id ? window.PyQuestCampaign.regionOf(id) : null;
+    return region && region.accent ? region.accent : null;
+  }
 
   function decorateStates(root) {
     var art = window.PyQuestArt;
     if (!root || !art || typeof art.iconUrl !== "function") return;
-    Object.keys(STATE_ART).forEach(function (cls) {
-      Array.prototype.forEach.call(root.querySelectorAll("." + cls), function (el) {
+    STATE_ART.forEach(function (item) {
+      Array.prototype.forEach.call(root.querySelectorAll(item.sel), function (el) {
         if (el.hasAttribute("data-pq-state-art")) return;
-        var url = art.iconUrl(STATE_ART[cls]);
+        var url = art.iconUrl(item.icon);
         if (!url) return;
-        el.setAttribute("data-pq-state-art", STATE_ART[cls]);
+        el.setAttribute("data-pq-state-art", item.icon);
         el.classList.add("pq-state");
         el.style.setProperty("--pq-state-art", 'url("' + url + '")');
-        if (cls === "pq-loading" && !el.hasAttribute("role")) el.setAttribute("role", "status"); // 加载文案礼貌播报
+        var accent = regionAccent();
+        if (accent && getComputedStyle(el).getPropertyValue("--pq-accent").trim() !== accent) el.style.setProperty("--pq-accent", accent);
+        if (item.live && !el.hasAttribute("role")) el.setAttribute("role", "status"); // 加载文案礼貌播报
       });
     });
   }

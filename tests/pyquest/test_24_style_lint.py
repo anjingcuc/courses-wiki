@@ -36,7 +36,8 @@ SIBLING_OWNED = {  # 兄弟工单写域：此处只报告；拿到写域后把�
     "map3d.css": "#65/#69 2.5D 地图",
     "skin.css": "#71 换肤框架（t24）",
 }
-TOKEN_FILE = "base.css"  # token 块只认这一个文件里的 :root / .pq-root
+TOKEN_FILE = "base.css"  # 颜色 / 表面 token 块只认这一个文件里的 :root / .pq-root
+TOKEN_SOURCES = (TOKEN_FILE, "art.css")  # 排版 token（--pq-font-* / --pq-fs-* / --pq-lh-*）归 #78，声明在 art.css 的 .pq-root 块
 JS_WRITTEN = {"--pq-state-art"}  # 由 game.js 写进行内样式的自定义属性（图标 data URL）
 COMPONENT_LOCAL = {"--pq-journey-pad"}  # 既有的组件内布局属性（随断点变化，不是 token）
 
@@ -118,14 +119,15 @@ def test_owned_stylesheets_have_no_hardcoded_colours() -> None:
     assert not offenders, "\n".join(f"{name}: {len(hits)} 处\n  " + "\n  ".join(hits[:6]) for name, hits in offenders.items())
 
 
-def test_every_referenced_token_is_declared_in_the_root_block() -> None:
-    """token 单一来源：样式表里引用的每个 var(--pq-*) 都要在 base.css 的 .pq-root 块里有定义
-    （JS 写进行内样式的 --pq-state-art 除外）——拼错的 token 名在这里失败，而不是在页面上静默失效。"""
+def test_every_referenced_token_is_declared_in_a_token_block() -> None:
+    """token 单一来源：样式表里引用的每个 var(--pq-*) 都要在 base.css（颜色 / 表面）或 art.css（排版，#78）的 .pq-root 块里
+    有定义（JS 写进行内样式的 --pq-state-art 除外）——拼错的 token 名在这里失败，而不是在页面上静默失效。"""
     files = stylesheet_files()
     declared_root: set[str] = set()
-    for prelude, body, _ in _blocks(_strip_comments(files[TOKEN_FILE].read_text(encoding="utf-8"))):
-        if prelude.replace(" ", "") in _TOKEN_SELECTORS:
-            declared_root.update(_DECL.findall(body))
+    for name in TOKEN_SOURCES:
+        for prelude, body, _ in _blocks(_strip_comments(files[name].read_text(encoding="utf-8"))):
+            if prelude.replace(" ", "") in _TOKEN_SELECTORS:
+                declared_root.update(_DECL.findall(body))
     referenced: dict[str, str] = {}
     for name, path in files.items():
         text = _strip_comments(path.read_text(encoding="utf-8"))

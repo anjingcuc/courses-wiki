@@ -112,7 +112,7 @@
   position: relative;
   top: calc(-1 * var(--pq-plate-lift));
   z-index: 2;
-  width: max-content;
+  width: fit-content; /* 贴合文字；放不下时随网格列收窄换行（max-content 会把 1fr 列撑爆） */
   max-width: 100%;
   margin: 0 auto 12px;
   padding: 4px 24px 5px;
@@ -663,6 +663,9 @@
 .pq-root .pq-loading.pq-state {
   flex: 1;
   color: var(--pq-ink);
+}
+.pq-root .pq-state.pq-alert {
+  color: var(--pq-danger); /* 错误空态保留朱砂色（羊皮纸上 4.8:1） */
 }
 .pq-root .pq-modal .pq-state {
   color: var(--pq-ink);

@@ -527,12 +527,15 @@ def test_buttons_expose_rest_hover_pressed_and_focus_states(pyquest_page: Page, 
     悬停换底色，按压位移 1px（transform 变化）并换成内凹阴影；键盘焦点下 3px 金环。标题栏圆钢按钮按压同样下沉 1px。"""
     load_archive(pyquest_page, pyquest_url, everything_done_archive())
     pyquest_page.evaluate("PyQuestGame.active.showMenu()")
+    pyquest_page.mouse.move(2, 2)  # 刚点过「继续游戏」：先把指针挪开，读到的才是静止态而不是悬停态
+    pyquest_page.wait_for_timeout(250)
     nav = pyquest_page.get_by_role("navigation", name="主菜单", exact=True)
     primary, secondary = nav.get_by_role("button", name="继续游戏", exact=True), nav.get_by_role("button", name="集市", exact=True)
     danger = nav.get_by_role("button", name="新游戏", exact=True)  # 次要按钮；危险变体在确认弹窗里
     gear = pyquest_page.locator(f"{GAME} [data-pq-settings]")
 
     def state(loc):
+        pyquest_page.wait_for_timeout(220)  # 悬停 / 按压的过渡是 0.12s：落定后再读
         return loc.evaluate(
             "el => { const cs = getComputedStyle(el); return { bg: cs.backgroundColor, color: cs.color, transform: cs.transform, shadow: cs.boxShadow, variant: cs.fontVariant, spacing: cs.letterSpacing }; }")
 
@@ -550,22 +553,23 @@ def test_buttons_expose_rest_hover_pressed_and_focus_states(pyquest_page: Page, 
     hovered_secondary = state(secondary)
     assert hovered_secondary["bg"] != rest["secondary"]["bg"], hovered_secondary
 
-    # 按压：位移 1px、阴影换成按压态
-    pyquest_page.mouse.down()
-    pressed = state(secondary)
-    pyquest_page.mouse.up()
+    # 按压：位移 1px、阴影换成按压态。读完后把指针拖离按钮再松开——否则松开就是一次点击（「集市」会真的打开集市）
+    def press(loc):
+        loc.hover()
+        pyquest_page.mouse.down()
+        pressed = state(loc)
+        pyquest_page.mouse.move(2, 2)
+        pyquest_page.mouse.up()
+        return pressed
+
+    pressed = press(secondary)
     assert pressed["transform"] == "matrix(1, 0, 0, 1, 0, 1)" and pressed["shadow"] != hovered_secondary["shadow"], pressed
-    primary.hover()
-    pyquest_page.mouse.down()
-    pressed_primary = state(primary)
-    pyquest_page.mouse.up()
+    pressed_primary = press(primary)
     assert pressed_primary["transform"] == "matrix(1, 0, 0, 1, 0, 1)" and pressed_primary["shadow"] != hovered["shadow"], pressed_primary
-    gear.hover()
-    pyquest_page.mouse.down()
-    pressed_gear = state(gear)
-    pyquest_page.mouse.up()
-    pyquest_page.mouse.move(5, 5)
+    pressed_gear = press(gear)
     assert pressed_gear["transform"] == "matrix(1, 0, 0, 1, 0, 1)", pressed_gear
+    expect(region(pyquest_page, "主菜单")).to_be_visible()  # 三次按压都没有触发点击
+    pyquest_page.wait_for_timeout(250)
 
     # 危险变体：羊皮纸 + 朱砂字与朱砂边
     danger.click()
@@ -635,6 +639,55 @@ def test_text_contrast_meets_aa_on_parchment_and_chrome(pyquest_page: Page, pyqu
     results = visit_screens(pyquest_page, check)
     bad = {name: fails for name, fails in results.items() if fails}
     assert not bad, json.dumps(bad, ensure_ascii=False, indent=1)
+
+
+# ---------------------------------------------------------------- 7. 空态 / 加载态插画
+
+STATE_JS = """(sel) => {
+  const el = document.querySelector(sel);
+  const before = getComputedStyle(el, '::before'), after = getComputedStyle(el, '::after');
+  return { art: el.getAttribute('data-pq-state-art'), role: el.getAttribute('role'), glyph: before.backgroundImage.slice(0, 28),
+           glyphSize: before.width, glow: after.backgroundImage.includes('radial-gradient'),
+           accent: getComputedStyle(el).getPropertyValue('--pq-accent').trim(), color: getComputedStyle(el).color };
+}"""
+
+
+def test_empty_and_loading_states_get_region_coloured_illustrations(pyquest_page: Page, pyquest_url: str) -> None:
+    """加载态（课程旅程内容延迟到达）与错误空态（题池三个来源都取不到）由 game.js 的观察器补上插画：
+    PyQuestArt 贴纸图标以 data URL 写进 --pq-state-art（::before 的 84px 图标），地区色光晕落在图标底下（::after，
+    试炼 section 自己没有地区色时按当前关卡补上）；加载文案是 role=status。"""
+    held: list = []
+    pyquest_page.route("**/pyquest/game/w01.journey.json", lambda route: held.append(route))
+    load_archive(pyquest_page, pyquest_url, everything_done_archive())
+    panel = open_panel(pyquest_page)
+    panel.locator("[data-pq-action='journey']").click()
+    journey = pyquest_page.locator(f"{GAME} section.pq-journey")
+    expect(journey).to_have_attribute("data-pq-journey-state", "loading")
+    loading = journey.locator(".pq-loading.pq-state[data-pq-state-art='hourglass']")
+    expect(loading).to_have_count(1)
+    info = pyquest_page.evaluate(STATE_JS, f"{GAME} section.pq-journey .pq-loading.pq-state")
+    assert info["role"] == "status", info
+    assert info["glyph"].startswith('url("data:image/svg+xml') and info["glyphSize"] == "84px" and info["glow"], info
+    assert info["accent"] == "#e07a2f", "启程营地的地区色（campaign.js 的 accent）"
+    assert info["color"] == INK, "羊皮纸舞台上的加载文案是墨色"
+    held.pop().continue_()
+    expect(journey).to_have_attribute("data-pq-journey-state", "ready", timeout=15_000)
+    journey.locator("[data-pq-journey-back]").click()
+    expect(region(pyquest_page, "地图")).to_be_visible()
+
+    pyquest_page.route("**/pyquest/game/w01*.json", lambda route: route.abort())
+    pyquest_page.route("**/python/v2/**", lambda route: route.abort())
+    panel = open_panel(pyquest_page)
+    panel.locator("[data-pq-action='trial']").click()
+    empty = region(pyquest_page, "试炼").locator(".pq-trial__empty.pq-state[data-pq-state-art='phantom']")
+    expect(empty).to_be_visible(timeout=15_000)
+    info = pyquest_page.evaluate(STATE_JS, f"{GAME} .pq-trial__empty.pq-state")
+    assert info["glyph"].startswith('url("data:image/svg+xml') and info["glow"], info
+    assert info["accent"] == "#e07a2f", info
+    region(pyquest_page, "试炼").get_by_role("button", name="返回地图", exact=True).click()
+    expect(region(pyquest_page, "地图")).to_be_visible()
+    # 课程旅程的「加载失败」页在实践中到不了：关卡面板先探测内容，缺文件时入口保持禁用（journey.js 的 after 钩子），
+    # 所以这里只验证可达的两态；装饰器对那条错误页的映射是防御性的。
 
 
 # ---------------------------------------------------------------- 6. 三视口：无横向溢出 + 截图

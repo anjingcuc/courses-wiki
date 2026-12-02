@@ -25,8 +25,8 @@ pytestmark = pytest.mark.pyquest
 ROOT = Path(__file__).resolve().parents[2]
 CSS_DIR = ROOT / "docs" / "stylesheets" / "pyquest"
 
-OWNED = {  # #75 写域：设计 token / 组件 / 各功能样式表的 token 替换
-    "base.css", "menu.css", "art.css", "chrome.css",
+OWNED = {  # #75 写域：设计 token / 组件 / 各功能样式表的 token 替换；#80 的动效样式表同口径（只引用 --pq-* token）
+    "base.css", "menu.css", "art.css", "chrome.css", "motion.css",
     "map.css", "trial.css", "journey.css", "labs.css", "shop.css", "rift.css", "achievements.css",
 }
 SIBLING_OWNED = {  # 兄弟工单写域：此处只报告；拿到写域后把文件挪进 OWNED

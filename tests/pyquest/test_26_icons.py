@@ -239,6 +239,8 @@ def test_node_keyboard_focus_shows_gold_ring_and_badges_fit_390px(pyquest_page: 
         pyquest_page.wait_for_function("() => getComputedStyle(window.__pqNode).boxShadow.includes('0px 0px 0px 2px')", timeout=2000)
     except Exception:  # noqa: BLE001 - 等不到也继续读，让断言给出明确失败值
         pass
+    # #80 起焦点环 150 ms 淡入（WAAPI outline-color）：等节点上的动画落定再读金环（上限 2 s）
+    target.evaluate("el => Promise.race([Promise.all(el.getAnimations().map(a => a.finished.catch(() => {}))), new Promise(r => setTimeout(r, 2000))])")
     ring = target.evaluate("el => { const cs = getComputedStyle(el); return { w: cs.outlineWidth, s: cs.outlineStyle, c: cs.outlineColor, o: cs.outlineOffset, casing: cs.boxShadow }; }")
     assert (ring["w"], ring["s"], ring["c"]) == ("3px", "solid", GOLD_BRIGHT), ring
     assert "0px 0px 0px 2px" in ring["casing"], ring

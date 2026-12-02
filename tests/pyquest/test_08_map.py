@@ -237,7 +237,10 @@ def test_imported_archive_with_w01_attempt_unlocks_w02_and_shows_stars(pyquest_p
     stage = pyquest_page.locator(f"{GAME} .pq-stage").bounding_box()
     assert stage and target and stage["y"] <= target["y"] and target["y"] + target["height"] <= stage["y"] + stage["height"]
 
-    # 锁定关不进面板：点击（aria-disabled，Playwright 需跳过可操作性检查）只给提示
+    # 锁定关不进面板：点击（aria-disabled，Playwright 需跳过可操作性检查）只给提示。
+    # #80 起视口 overflow:clip、不再被浏览器原生卷动：W03 半个身子在视口外，先经公开 API 平移过去再点
+    pyquest_page.evaluate("() => PyQuestMap.focusLevel(PyQuestGame.active, 'w03', { instant: true })")
+    wait_view_settled(pyquest_page)
     node(pyquest_page, "w03").click(force=True)
     expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
     expect(region.get_by_role("status")).to_contain_text("W02")

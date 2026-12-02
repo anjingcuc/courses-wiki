@@ -21,7 +21,7 @@
   var jsRoot = me ? new URL("./", me.src).href : "";          // .../javascripts/
   var siteRoot = jsRoot ? new URL("../", jsRoot).href : "";   // 站点根（含子路径）
 
-  var VER = "19"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增
+  var VER = "20"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增
 
   /* 有序样式表：后出现的可以覆盖先出现的 */
   var STYLES = [
@@ -44,6 +44,7 @@
     "stylesheets/pyquest/native-rag.css",
     "stylesheets/pyquest/native-interpreter.css",
     "stylesheets/pyquest/native-objects.css",
+    "stylesheets/pyquest/motion.css",
   ];
 
   /* 有序模块：后出现的依赖先出现的（game.js 依赖 core.js） */
@@ -76,6 +77,7 @@
     "javascripts/pyquest/native-rag.js",
     "javascripts/pyquest/native-interpreter.js",
     "javascripts/pyquest/native-objects.js",
+    "javascripts/pyquest/motion.js",
   ];
 
   function assetUrl(path) { return siteRoot + path + "?v=" + VER; }

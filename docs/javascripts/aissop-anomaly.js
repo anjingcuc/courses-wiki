@@ -142,11 +142,15 @@
     return node;
   }
 
+  /* 地图入口挂在异常所属节点上：三维模式下由投影层贴到浮岛之下（data-project-*），SVG 降级与窄屏沿用节点下方的网格位置。 */
   function appendMapEntry(game) {
     var active = game.state && game.state.anomaly && game.state.anomaly.active;
     var field = game.stage.querySelector(".zg-map-field");
     if (!active || !field || field.querySelector(".zg-anomaly-entry")) return;
     var node = entryButton(game, active);
+    node.setAttribute("data-project-level", active.levelId);
+    node.setAttribute("data-project-anchor", "island-bottom");
+    node.setAttribute("data-project-place", "below");
     var anchor = field.querySelector("[data-level-id='" + active.levelId + "']");
     if (anchor) {
       anchor.parentNode.insertBefore(node, anchor.nextSibling);

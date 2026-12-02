@@ -18,7 +18,9 @@ uv run playwright install chromium         # 首次：下载浏览器
 uv run mkdocs build && uv run pytest -m game --browser chromium   # 每次验收
 ```
 
-固定机位截图回归（`tests/game/test_visual_baseline.py`）：`tests/game/screenshots/baseline/` 是三维库升级前（r149）采集的 1366×768 基线，容差与依据见 `tests/conftest.py` 的 `BASELINE_MSE_LIMIT`。`SCREENSHOT_RECORD=delivered` 把本次采集写入 `screenshots/delivered/` 作为交付凭证（仍与基线比对）；`SCREENSHOT_RECORD=baseline` 只在有意重定基线时使用。三维库是本地化的 ES Modules（`docs/javascripts/vendor/three/`，import map 在 `overrides/main.html`），不依赖公共 CDN。
+固定机位截图回归（`tests/game/test_visual_baseline.py`）：`tests/game/screenshots/baseline/` 是 1366×768 基线——Python 演示 `objects` 为三维库升级前（r149）采集，游戏地图 `map` 在视觉 T02（地标标签改为三维投影贴附）重定；容差与依据见 `tests/conftest.py` 的 `BASELINE_MSE_LIMIT`。`SCREENSHOT_RECORD=delivered` 把本次采集写入 `screenshots/delivered/` 作为交付凭证（仍与基线比对）；`SCREENSHOT_RECORD=baseline` 只在有意重定基线时使用。三维库是本地化的 ES Modules（`docs/javascripts/vendor/three/`，import map 在 `overrides/main.html`），不依赖公共 CDN。
+
+地图节点的对位由三维投影驱动（`aissop-game.js` 的 `startThreeMap`）：标签、异常入口与星尘彩蛋的位置来自 `Vector3.project(camera)`，公开结果是标签上的 `data-anchor-x/y` 与轮廓环 `.zg-focus-ring[data-ring-level]`。浏览器测试核对「标签在建筑上方、可点击、不被面板遮挡」时用 `tests/conftest.py` 的 `assert_projected_label_is_operable` 等助手读这些结果，不写死像素；SVG 降级与窄屏没有投影，仍用各自的网格位置。
 
 本地检出缺失 LFS 附件时，新建 worktree 用 `GIT_LFS_SKIP_SMUDGE=1`，避免 smudge 被杀毒软件拦截。
 

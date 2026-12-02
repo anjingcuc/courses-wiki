@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 from PIL import Image, ImageChops, ImageDraw, ImageStat
+from playwright.sync_api import Page, expect
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,9 @@ DELIVERED_DIR = SCREENSHOTS / "delivered"
 #   - 只按 π 倍标定而不做截图比对：地图 69.5、演示 61.1；完全不标定：地图 185.8、演示 61.1——都会被拒。
 #   阈值取残差的 ≈2.2 倍，既吸收字体回退等平台差异，又低于最小的人为错标定一个数量级。
 # 画布贴图漏标 sRGB 只让文字变淡，在整幅 MSE 里仅 +3，抓不住；由测试里的两条局部断言兜底。
+# 基线来源：objects-1366x768 仍是三维库升级前（r149）采集；map-1366x768 在视觉 T02 重定——地标标签改为
+# 三维投影贴附、取景与行距按投影重排后画面必然变化（相对旧基线 MSE 2740），这是预期的对位变化而非回归，
+# 此后它守住的是「投影布局」本身。
 BASELINE_MSE_LIMIT = 24.0
 
 # objects.html 的 320 颗星尘与游戏地图的漂浮粒子都由 Math.random() 生成，每次加载不同；
@@ -244,3 +248,98 @@ class ScreenshotBaseline:
 @pytest.fixture
 def baseline():
     return ScreenshotBaseline()
+
+
+# ---------- 视觉 T02：节点由三维投影驱动 ----------
+# 地图进入三维模式后，投影层每帧把建筑顶部（名称标签的锚点）与建筑轮廓环投影到地图区域的 CSS 像素，
+# 分别写在标签的 data-anchor-x/y 与轮廓环 <polygon data-level-id> 的 points 上。
+# 测试只读这些公开结果与元素盒子，不硬编码任何像素位置；SVG 降级与窄屏没有投影，不要对这些布局使用。
+
+
+def landmark_geometry(page: Page, level_id: str) -> dict:
+    """地标的公开投影结果：标签盒子与投影锚点（建筑顶部）的页面坐标。未投影时 anchor 为 None。"""
+    return projected_geometry(page, page.locator(f"[data-level-id='{level_id}']"))
+
+
+def projected_geometry(page: Page, locator) -> dict:
+    """任意贴附元素（地标标签、异常入口、星尘彩蛋）的投影结果：元素盒子与 data-anchor 锚点的页面坐标。
+    锚点相对地图区域的内容边缘（与画布原点相同），而 getBoundingClientRect 从边框盒起算，故要加上 clientLeft/Top。"""
+    return locator.evaluate(
+        """
+        node => {
+          const field = node.closest(".zg-map-field");
+          const fieldBox = field.getBoundingClientRect();
+          const scale = fieldBox.width / field.offsetWidth;
+          const box = node.getBoundingClientRect();
+          const anchorX = Number.parseFloat(node.dataset.anchorX);
+          const anchorY = Number.parseFloat(node.dataset.anchorY);
+          return {
+            label: { x: box.x, y: box.y, width: box.width, height: box.height },
+            anchor: Number.isFinite(anchorX) && Number.isFinite(anchorY)
+              ? { x: fieldBox.x + (field.clientLeft + anchorX) * scale, y: fieldBox.y + (field.clientTop + anchorY) * scale }
+              : null,
+          };
+        }
+        """
+    )
+
+
+def assert_label_hovers_above_building(page: Page, level_id: str, label: str = "") -> None:
+    """名称标签由投影贴附：底边中点落在建筑顶部的投影锚点上（允许 3px 的取整与浮岛漂浮误差）。"""
+    geometry = landmark_geometry(page, level_id)
+    box = geometry["label"]
+    where = f"{level_id}（{label}）" if label else level_id
+    assert geometry["anchor"] is not None, f"{where} 的标签没有投影锚点"
+    anchor = geometry["anchor"]
+    center_x = box["x"] + box["width"] / 2
+    bottom = box["y"] + box["height"]
+    assert abs(center_x - anchor["x"]) <= 3, f"{where} 的标签水平偏离建筑：中点 {center_x:.1f}，锚点 {anchor['x']:.1f}"
+    assert abs(bottom - anchor["y"]) <= 3, f"{where} 的标签没有贴在建筑上方：底边 {bottom:.1f}，锚点 {anchor['y']:.1f}"
+
+
+def assert_label_is_clickable(page: Page, level_id: str, label: str = "") -> None:
+    """标签可点击：试点击通过可操作性检查（可见、稳定、未被其它元素盖住）。"""
+    node = page.locator(f"[data-level-id='{level_id}']")
+    node.click(trial=True)
+    assert node.evaluate(
+        "el => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return el === hit || el.contains(hit); }"
+    ), f"{level_id}（{label}）的标签中心被其它元素盖住"
+
+
+def assert_detail_panel_does_not_cover(page: Page, level_id: str, label: str = "") -> None:
+    """节点详情面板不得盖住被选中地标自己的名称标签。"""
+    node_box = page.locator(f"[data-level-id='{level_id}']").bounding_box()
+    detail_box = page.get_by_role("complementary", name="节点详情", exact=True).bounding_box()
+    assert node_box and detail_box
+    overlaps = not (
+        node_box["x"] + node_box["width"] <= detail_box["x"]
+        or detail_box["x"] + detail_box["width"] <= node_box["x"]
+        or node_box["y"] + node_box["height"] <= detail_box["y"]
+        or detail_box["y"] + detail_box["height"] <= node_box["y"]
+    )
+    assert not overlaps, f"节点详情面板盖住了 {level_id}（{label}）"
+
+
+def assert_projected_label_is_operable(page: Page, level_id: str, label: str = "") -> None:
+    """三维模式下地标的对位三件事：标签在建筑上方、完整落在视口内、不被已打开的详情面板盖住且可点击。"""
+    node = page.locator(f"[data-level-id='{level_id}']")
+    expect(node).to_be_visible()
+    assert_label_hovers_above_building(page, level_id, label)
+    box = node.bounding_box()
+    assert box is not None and box["x"] >= 0 and box["y"] >= 0, f"{level_id}（{label}）越出视口左上"
+    viewport = page.viewport_size
+    assert viewport is not None
+    assert box["x"] + box["width"] <= viewport["width"] and box["y"] + box["height"] <= viewport["height"], (
+        f"{level_id}（{label}）越出视口右下"
+    )
+    if page.locator(".zg-node-detail").count():
+        assert_detail_panel_does_not_cover(page, level_id, label)
+    assert_label_is_clickable(page, level_id, label)
+
+
+def building_click_point(page: Page, level_id: str) -> dict:
+    """建筑本身的可见点（页面坐标）：地标轮廓环右下方的岛面前缘——前排高塔会遮住后排建筑的主体，只有岛面前缘稳定可见。"""
+    ring = page.locator(f".zg-focus-ring[data-ring-level='{level_id}']")
+    box = ring.bounding_box()
+    assert box is not None and box["width"] > 0 and box["height"] > 0, f"{level_id} 没有地标轮廓环"
+    return {"x": box["x"] + box["width"] * 0.65, "y": box["y"] + box["height"] * 0.75}

@@ -569,6 +569,9 @@
     egg.setAttribute("aria-label", "微弱的星尘光点");
     egg.title = "似乎有什么在闪烁";
     egg.setAttribute("data-stardust", game.state.exploration && game.state.exploration.stardust ? "found" : "unfound");
+    /* 三维模式下由投影层贴到数据维修带右侧的空中（data-project-anchor）；SVG 降级沿用样式表里的天空空隙位置。 */
+    egg.setAttribute("data-project-anchor", "stardust");
+    egg.setAttribute("data-project-place", "center");
     /* 三枚信号石化作的小星团：原创造型，落在数据维修带与详情面板之间的天空空隙，不与任何节点重叠。 */
     var cluster = element("span", "zg-stardust-cluster");
     [[14, 10, 5], [26, 20, 3], [18, 27, 2]].forEach(function (dot) {

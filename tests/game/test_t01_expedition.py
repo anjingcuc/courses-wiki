@@ -1,5 +1,6 @@
 """T01：从真实构建产物驱动《智域守望》最小完整远征。"""
 
+from conftest import assert_projected_label_is_operable
 from playwright.sync_api import Page, expect
 import json
 from pathlib import Path
@@ -59,13 +60,8 @@ def test_local_2_5d_map_and_webgl_fallback_fit_desktop_viewports(game_page: Page
 
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})
-        node = game_page.get_by_role("button", name="终端裂谷", exact=True)
-        expect(node).to_be_visible()
-        box = node.bounding_box()
-        assert box is not None
-        assert box["x"] >= 0 and box["y"] >= 0
-        assert box["x"] + box["width"] <= width
-        assert box["y"] + box["height"] <= height
+        # 标签由三维投影贴在建筑上方：完整露出且可点击，而不是钉在某个网格百分比上。
+        assert_projected_label_is_operable(game_page, "terminal-rift", f"{width}×{height}")
 
     game_page.screenshot(path="test-results/t01-map-1920.png", full_page=True)
     game_page.evaluate("localStorage.clear()")

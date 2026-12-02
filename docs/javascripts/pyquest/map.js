@@ -24,7 +24,13 @@
  *   PyQuestMap.displayStars(state, id)   0–3（地图星 = best.displayStars）
  *   PyQuestMap.riftStateOf(state, id)    'locked'（无试炼记录）| 'available'（有记录、裂隙未完成）| 'done'（已完成）
  *                                         节点上 data-pq-rift="available"|"done"（locked 无属性）；角标 role=img：
- *                                         available = 线稿「裂隙可挑战」，done = 实心「裂隙徽记」（样式在 rift.css）
+ *                                         available = 线稿「裂隙可挑战」（PyQuestArt rift-available），done = 实心「裂隙徽记」（rift-done）
+ *                                         （样式在 rift.css；#77 起图形随状态换，位置在 map.css 节点段）
+ *   节点徽章（#77）：button.pq-node[data-pq-level] > span.pq-node__badge[aria-hidden]（svg.pq-node__medallion 盾形浮雕
+ *                                         + svg.pq-node__icon 地区徽章 + svg.pq-node__lock 锁 + span.pq-node__week 周次缎带）
+ *                                         + span.pq-node__body（.pq-node__region / .pq-node__title / .pq-node__stars[role=img] /
+ *                                         .pq-node__hint[data-pq-node-hint]）+ span.pq-node__rift > svg.pq-node__rift-icon。
+ *                                         四态类 is-locked / is-available / is-cleared / is-mastered 驱动 rim / face 配色（map.css）。
  *   PyQuestMap.frontier(state)           第一个未通关（attempts === 0）的关卡；全部通关则为 W16
  *   PyQuestMap.view(game)                当前视口或 null
  *   PyQuestMap.focusLevel(game, id, { instant })  把视口平移到某关（试炼结束回地图时用）
@@ -979,6 +985,36 @@
     avatar.appendChild(art ? art.skinSvg(key, "pq-avatar__body") : defaultAvatarSvg());
   }
 
+  // 关卡奖章（#77 立体徽章）：64 格盾形——rim（地区色浮雕，四态由 CSS 换色）+ face + 右半暗部 + 左上高光 + 精通流光
+  // 颜色全部走 map.css 的类（token），这里只写几何；clipPath id 按关卡唯一（同一页面只有一张地图）
+  var MEDAL = "M32 3 L57 11 V33 C57 46 46 56 32 61 C18 56 7 46 7 33 V11 Z";
+  var MEDAL_IN = "M32 8 L52 14.6 V33 C52 43.5 43.5 51.6 32 55.8 C20.5 51.6 12 43.5 12 33 V14.6 Z";
+  function buildMedallion(level) {
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "pq-node__medallion");
+    svg.setAttribute("viewBox", "0 0 64 64");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var clipId = "pq-medal-face-" + level.id;
+    var clip = svgEl("clipPath", { id: clipId }, svgEl("defs", null, svg));
+    svgEl("path", { d: MEDAL_IN }, clip);
+    svgEl("path", { d: MEDAL, "class": "pq-node__medallion-rim" }, svg);
+    svgEl("path", { d: "M32 3 L57 11 V33 C57 46 46 56 32 61 Z", "class": "pq-node__medallion-rim-shade" }, svg);
+    svgEl("path", { d: MEDAL_IN, "class": "pq-node__medallion-face" }, svg);
+    svgEl("path", { d: "M13.5 16.5 L30 10.5 L30 14 L15.5 19.5 Z", "class": "pq-node__medallion-gloss" }, svg);
+    svgEl("path", { d: "M-20 36 L20 -4 L34 -4 L-6 36 Z", "class": "pq-node__medallion-shine", "clip-path": "url(#" + clipId + ")" }, svg);
+    return svg;
+  }
+
+  // 裂隙角标的图形随状态换：available = 线稿闪电（rift-available），done = 实心徽记（rift-done）；门面缺席时回退本文件线稿
+  function setRiftGlyph(rift, riftState) {
+    var name = "rift-" + riftState;
+    var current = rift.querySelector(".pq-node__rift-icon");
+    if (current && current.getAttribute("data-pq-icon") === name) return;
+    var next = artIcon(name, "pq-node__rift-icon", RIFT_PATH);
+    if (current) current.replaceWith(next); else rift.appendChild(next);
+  }
+
   function buildNode(level) {
     var region = Campaign.REGIONS[level.region];
     var btn = document.createElement("button");
@@ -986,13 +1022,17 @@
     btn.className = "pq-node is-locked";
     btn.setAttribute("data-pq-level", level.id);
     btn.style.setProperty("--pq-accent", region.accent);
+    // 奖章：盾形浮雕 + 地区徽章（脸）+ 锁（锁定态）+ 周次缎带；投影落在地图上（map.css 给 .pq-node__badge 加 drop-shadow）
     var badge = Core.element("span", "pq-node__badge");
     badge.setAttribute("aria-hidden", "true");
-    badge.appendChild(artIcon(level.region, "pq-node__icon", ICONS[level.region]));
+    badge.appendChild(buildMedallion(level));
+    badge.appendChild(artIcon("region-" + level.region, "pq-node__icon", ICONS[level.region]));
     badge.appendChild(artIcon("lock", "pq-node__lock", LOCK_PATH));
+    badge.appendChild(Core.element("span", "pq-node__week", Campaign.weekLabel(level)));
+    // 铭牌：地区名 / 标题 / 0–3 星 / 状态提示（周次在缎带上，标题不再重复）
     var body = Core.element("span", "pq-node__body");
     body.appendChild(Core.element("span", "pq-node__region", region.name));
-    body.appendChild(Core.element("span", "pq-node__title", Campaign.weekLabel(level) + " · " + level.title));
+    body.appendChild(Core.element("span", "pq-node__title", level.title));
     var stars = Core.element("span", "pq-node__stars");
     stars.setAttribute("role", "img");
     for (var i = 0; i < 3; i++) {
@@ -1006,11 +1046,10 @@
     body.appendChild(hint);
     btn.appendChild(badge);
     btn.appendChild(body);
-    // 裂隙角标（GDD §6：裂隙可用时加角标）：refreshNode 按 riftStateOf 点亮——
-    // available（试炼有记录、裂隙未完成）= 线稿「裂隙可挑战」；done（已完成）= 实心「裂隙徽记」；locked 时隐藏
+    // 裂隙角标（GDD §6：裂隙可用时加角标），挂在按钮上而不是 aria-hidden 的奖章里（可见时 role=img 说出状态）：
+    // refreshNode 按 riftStateOf 换图形——available = 线稿「裂隙可挑战」；done = 实心「裂隙徽记」；locked 时隐藏
     var rift = Core.element("span", "pq-node__rift");
     rift.setAttribute("aria-hidden", "true");
-    rift.appendChild(artIcon("rift", "pq-node__rift-icon", RIFT_PATH));
     btn.appendChild(rift);
     return btn;
   }
@@ -1032,6 +1071,8 @@
     if (state === "locked") btn.setAttribute("aria-disabled", "true"); else btn.removeAttribute("aria-disabled");
     var starEls = btn.querySelectorAll(".pq-node__star");
     for (var i = 0; i < starEls.length; i++) starEls[i].setAttribute("data-pq-star", i < stars ? "on" : "off");
+    var starRow = btn.querySelector(".pq-node__stars");
+    if (starRow) starRow.setAttribute("aria-label", stars + " 星");
     var hint = btn.querySelector("[data-pq-node-hint]");
     var text = STATE_TEXT[state];
     hint.textContent = text;
@@ -1046,6 +1087,7 @@
         rift.removeAttribute("role");
         rift.removeAttribute("aria-label");
       } else {
+        setRiftGlyph(rift, riftState);
         rift.removeAttribute("aria-hidden");
         rift.setAttribute("role", "img");
         rift.setAttribute("aria-label", RIFT_TEXT[riftState]);

@@ -31,8 +31,13 @@
  *   active                       是否有场景挂在当前地图上
  *   state()                      诊断快照 { active, view, camera: { x, y, scale, tilt, fov, dolly, projection,
  *                                flying, zScale, parallax: { yaw, pitch } }, canvas: { width, height, cssWidth,
- *                                cssHeight, pixelRatio }, paused, frames, fps, drawCalls, textures: { count, bytes },
- *                                shadowMap, tier: { name, source, pixelRatio, shadowMap }, layers, baseTexture }；
+ *                                cssHeight, pixelRatio }, paused, frames, fps, drawCalls,
+ *                                textures: { count, bytes, detail: { status: 'procedural'|'loading'|'handpainted'|'fallback',
+ *                                files, mix } }（bytes = 解码后显存，含 mipmap ×4/3）,
+ *                                shadowMap, tier: { name, source, pixelRatio, shadowMap }, layers,
+ *                                props: { total, shared, landmarks, landmarkKinds, animatedLandmarks, animations, pads,
+ *                                counts: { 种类: 实例数 }, regionProps: { 地区: 专属小道具种数 }, bridges } | null,
+ *                                time（动画时钟，驱动火苗 / 旗面 / 炊烟 / 窗灯 / 浮沉）, baseTexture }；
  *                                未挂载时 { active: false }
  *   heightAt(wx, wy)             高度图采样（大陆坐标 → 高度，单位 0–400，海上为负）。纯数据，无 WebGL 也可用
  *   anchorAt(wx, wy)             「出现在大陆坐标 (wx, wy) 处」的地形表面点的场景坐标 { x, y, z }（按当前俯角；
@@ -42,10 +47,12 @@
  *   setBaseTexture(url) → Promise<false>   兼容垫片：真实 3D 大陆没有「底图」可换，什么都不做、resolve false
  *   resetBaseTexture() → true   同上，兼容垫片
  *   setLayer(name, on) → bool    开关动态层：'water' | 'clouds' | 'particles' | 'flags' | 'parallax'；
- *                                设置跨进图记忆；未知名字返回 false
+ *                                设置跨进图记忆；未知名字返回 false（'particles' 含炊烟，'flags' 含节点旗）
  *   setFlags([{ x, y, color? }]) 自定义旗帜锚点（世界坐标 = 旗杆脚）；null 回到缺省的 8 面地区旗
- *   setSmokePoints([[x, y], …])  自定义炊烟源；null 回到缺省的 3 处
+ *   setSmokePoints([[x, y], …])  自定义炊烟源；null 回到缺省的 3 处（营地篝火 / 铁匠铺 / 工匠镇民居的烟囱口）
  *   destroy()                    立即拆掉场景并落回 SVG
+ *   loadThree() → Promise<THREE>  站点唯一一份 three.min.js 的加载 Promise（模块级缓存，同页只请求一次）；
+ *                                其它模块（#83 原生演示）要用 THREE 时走这里，不要再起第二份脚本
  *
  * 高度图（手工 authored 的地区高度规格 + 固定种子噪声，运行时派生，无资产）
  *   257×433 网格（10 单位一格）：岛形复用 map.js SVG 大陆的轮廓点，北 / 东侧山脊、凯旋门崖顶台地、
@@ -54,7 +61,17 @@
  *   RGBA8 DataTexture（≈0.9 MB）。规格以「显示位置」书写：高 h 的地形要显示在 (x, y)，实际放在
  *   (x, y + h·cos 38°)——斜俯视下表面点出现在其大陆坐标以北 h·cos 俯角 处，这样 DOM 节点的视线落点
  *   正好踩在据点的台地上。
- *   #66 放道具：heightAt 取地表高度（大陆坐标），anchorAt 取「投影对齐 DOM」的落点（显示位置 → 场景坐标）。
+ *   #66 放道具：散布的树石按地面坐标站（heightAt）；authoring 的地标 / 小道具按「显示位置」锚定
+ *   （anchorHeightAt，细节俯角）——凯旋门才会立在崖顶台地而不是海里。
+  *
+ * 材质与道具（#66，GDD §6 / §14）
+ *   手绘材质 docs/pyquest/assets/terrain/（草 / 岩 / 沙 / 雪 / 木 / 石 / 水，1024² WebP + manifest.json，由
+ *   scripts/pyquest/make_materials.py 生成）在地形首帧之后才按清单懒加载：任何一步失败都静默留在程序化
+ *   顶点色上（state().textures.detail.status = 'fallback'），场景永远能渲染。地形按高度 / 坡度 / 到海岸距离泼溅
+ *   （草地打底，沙地贴着海岸，陡坡岩壁，高坡悬崖，北境山脊雪原），地区色随后乘上；石 / 木桶的道具贴同一套材质。
+ *   道具 = 程序化低多边形原型（顶点色 + 三段色阶 + 每面微抖动）→ 按材质分三个合并桶（solid / stone / wood），
+ *   每顶点带大陆坐标锚点与动画参数；8 座地标各有动画，每地区 3–6 种专属小道具，16 个节点底垫由 pin() 锚定。
+ *   draw call：地形 2 + 海 1 + 道具桶 3 + 底垫 / 旗 2 + 接触阴影 / 光池 2 + 云 / 萤火 / 炊烟 3 + 描边 ≈ 20。
  *
  * 资源纪律
  *   只懒加载站点唯一的一份 javascripts/vendor/three.min.js（r149，全局 THREE），
@@ -541,6 +558,7 @@
     "#include <shadowmask_pars_fragment>",
     GLSL_NOISE,
     "uniform vec3 uLightDir; uniform vec3 uLightColor; uniform float uTime; uniform float uKz;",
+    "uniform sampler2D uGrass; uniform sampler2D uRock; uniform sampler2D uSand; uniform sampler2D uSnow; uniform float uTexMix;",
     "varying vec3 vWorld; varying vec3 vNormal; varying vec4 vField; varying vec3 vTint; varying vec2 vRoad;",
     "void main() {",
     "  vec3 N = normalize(vNormal);",
@@ -550,10 +568,17 @@
     "  vec3 color = mix(vec3(0.37, 0.64, 0.20), vec3(0.62, 0.84, 0.35), smoothstep(0.35, 0.65, n1));",   // 草地亮 / 中
     "  color = mix(color, vec3(0.72, 0.88, 0.42), step(0.64, clump) * 0.55);",                         // 硬边浅色草丛
     "  color = mix(color, vec3(0.25, 0.49, 0.15), smoothstep(0.55, 0.75, n2) * 0.7);",                 // 深林斑块
-    "  color = mix(color, vec3(0.90, 0.81, 0.56), 1.0 - smoothstep(3.0, 9.0, h));",       // 沙滩
-    "  color = mix(color, vec3(0.54, 0.56, 0.60), smoothstep(0.30, 0.46, slope));",       // 岩
-    "  color = mix(color, vec3(0.63, 0.41, 0.24), smoothstep(0.42, 0.6, slope) * (1.0 - smoothstep(270.0, 320.0, h)));", // 悬崖立面
-    "  color = mix(color, vec3(0.96, 0.97, 0.98), smoothstep(335.0, 355.0, h) * (1.0 - smoothstep(0.35, 0.5, slope)));", // 雪
+    // 手绘材质（#66）：地形首帧之后异步到位；uTexMix 0 = 程序化底色（兜底），1 = 手绘贴图，中间为淡入。
+    // 按高度 / 坡度泼溅：草地打底，低地沙地、陡坡岩壁、高坡悬崖、北境山脊雪原；地区色随后乘上
+    "  vec3 texGrass = texture2D(uGrass, pqMap / 180.0).rgb; vec3 texRock = texture2D(uRock, pqMap / 140.0).rgb;",
+    "  vec3 texSand = texture2D(uSand, pqMap / 120.0).rgb; vec3 texSnow = texture2D(uSnow, pqMap / 160.0).rgb;",
+    "  color = mix(color, texGrass, uTexMix * 0.85);",
+    "  float coastDist = (vField.a * 2.0 - 1.0) * 120.0;",                                                     // 到海岸的有符号距离（陆地为正）
+    "  float sandMask = max(1.0 - smoothstep(1.0, 3.5, h), (1.0 - smoothstep(30.0, 70.0, coastDist)) * (1.0 - smoothstep(12.0, 40.0, h)));", // 沙地贴着海岸走，低地内部仍是草地
+    "  color = mix(color, mix(vec3(0.90, 0.81, 0.56), texSand, uTexMix), sandMask);",
+    "  color = mix(color, mix(vec3(0.54, 0.56, 0.60), texRock, uTexMix), smoothstep(0.30, 0.46, slope));",       // 岩
+    "  color = mix(color, mix(vec3(0.63, 0.41, 0.24), texRock * vec3(1.30, 0.85, 0.52), uTexMix), smoothstep(0.42, 0.6, slope) * (1.0 - smoothstep(270.0, 320.0, h)));", // 悬崖立面
+    "  color = mix(color, mix(vec3(0.96, 0.97, 0.98), texSnow, uTexMix), smoothstep(335.0, 355.0, h) * (1.0 - smoothstep(0.35, 0.5, slope)));", // 雪
     "  color *= vTint;",                                                                     // 地区光色微调
     // 道路：土黄路面 + 深色路缘 + 橙色脚印点串
     "  float road = 1.0 - smoothstep(15.0, 26.0, vRoad.x);",
@@ -604,7 +629,7 @@
   var SEA_FRAG = [
     "#include <common>",
     "#include <fog_pars_fragment>",
-    "uniform sampler2D uField; uniform float uTime;",
+    "uniform sampler2D uField; uniform float uTime; uniform sampler2D uWater; uniform float uTexMix;",
     "varying vec2 vMap;",
     GLSL_NOISE,
     "void main() {",
@@ -613,6 +638,8 @@
     "  float coastDist = (f.a * 2.0 - 1.0) * 120.0;",
     "  float depth = max(0.0, -terrainH);",
     "  vec3 color = mix(vec3(0.49, 0.78, 0.89), vec3(0.25, 0.56, 0.72), smoothstep(2.0, 22.0, depth));", // 浅滩 → 深海
+    "  float wl = dot(texture2D(uWater, vMap / 220.0).rgb, vec3(0.30, 0.59, 0.11));",                         // 手绘水面（均值 0.5 → ×1）
+    "  color *= mix(1.0, 0.70 + wl * 0.60, uTexMix * 0.6);",
     "  float w = sin(vMap.x * 0.045 + uTime * 0.8) * sin(vMap.y * 0.035 - uTime * 0.6) * 0.5 + sin((vMap.x * 0.6 - vMap.y) * 0.02 + uTime * 1.1) * 0.5;",
     "  color += w * 0.03;",
     "  float sparkle = smoothstep(0.80, 0.95, sin(vMap.x * 0.09 + uTime * 1.6) * sin(vMap.y * 0.08 - uTime * 1.3) * 0.5 + 0.5) * smoothstep(0.35, 0.75, pqNoise(vMap * 0.02 + uTime * 0.05));",
@@ -701,6 +728,19 @@
 
   // 描边后处理：法线缓冲 Sobel → 墨线；同一通道顺带画暗角
   var INK_VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
+  // 描边 pass 的 project_vertex：实例化道具（底垫 / 旗）拉伸实例位置，合并道具（树石 / 地标）拉伸 aAnchor；
+  // 两类都走 begin_vertex 的旗面 / 浮沉 / 火苗位移，墨线跟着动。没有这些属性的网格（地区旗）读到 0，不受影响
+  var GLSL_INK_PROJECT = [
+    "vec4 mvPosition = vec4(transformed, 1.0);",
+    "#ifdef USE_INSTANCING",
+    "  mat4 pqIm = instanceMatrix; pqIm[3].z *= uKz; mvPosition = pqIm * mvPosition;",
+    "#else",
+    "  mvPosition.xyz += vec3(aAnchor.x, aAnchor.y, aAnchor.z * uKz);",
+    "#endif",
+    "mvPosition = modelViewMatrix * mvPosition;",
+    "gl_Position = projectionMatrix * mvPosition;",
+  ].join("\n");
+  var GLSL_INK_PARS = "attribute vec3 aAnchor; attribute vec4 aAnim; uniform float uKz; uniform float uTime; varying float vGlow;\n";
   var INK_FRAG = [
     "uniform sampler2D tInk; uniform vec2 uTexel; uniform float uInkOn;",
     "varying vec2 vUv;",
@@ -805,7 +845,6 @@
     this.buildParticles(low);
     this.buildProps(low);
     this.buildInk();
-    this.textureBytes = this.textures.reduce(function (sum, t) { return sum + t.image.width * t.image.height * 4; }, 0);
 
     canvas.addEventListener("webglcontextlost", this.onContextLost);
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -829,7 +868,61 @@
     section.classList.add("is-webgl");
     current = this;
     this.updateRunning();
+    this.scheduleTextures(); // 地形已经画出第一帧：手绘材质在此之后才异步加载（GDD §6 先地形后道具 / 材质）
     return this;
+  };
+
+  // 贴图显存：按解码后的 w×h×4 计，带 mipmap 的再乘 4/3（诚实口径，不按文件大小）
+  Scene.prototype.textureBytesNow = function () {
+    return this.textures.reduce(function (sum, t) { return sum + (t.image ? (t.image.width || 0) * (t.image.height || 0) * 4 * (t.generateMipmaps ? 4 / 3 : 1) : 0); }, 0);
+  };
+  // 手绘材质异步加载（GDD §6 / §14）：地形首帧之后才读清单（manifest.json），再逐张取图；任何一步失败都静默留在
+  // 程序化底色上（state().textures.detail.status = 'fallback'）。贴图按清单的 gpuSize 缩小后上传（低配档再减半）
+  Scene.prototype.scheduleTextures = function () {
+    var self = this;
+    this.texStatus = "procedural"; this.texLoaded = 0; this.texMix = 0; this.texTarget = 0;
+    this.texU.uTexMix.value = 0;
+    var base = (Core.siteRoot || "") + "pyquest/assets/terrain/";
+    var begin = function () {
+      self.texIdle = 0;
+      if (self.destroyed) return;
+      self.texStatus = "loading";
+      fetch(base + "manifest.json").then(function (response) { return response.ok ? response.json() : null; })
+        .then(function (manifest) { if (self.destroyed) return; if (manifest && manifest.files) self.loadTextures(base, manifest); else self.texStatus = "fallback"; })
+        .catch(function () { self.texStatus = "fallback"; });
+    };
+    if (window.requestIdleCallback) this.texIdle = window.requestIdleCallback(begin, { timeout: 1500 }); else this.texIdle = setTimeout(begin, 120);
+  };
+  Scene.prototype.makeWhiteTexture = function () {
+    var t = new this.THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, this.THREE.RGBAFormat); t.needsUpdate = true; this.textures.push(t); return t;
+  };
+  Scene.prototype.loadTextures = function (base, manifest) {
+    var self = this, THREE = this.THREE, names = Object.keys(manifest.files), low = this.tier.name === "low", done = 0, ok = 0;
+    var finish = function () { if (done !== names.length || self.destroyed) return; self.texStatus = ok ? "handpainted" : "fallback"; };
+    names.forEach(function (name) {
+      var meta = manifest.files[name], img = new Image();
+      img.onload = function () {
+        done++;
+        if (self.destroyed) return;
+        var size = Math.max(1, Math.round((meta.gpuSize || 256) / (low ? 2 : 1))), canvas = document.createElement("canvas");
+        canvas.width = canvas.height = size;
+        canvas.getContext("2d").drawImage(img, 0, 0, size, size);
+        var texture = new THREE.CanvasTexture(canvas);
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.generateMipmaps = true;
+        self.textures.push(texture);
+        self.applyTexture(name, texture);
+        ok++; self.texLoaded = ok; if (ok === 1) self.texTarget = 1; // 第一张到位就开始淡入
+        finish();
+      };
+      img.onerror = function () { done++; finish(); };
+      img.src = base + meta.file;
+    });
+  };
+  Scene.prototype.applyTexture = function (name, texture) {
+    var slot = { grass: "uGrass", rock: "uRock", sand: "uSand", snow: "uSnow" }[name];
+    if (slot) this.texU[slot].value = texture;
+    else if (name === "water") { if (this.seaMaterial) this.seaMaterial.uniforms.uWater.value = texture; }
+    else this.textured.forEach(function (holder) { if (holder.name === name) holder.material.map = texture; });
   };
 
   Scene.prototype.layout = function () {
@@ -955,6 +1048,11 @@
       receiveShadow: { value: true },
     }]);
     uniforms.uField.value = fieldTex; uniforms.uNormalTex.value = normalTex; uniforms.uRect = this.shared.uRect; uniforms.uKz = this.shared.uKz; uniforms.uTime = this.shared.uTime;
+    // 手绘材质采样器先挂 1×1 白贴图（uTexMix = 0 时采样结果不参与），到位后逐张替换
+    var white = this.whiteTexture || (this.whiteTexture = this.makeWhiteTexture());
+    ["uGrass", "uRock", "uSand", "uSnow"].forEach(function (key) { uniforms[key] = { value: white }; });
+    uniforms.uTexMix = { value: 0 };
+    this.texU = uniforms;
     // 平行光：西偏南、仰角 ≈ 38°——影子朝东北（画面右侧）拉开，树影不被树冠自身遮住；西南向的崖面仍受光
     this.LIGHT_DIR = [-0.7, 0.62, 0.35]; var L = this.LIGHT_DIR, inv = 1 / Math.sqrt(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
     uniforms.uLightDir.value.set(L[0] * inv, L[1] * inv, L[2] * inv);
@@ -985,6 +1083,7 @@
     var THREE = this.THREE;
     var uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uField: { value: null }, uRect: { value: new THREE.Vector4() }, uKz: { value: 1 }, uTime: { value: 0 } }]);
     uniforms.uField.value = this.fieldTex; uniforms.uRect = this.shared.uRect; uniforms.uKz = this.shared.uKz; uniforms.uTime = this.shared.uTime;
+    uniforms.uWater = { value: this.whiteTexture || (this.whiteTexture = this.makeWhiteTexture()) }; uniforms.uTexMix = this.texU.uTexMix; // 与地形共用同一个淡入值
     this.seaMaterial = new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: SEA_VERT, fragmentShader: SEA_FRAG, fog: true });
     this.sea = new THREE.Mesh(this.gridGeometry, this.seaMaterial);
     this.sea.frustumCulled = false;
@@ -1005,6 +1104,9 @@
     this.light = light;
     this.scene.add(light);
     this.scene.add(light.target);
+    // 天光补光：场景只有一盏平行光时，落在阴影里的道具面会漆黑一团（卡通道具没有环境光项）；半球光给阴影面留一层冷 / 暖底色
+    this.fill = new THREE.HemisphereLight(0xe6f0ff, 0x8a7a5a, 0.55);
+    this.scene.add(this.fill);
   };
 
   /* ---------- 接触阴影（节点脚下） / 旗帜 ---------- */
@@ -1147,80 +1249,847 @@
     this.buildSmoke();
   };
 
+  // 炊烟：全部烟团合成一个四边形批次，位置 / 大小 / 透明度都在顶点着色器里按 uTime 算（#65 的逐帧 Sprite 更新 → 1 个 draw call）
+  var SMOKE_VERT = [
+    "attribute vec3 aCenter; attribute vec2 aParam; attribute float aSize;",
+    "uniform float uTime; uniform float uKz;",
+    "varying vec2 vUv; varying float vAlpha;",
+    "void main() {",
+    "  float p = fract(uTime * 0.22 + aParam.x);",
+    "  vec3 c = vec3(aCenter.x + p * 26.0, aCenter.y + p * aParam.y, aCenter.z * uKz);",
+    "  float s = aSize * (1.0 + p * 2.2);",
+    "  vUv = uv; vAlpha = p < 0.1 ? p * 5.0 * 0.62 : (1.0 - p) / 0.9 * 0.62;",
+    "  gl_Position = projectionMatrix * viewMatrix * vec4(c + vec3(position.x * s, position.y * s, 0.0), 1.0);",
+    "}",
+  ].join("\n");
+  var SMOKE_FRAG = [
+    "uniform sampler2D uMap; varying vec2 vUv; varying float vAlpha;",
+    "void main() { gl_FragColor = vec4(0.96, 0.95, 0.92, texture2D(uMap, vUv).a * vAlpha); }",
+  ].join("\n");
+
+  // 缺省烟源 = 三个地标烟囱口（营地篝火 / 工匠镇铁匠铺 / 工匠镇民居）：地标表里按局部偏移登记，
+  // 这里换算成大陆坐标 [wx, 地面 map y, 烟囱口高度, 上升高度, 基础尺寸]
+  function defaultSmoke() {
+    return LANDMARKS.filter(function (l) { return l.smoke; }).map(function (l) {
+      var s = l.smoke, k = l.scale || 1.3, rot = l.rot || 0, cos = Math.cos(rot), sin = Math.sin(rot), a = displayAnchor(l.x, l.y);
+      return [l.x + s[0] * k * cos + s[2] * k * sin, a.mapY - s[0] * k * sin + s[2] * k * cos, a.h + s[1] * k, s[3], s[4]];
+    });
+  }
+
   Scene.prototype.buildSmoke = function () {
-    var THREE = this.THREE;
-    var points = customSmoke || [[880, 3972], [1350, 3416], [1487, 3666]];
-    if (this.smokeGroup) { this.scene.remove(this.smokeGroup); disposeTree(this.smokeGroup, new Set([this.dotTexture])); this.smokeGroup = null; this.smoke = []; }
-    this.smokeGroup = new THREE.Group();
-    this.smoke = [];
-    var self = this;
-    points.forEach(function (at) {
+    var THREE = this.THREE, self = this;
+    var points = customSmoke ? customSmoke.map(function (p) { var a = displayAnchor(p[0], p[1]); return [p[0], a.mapY, a.h + 50, 110, 26, 0]; }) : defaultSmoke();
+    if (this.smokeMesh) { this.scene.remove(this.smokeMesh); disposeTree(this.smokeMesh); this.smokeMesh = null; }
+    var pos = [], uv = [], center = [], param = [], size = [], idx = [], n = 0;
+    points.forEach(function (p) {
+      // p = [wx, wy, 烟囱口高度, 上升高度, 基础尺寸, 相位偏移]（显式烟源只有前两项，其余缺省）
       for (var k = 0; k < 3; k++) {
-        var puff = new THREE.Sprite(new THREE.SpriteMaterial({ map: self.dotTexture, color: 0xe6e0d4, transparent: true, opacity: 0, depthWrite: false, depthTest: true }));
-        puff.userData = { x: at[0], y: at[1], h: heightAt(at[0], at[1]) + 50, phase: k / 3 };
-        puff.renderOrder = 12;
-        self.smoke.push(puff);
-        self.smokeGroup.add(puff);
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (c) {
+          pos.push(c[0], c[1], 0); uv.push((c[0] + 1) / 2, (c[1] + 1) / 2);
+          center.push(p[0], p[2], p[1]); param.push(k / 3 + (p[5] || 0), p[3]); size.push(p[4]);
+        });
+        idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); n += 4;
       }
     });
-    this.smokeGroup.renderOrder = 12;
-    this.scene.add(this.smokeGroup);
+    if (!n) return;
+    var geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setAttribute("aCenter", new THREE.Float32BufferAttribute(center, 3));
+    geometry.setAttribute("aParam", new THREE.Float32BufferAttribute(param, 2));
+    geometry.setAttribute("aSize", new THREE.Float32BufferAttribute(size, 1));
+    geometry.setIndex(idx);
+    var uniforms = { uTime: this.shared.uTime, uKz: this.shared.uKz, uMap: { value: this.dotTexture } };
+    this.smokeMesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: SMOKE_VERT, fragmentShader: SMOKE_FRAG, transparent: true, depthWrite: false }));
+    this.smokeMesh.frustumCulled = false;
+    this.smokeMesh.renderOrder = 12;
+    this.scene.add(this.smokeMesh);
   };
 
-  /* ---------- 共享树石（占位道具：验证光照 / 描边 / anchorAt，#66 会加密并加入地标） ---------- */
+  /* ============================================================
+   * 道具（#66）：程序化低多边形 + 顶点色，按材质分桶合并 + 节点底垫实例化
+   * ============================================================
+   * 原型（局部坐标、底面 y=0、单位 = 大陆单位）按 (旋转 / 缩放 / 色调) 展开进三个合并桶 solid / stone / wood
+   * （stone / wood 桶贴石 / 木手绘材质；材质未到位时是 1×1 白贴图 = 纯顶点色）。每个顶点带：
+   *   aAnchor = (wx, 地面高度, wy)        大陆坐标锚点；顶点着色器只拉伸锚点的 z（1/sinθ），局部偏移不拉伸——
+   *                                       与 #65 实例化道具的落点语义一致，但整片大陆的树石只要 3 个 draw call
+   *   aAnim   = (类型, 相位, 振幅, 参数)   0 静止 / 1 旗面波动 / 2 浮沉 / 3 火苗 / 4 发光脉冲 / 5 浮沉 + 发光
+   * 放置规则：散布的树石按地面坐标站（heightAt）；authoring 的地标 / 小道具按「显示位置」锚定
+   * （anchorHeightAt，细节俯角）——与节点台地 / 山脊同一套写法，凯旋门才会立在崖顶台地而不是海里。
+   * 接触阴影 / 地面光池：软四边形批次（描边 pass 隐藏），与节点脚下的接触阴影同一套观感。
+   * 节点底垫：16 个被 pin() 钉住的锚对象，每帧把锚点写进两个 InstancedMesh（石座 + 地区色三角旗）。
+   */
+
+  var PROP_BUCKETS = ["solid", "stone", "wood"];
+  var ANIM_WAVE = 1, ANIM_BOB = 2, ANIM_FLAME = 3, ANIM_GLOW = 4, ANIM_BOB_GLOW = 5;
+  var ANIM_NAMES = ["static", "wave", "bob", "flame", "glow", "bobGlow"];
+  // 调色（refs/README §3 从参考图取样的调色板）
+  var C = {
+    greenLit: 0x9ed65a, green: 0x5fa338, greenDark: 0x3f7d26, forest: 0x2c5a1b,
+    sand: 0xd9b26a, cliff: 0xb4834a, rockLit: 0x9aa0a8, rock: 0x6b6f78, rockDark: 0x464a52,
+    snow: 0xf4f7fb, snowShade: 0xc9d6e6, foam: 0xeaf7fb,
+    wastes: 0x5c4f63, wastesDark: 0x3a3142, lava: 0xff6a1a, lavaLit: 0xffb14a,
+    gold: 0xf2c33d, brass: 0xb8831f, wood: 0xc98a3a, woodDark: 0x3a2a1c, trunk: 0x6b4a2c,
+    steel: 0x8a9099, iron: 0x3b4048, ink: 0x1f1a17, plaster: 0xe8dcc0, ivory: 0xf3e7c9,
+    roofCamp: 0xc25a2c, roofCrown: 0x6b3fa0, roofCrownLit: 0x8a5cc4, roofHarbor: 0x2b7bbf, roofFort: 0x5a6b7a, roofSpire: 0x19b3b3, red: 0xb23a3a,
+    wallLight: 0xd8d0c4, wall: 0xcfc6b8, wallDark: 0xbfb5a6, window: 0xffe08a,
+  };
+  var ROOF_BY_REGION = { camp: C.roofCamp, forge: C.roofCamp, crown: C.roofCrown, harbor: C.roofHarbor, fort: C.roofFort, spire: C.roofSpire, lair: C.wastesDark, triumph: C.gold };
+  function accentColor(THREE, region) { return new THREE.Color(Campaign.REGIONS[region].accent); }
+
+  // ---------- 几何工具 ----------
+  function mat(THREE, x, y, z, rx, ry, rz, sx, sy, sz) {
+    var m = new THREE.Matrix4();
+    m.compose(new THREE.Vector3(x || 0, y || 0, z || 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx || 0, ry || 0, rz || 0)), new THREE.Vector3(sx || 1, sy || 1, sz || 1));
+    return m;
+  }
+  function gBox(THREE, w, h, d) { var g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); return g; }
+  function gCyl(THREE, rt, rb, h, seg) { var g = new THREE.CylinderGeometry(rt, rb, h, seg || 6); g.translate(0, h / 2, 0); return g; }
+  function gCone(THREE, r, h, seg) { var g = new THREE.ConeGeometry(r, h, seg || 6); g.translate(0, h / 2, 0); return g; }
+  function gIco(THREE, r, det) { return new THREE.IcosahedronGeometry(r, det || 0); }
+  function gOcta(THREE, r) { return new THREE.OctahedronGeometry(r, 0); }
+  function gDisc(THREE, r, seg) { var g = new THREE.CircleGeometry(r, seg || 8); g.rotateX(-Math.PI / 2); return g; }
+  function gTorus(THREE, R, r, arc, seg) { return new THREE.TorusGeometry(R, r, 5, seg || 10, arc); }
+  function gSphere(THREE, r, ws, hs) { return new THREE.SphereGeometry(r, ws || 8, hs || 6); }
+  // 岩石：顶点按固定种子抖动的二十面体（先抖再拆面，面才共顶点）
+  function gRock(THREE, r, seed) {
+    var g = new THREE.IcosahedronGeometry(r, 0), p = g.attributes.position, v = new THREE.Vector3();
+    for (var i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); var k = 0.78 + hash2(i * 13 + seed, seed * 7 + 3) * 0.5;
+      p.setXYZ(i, v.x * k, v.y * k * 0.72, v.z * k);
+    }
+    return g;
+  }
+  // 人字屋顶：屋脊沿 x，底面 y=0，占地 w(x)×d(z)，脊高 h
+  function gWedge(THREE, w, d, h) {
+    var hw = w / 2, hd = d / 2, pos = [
+      -hw, 0, hd, hw, 0, hd, hw, h, 0, -hw, 0, hd, hw, h, 0, -hw, h, 0,
+      hw, 0, -hd, -hw, 0, -hd, -hw, h, 0, hw, 0, -hd, -hw, h, 0, hw, h, 0,
+      hw, 0, hd, hw, 0, -hd, hw, h, 0, -hw, 0, -hd, -hw, 0, hd, -hw, h, 0,
+      -hw, 0, -hd, hw, 0, -hd, hw, 0, hd, -hw, 0, -hd, hw, 0, hd, -hw, 0, hd,
+    ];
+    var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); return g;
+  }
+  // 旗面：局部 XY 平面网格（x 0..w、y 0..h，法线朝 +z 即朝南对镜头），uv.x = 离旗杆的距离（波动用），尖端收窄
+  function gBanner(THREE, w, h, nx, ny) {
+    nx = nx || 10; ny = ny || 3;
+    var pos = [], uv = [], idx = [], i, j, u;
+    for (j = 0; j <= ny; j++) for (i = 0; i <= nx; i++) { u = i / nx; pos.push(u * w, j / ny * h * (1 - u * 0.45), 0); uv.push(u, j / ny); }
+    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { var a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    return g;
+  }
+
+  // 原型：局部坐标的顶点片段列表；place() 再展开进场景桶
+  function Proto() { this.parts = []; this.animated = false; }
+  var ZERO4 = [0, 0, 0, 0];
+  // opts: { anim:[类型,相位,振幅,参数], under: 朝下面覆盖色, jitter: 每面色调抖动, relief: 法线明暗幅度, uvTile: 三平面贴图尺度,
+  //         face: (局部法线) → 该面覆盖色 | null, gradient: (局部 y) → 色调倍率, brightness }
+  Proto.prototype.add = function (THREE, bucket, geometry, matrix, color, opts) {
+    opts = opts || {};
+    var g = geometry.index ? geometry.toNonIndexed() : geometry;
+    g.computeVertexNormals(); // 非索引几何：每面一个法线 → 低多边形的面
+    var p = g.attributes.position, n = g.attributes.normal, nm = new THREE.Matrix3().getNormalMatrix(matrix);
+    var flip = matrix.determinant() < 0; // 镜像矩阵会反转绕序：交换后两个顶点并翻转法线，内表面才朝向镜头（岩洞壳）
+    var v = new THREE.Vector3(), lv = new THREE.Vector3(), w = new THREE.Vector3(), c = new THREE.Color(color), base = new THREE.Color(), face = new THREE.Vector3();
+    var pos = [], nrm = [], col = [], uv = [], anim = [], tris = p.count / 3, f, k, i, tone, faceColor;
+    var seed = opts.seed || 0, jitter = opts.jitter === undefined ? 0.07 : opts.jitter, relief = opts.relief === undefined ? 0.2 : opts.relief;
+    var order = flip ? [0, 2, 1] : [0, 1, 2];
+    for (f = 0; f < tris; f++) {
+      var jitterTone = 1 + (hash2(f * 7 + 13, seed * 31 + 1) - 0.5) * jitter;
+      faceColor = null;
+      if (opts.face) { face.set(0, 0, 0); for (k = 0; k < 3; k++) { w.fromBufferAttribute(n, f * 3 + k); face.add(w); } face.normalize(); faceColor = opts.face(face); }
+      for (var o = 0; o < 3; o++) {
+        k = order[o]; i = f * 3 + k;
+        lv.fromBufferAttribute(p, i); v.copy(lv).applyMatrix4(matrix); w.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); if (flip) w.negate();
+        tone = jitterTone * (1 + relief * clamp(w.y, -1, 1));
+        if (opts.gradient) tone *= opts.gradient(v.y);
+        base.copy(c); if (faceColor !== null) base.set(faceColor); else if (opts.under && w.y < -0.35) base.set(opts.under);
+        base.multiplyScalar(tone * (opts.brightness || 1));
+        pos.push(v.x, v.y, v.z); nrm.push(w.x, w.y, w.z); col.push(base.r, base.g, base.b);
+        if (opts.uvTile) { // 三平面：按局部法线选投影面，尺度 = 1 贴图 / uvTile 单位
+          var an = [Math.abs(w.x), Math.abs(w.y), Math.abs(w.z)], t = opts.uvTile;
+          if (an[1] >= an[0] && an[1] >= an[2]) uv.push(lv.x / t, lv.z / t); else if (an[0] >= an[2]) uv.push(lv.z / t, lv.y / t); else uv.push(lv.x / t, lv.y / t);
+        } else uv.push(0, 0);
+        var a = opts.anim || ZERO4; anim.push(a[0], a[1], a[2], a[3]);
+      }
+    }
+    if (opts.anim) this.animated = true;
+    this.parts.push({ bucket: bucket, pos: pos, nrm: nrm, col: col, uv: uv, anim: anim, count: pos.length / 3 });
+    return this;
+  };
+  // 把原型展开进场景桶：rot 绕 y、scale、tint（乘色）、phase（动画相位偏移）、anchor（大陆坐标 + 地面高度）
+  function place(buckets, proto, anchor, opts) {
+    opts = opts || {};
+    var rot = opts.rot || 0, s = opts.scale === undefined ? 1 : opts.scale, cos = Math.cos(rot), sin = Math.sin(rot);
+    var tr = 1, tg = 1, tb = 1, phase = opts.phase || 0;
+    if (opts.tint) { tr = opts.tint[0]; tg = opts.tint[1]; tb = opts.tint[2]; }
+    proto.parts.forEach(function (part) {
+      var b = buckets[part.bucket], i;
+      for (i = 0; i < part.count; i++) {
+        var x = part.pos[i * 3], y = part.pos[i * 3 + 1], z = part.pos[i * 3 + 2], nx = part.nrm[i * 3], ny = part.nrm[i * 3 + 1], nz = part.nrm[i * 3 + 2];
+        b.pos.push((x * cos + z * sin) * s, y * s, (-x * sin + z * cos) * s);
+        b.nrm.push(nx * cos + nz * sin, ny, -nx * sin + nz * cos);
+        b.col.push(part.col[i * 3] * tr, part.col[i * 3 + 1] * tg, part.col[i * 3 + 2] * tb);
+        b.uv.push(part.uv[i * 2], part.uv[i * 2 + 1]);
+        b.anchor.push(anchor[0], anchor[1], anchor[2]);
+        b.anim.push(part.anim[i * 4], part.anim[i * 4 + 1] + phase, part.anim[i * 4 + 2], part.anim[i * 4 + 3]);
+        b.count++;
+      }
+    });
+  }
+  function protoToGeometry(THREE, proto) { // 实例化用：单个原型 → BufferGeometry（无锚点）
+    var one = { pos: [], nrm: [], col: [], uv: [], anchor: [], anim: [], count: 0 }, buckets = {};
+    proto.parts.forEach(function (part) { buckets[part.bucket] = one; });
+    place(buckets, proto, [0, 0, 0], {});
+    var b = one, g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(b.pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(b.nrm, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(b.col, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(b.uv, 2));
+    g.setAttribute("aAnim", new THREE.Float32BufferAttribute(b.anim, 4));
+    return g;
+  }
+
+  /* ---------- 原型库：共享树石 ---------- */
+
+  var PROTOS = {
+    roundTree: function (P) { // 圆冠树：主干 + 五团圆冠（大团 80 面、小团 20 面），底面压暗成「暗部」
+      var T = P.T;
+      P.add("solid", gCyl(T, 3.5, 5, 20, 5), mat(T), C.trunk);
+      P.add("solid", gIco(T, 17, 1), mat(T, 0, 36, 0), C.green, { under: C.forest, jitter: 0.1, relief: 0.3 });
+      [[12, 31, 4, 12], [-11, 32, -3, 12], [1, 30, -12, 11], [-2, 32, 11, 11]].forEach(function (l, i) {
+        P.add("solid", gIco(T, l[3], 0), mat(T, l[0], l[1], l[2], 0, i * 1.3, 0), C.green, { under: C.forest, jitter: 0.12, relief: 0.3 });
+      });
+    },
+    pine: function (P) { // 三层松：下两层中绿、顶层亮绿
+      var T = P.T;
+      P.add("solid", gCyl(T, 3, 4.5, 14, 5), mat(T), C.trunk);
+      P.add("solid", gCone(T, 20, 26, 7), mat(T, 0, 6, 0), C.green, { jitter: 0.08 });
+      P.add("solid", gCone(T, 16, 24, 7), mat(T, 0, 22, 0), C.green, { jitter: 0.08 });
+      P.add("solid", gCone(T, 11, 22, 7), mat(T, 0, 38, 0), C.greenLit, { jitter: 0.08 });
+    },
+    snowyPine: function (P) { // 雪松：每层顶上压一顶白帽
+      var T = P.T;
+      PROTOS.pine(P);
+      [[15, 12, 20], [12, 12, 36], [8, 13, 50]].forEach(function (s) { P.add("solid", gCone(T, s[0], s[1], 7), mat(T, 0, s[2], 0), C.snow, { under: C.snowShade, jitter: 0.05, relief: 0.12 }); });
+    },
+    deadTree: function (P) { // 枯树：黑荒原的扭曲枝干
+      var T = P.T;
+      P.add("solid", gCyl(T, 2.5, 5, 34, 5), mat(T, 0, 0, 0, 0, 0, 0.12), C.wastes);
+      P.add("solid", gCyl(T, 1, 2.2, 20, 4), mat(T, 3, 18, 0, 0, 0, -0.9), C.wastesDark);
+      P.add("solid", gCyl(T, 0.8, 1.8, 16, 4), mat(T, -2, 24, 2, 0.5, 0, 0.8), C.wastesDark);
+      P.add("solid", gCyl(T, 0.6, 1.4, 12, 4), mat(T, 0, 30, -2, -0.6, 0, 0.2), C.wastesDark);
+    },
+    rock: function (P) { var T = P.T; P.add("solid", gRock(T, 14, 3), mat(T, 0, 6, 0), C.rock, { under: C.rockDark, jitter: 0.14, relief: 0.3, seed: 3 }); },
+    bush: function (P) { // 灌木：两小团
+      var T = P.T;
+      P.add("solid", gIco(T, 10, 0), mat(T, 0, 6, 0, 0, 0, 0, 1, 0.75, 1), C.green, { under: C.forest, jitter: 0.14 });
+      P.add("solid", gIco(T, 6, 0), mat(T, 7, 5, 3), C.greenLit, { jitter: 0.14 });
+    },
+    laurelTree: function (P) { // 凯旋门的金叶树
+      var T = P.T;
+      P.add("solid", gCyl(T, 3, 4, 18, 5), mat(T), C.trunk);
+      P.add("solid", gIco(T, 15, 1), mat(T, 0, 32, 0), C.gold, { under: C.brass, jitter: 0.12, relief: 0.3 });
+      P.add("solid", gIco(T, 9, 0), mat(T, 10, 27, 5), C.gold, { under: C.brass, jitter: 0.12 });
+    },
+
+    /* ---------- 营地 ---------- */
+
+    campfire: function (P) { // 篝火：石圈 + 架柴 + 两层火苗（火苗动画 + 地面光池）
+      var T = P.T, i, a;
+      for (i = 0; i < 7; i++) { a = i / 7 * Math.PI * 2; P.add("solid", gIco(T, 3.2, 0), mat(T, Math.cos(a) * 11, 1, Math.sin(a) * 11, 0, a, 0), C.rock, { jitter: 0.2, seed: 5 }); }
+      for (i = 0; i < 3; i++) P.add("solid", gCyl(T, 2.2, 2.6, 15, 5), mat(T, 0, 3, 0, 0, i * 2.1, Math.PI / 2 - 0.3), C.trunk);
+      P.add("solid", gCone(T, 9, 26, 5), mat(T), C.lava, { anim: [ANIM_FLAME, 0, 0.14, 0.8], jitter: 0.15, relief: 0.1 });
+      P.add("solid", gCone(T, 5, 17, 5), mat(T), C.lavaLit, { anim: [ANIM_FLAME, 1.3, 0.18, 1.0], jitter: 0.15, relief: 0.1 });
+      P.pool = [40, C.lavaLit, 2.2, 0.4];
+    },
+    tent: function (P) { // 帐篷：六棱锥篷布，朝南（局部 30° 面）是深色门帘，顶上一根撑杆
+      var T = P.T;
+      P.add("solid", gCone(T, 16, 22, 6), mat(T, 0, 0, 0, 0, -Math.PI / 6, 0), C.plaster, { jitter: 0.06, face: function (n) { return Math.abs(Math.atan2(n.x, n.z) - Math.PI / 6) < 0.3 ? C.woodDark : null; } });
+      P.add("solid", gCyl(T, 0.8, 0.8, 27, 4), mat(T), C.woodDark);
+    },
+    logs: function (P) { var T = P.T; P.add("solid", gCyl(T, 4, 4.5, 22, 6), mat(T, -5, 0, -5, 0, 0, Math.PI / 2), C.trunk); P.add("solid", gCyl(T, 4, 4.5, 22, 6), mat(T, 5, 0, 5, 0, 0, Math.PI / 2), C.trunk); P.add("solid", gCyl(T, 4, 4, 20, 6), mat(T, 0, 7, 0, 0, 0, Math.PI / 2), C.wood); },
+    signpost: function (P) { // 启程路牌
+      var T = P.T;
+      P.add("solid", gCyl(T, 1.5, 2, 32, 4), mat(T), C.trunk);
+      P.add("wood", gBox(T, 20, 7, 2), mat(T, 2, 22, 0, 0, 0.35, 0), C.wood, { uvTile: 16 });
+      P.add("wood", gBox(T, 18, 6, 2), mat(T, -2, 13, 0, 0, -0.6, 0), C.wood, { uvTile: 16 });
+    },
+    barrel: function (P) { var T = P.T; P.add("wood", gCyl(T, 6, 6, 12, 8), mat(T), C.trunk, { uvTile: 14 }); P.add("solid", gCyl(T, 6.4, 6.4, 1.2, 8), mat(T, 0, 3, 0), C.iron); P.add("solid", gCyl(T, 6.4, 6.4, 1.2, 8), mat(T, 0, 9, 0), C.iron); },
+    cart: function (P) { // 手推车
+      var T = P.T;
+      P.add("wood", gBox(T, 22, 5, 11), mat(T, 0, 6, 0), C.wood, { uvTile: 16 });
+      P.add("solid", gCyl(T, 7, 7, 2, 8), mat(T, 2, 7, 6.5, Math.PI / 2, 0, 0), C.woodDark);
+      P.add("solid", gCyl(T, 7, 7, 2, 8), mat(T, 2, 7, -6.5, Math.PI / 2, 0, 0), C.woodDark);
+      P.add("wood", gCyl(T, 1, 1, 18, 4), mat(T, -18, 8, 4, 0, 0, Math.PI / 2 + 0.3), C.woodDark);
+      P.add("wood", gCyl(T, 1, 1, 18, 4), mat(T, -18, 8, -4, 0, 0, Math.PI / 2 + 0.3), C.woodDark);
+    },
+
+    /* ---------- 工匠镇 ---------- */
+
+    smithy: function (P) { // 铁匠铺：石屋 + 烟囱 + 炉口火光 + 招旗
+      var T = P.T;
+      P.add("stone", gBox(T, 44, 26, 32), mat(T), 0x9a8f80, { uvTile: 28 });
+      P.add("wood", gWedge(T, 50, 38, 20), mat(T, 0, 26, 0), C.roofCamp, { uvTile: 24 });
+      P.add("stone", gBox(T, 8, 32, 8), mat(T, 12, 18, -8), 0x8a8072, { uvTile: 12 });
+      P.add("solid", gBox(T, 14, 12, 2), mat(T, -8, 0, 16.5), C.ink);
+      P.add("solid", gBox(T, 10, 7, 1), mat(T, -8, 1, 17.3), C.lava, { anim: [ANIM_GLOW, 0.4, 1.4, 0.9], relief: 0 });
+      P.add("wood", gBox(T, 10, 16, 2), mat(T, 10, 0, 16.5), C.woodDark);
+      P.add("solid", gCyl(T, 0.8, 0.8, 14, 4), mat(T, 24, 46, 16), C.iron);
+      P.add("solid", gBanner(T, 12, 7, 8, 2), mat(T, 24, 52, 16), accentColor(T, "forge"), { anim: [ANIM_WAVE, 0, 2.4, 0] });
+    },
+    house: function (P, region) { // 民居：石墙 + 地区色人字顶 + 窗灯 + 烟囱
+      var T = P.T;
+      P.add("stone", gBox(T, 30, 20, 24), mat(T), 0xd8cdb8, { uvTile: 24 });
+      P.add("wood", gWedge(T, 36, 30, 16), mat(T, 0, 20, 0), ROOF_BY_REGION[region] || C.roofCamp, { uvTile: 20 });
+      P.add("wood", gBox(T, 8, 12, 1.5), mat(T, -7, 0, 12.5), C.woodDark);
+      P.add("solid", gBox(T, 7, 7, 1), mat(T, 7, 8, 12.6), C.window, { anim: [ANIM_GLOW, 0, 1.0, 1.1], relief: 0 });
+      P.add("stone", gBox(T, 6, 22, 6), mat(T, 9, 12, -6), 0x8a8072, { uvTile: 10 });
+    },
+    anvil: function (P) { var T = P.T; P.add("wood", gCyl(T, 4, 4.5, 8, 6), mat(T), C.trunk, { uvTile: 10 }); P.add("solid", gBox(T, 12, 6, 5), mat(T, 0, 8, 0), C.iron, { relief: 0.3 }); P.add("solid", gCone(T, 3, 5, 4), mat(T, 8, 10, 0, 0, 0, -Math.PI / 2), C.iron); },
+    toolRack: function (P) { // 工具墙
+      var T = P.T;
+      P.add("wood", gCyl(T, 1, 1.2, 26, 4), mat(T, -10, 0, 0), C.trunk);
+      P.add("wood", gCyl(T, 1, 1.2, 26, 4), mat(T, 10, 0, 0), C.trunk);
+      P.add("wood", gCyl(T, 1, 1, 24, 4), mat(T, 0, 24, 0, 0, 0, Math.PI / 2), C.trunk);
+      [-6, 0, 6].forEach(function (x, i) { P.add("wood", gBox(T, 1.6, 10, 1.6), mat(T, x, 12, 0), C.woodDark); P.add("solid", gBox(T, 5, 3, 1.6), mat(T, x, 10, 0), C.steel, { relief: 0.3 }); });
+    },
+
+    /* ---------- 王城 ---------- */
+
+    castle: function (P) { // 三塔城堡：主楼 + 两翼塔 + 后塔（紫顶、旗）、窗灯、两段城墙 + 城门
+      var T = P.T, A = accentColor(T, "crown");
+      P.add("stone", gCyl(T, 22, 24, 54, 8), mat(T), C.wall, { uvTile: 30 });
+      P.add("wood", gCone(T, 26, 24, 8), mat(T, 0, 54, 0), C.roofCrown, { uvTile: 20 });
+      [[-32, 0, 30, C.roofCrown], [32, 0, 30, C.roofCrown], [0, -28, 48, C.roofCrownLit]].forEach(function (t, i) {
+        P.add("stone", gCyl(T, 9, 11, t[2], 7), mat(T, t[0], 0, t[1]), C.wallLight, { uvTile: 20 });
+        P.add("wood", gCone(T, 12, 20, 7), mat(T, t[0], t[2], t[1]), t[3], { uvTile: 16 });
+        P.add("solid", gCyl(T, 0.6, 0.6, 14, 4), mat(T, t[0], t[2] + 20, t[1]), C.iron);
+        P.add("solid", gBanner(T, 12, 7, 8, 2), mat(T, t[0], t[2] + 27, t[1], 0, 0.6, 0), A, { anim: [ANIM_WAVE, i * 2.1, 2.4, 0] });
+      });
+      [[0, 30, 24.5], [-14, 38, 18], [14, 38, 18], [0, 46, -25]].forEach(function (w, i) { P.add("solid", gBox(T, 5, 8, 1), mat(T, w[0], w[1], w[2], 0, w[0] < 0 ? 0.5 : w[0] > 0 ? -0.5 : 0, 0), C.window, { anim: [ANIM_GLOW, i * 1.7, 1.0, 0.9], relief: 0 }); });
+      [[-46, 10, 0.1], [46, 10, -0.1]].forEach(function (s) {
+        P.add("stone", gBox(T, 30, 16, 8), mat(T, s[0], 0, s[1], 0, s[2], 0), C.wallDark, { uvTile: 20 });
+        for (var i = 0; i < 4; i++) P.add("stone", gBox(T, 5, 4, 8), mat(T, s[0] - 12 + i * 8, 16, s[1], 0, s[2], 0), C.wallDark, { uvTile: 20 });
+      });
+      P.add("wood", gBox(T, 12, 18, 3), mat(T, 0, 0, 25), C.woodDark);
+    },
+    cityWall: function (P) { // 王城外墙段
+      var T = P.T;
+      P.add("stone", gBox(T, 40, 18, 8), mat(T), C.wallDark, { uvTile: 22 });
+      for (var i = 0; i < 5; i++) P.add("stone", gBox(T, 5, 4, 8), mat(T, -16 + i * 8, 18, 0), C.wallDark, { uvTile: 22 });
+    },
+    lampPost: function (P) { // 广场灯柱
+      var T = P.T;
+      P.add("solid", gCyl(T, 1, 1.6, 28, 4), mat(T), C.iron);
+      P.add("solid", gBox(T, 6, 7, 6), mat(T, 0, 28, 0), C.window, { anim: [ANIM_GLOW, 0, 1.0, 1.3], relief: 0 });
+      P.add("solid", gCone(T, 5, 4, 4), mat(T, 0, 35, 0), C.iron);
+      P.pool = [26, C.window, 1.3, 0.22];
+    },
+    plazaStone: function (P) { var T = P.T; P.add("stone", gCyl(T, 13, 14, 2.5, 8), mat(T), 0xb9b2a6, { uvTile: 20, jitter: 0.05 }); },
+
+    /* ---------- 港口 ---------- */
+
+    lighthouse: function (P) { // 灯塔：红白相间 + 灯室（发光脉冲）+ 基座礁石
+      var T = P.T;
+      P.add("solid", gRock(T, 20, 9), mat(T, 0, 4, 0), C.rockDark, { jitter: 0.15, seed: 9 });
+      P.add("stone", gCyl(T, 8, 10, 22, 8), mat(T, 0, 6, 0), C.plaster, { uvTile: 20 });
+      P.add("stone", gCyl(T, 7.2, 8, 18, 8), mat(T, 0, 28, 0), C.red, { uvTile: 20 });
+      P.add("stone", gCyl(T, 6.5, 7.2, 18, 8), mat(T, 0, 46, 0), C.plaster, { uvTile: 20 });
+      P.add("stone", gCyl(T, 9.5, 9.5, 4, 8), mat(T, 0, 64, 0), C.iron, { uvTile: 12 });
+      P.add("solid", gCyl(T, 6, 6, 10, 8), mat(T, 0, 68, 0), C.foam, { anim: [ANIM_GLOW, 0, 1.6, 1.0], relief: 0 });
+      P.add("wood", gCone(T, 9, 10, 8), mat(T, 0, 78, 0), C.red, { uvTile: 10 });
+      // 塔基拍岸浪：两道白色泡沫环交替呼吸
+      P.add("solid", gTorus(T, 30, 2.2, Math.PI * 2, 14), mat(T, 0, 1.5, 0, Math.PI / 2, 0, 0), C.foam, { anim: [ANIM_GLOW, 0, 1.4, 0.9], relief: 0 });
+      P.add("solid", gTorus(T, 38, 1.8, Math.PI * 2, 14), mat(T, 0, 1.5, 0, Math.PI / 2, 0, 0), C.foam, { anim: [ANIM_GLOW, 2.2, 1.4, 0.8], relief: 0 });
+      P.pool = [40, C.foam, 1.0, 0.25];
+    },
+    dock: function (P) { // 木码头：木板贴着水面 + 桩子打进水里
+      var T = P.T, i;
+      P.add("wood", gBox(T, 70, 3, 16), mat(T, 0, 7, 0), C.wood, { uvTile: 18 });
+      for (i = 0; i < 4; i++) { P.add("wood", gCyl(T, 2, 2.4, 18, 5), mat(T, -30 + i * 20, -9, 6), C.woodDark); P.add("wood", gCyl(T, 2, 2.4, 18, 5), mat(T, -30 + i * 20, -9, -6), C.woodDark); }
+      [[-9.5], [9.5]].forEach(function (z) { for (i = 0; i < 4; i++) P.add("wood", gBox(T, 2, 9, 2), mat(T, -30 + i * 20, 10, z[0]), C.woodDark); P.add("wood", gBox(T, 70, 2, 2), mat(T, 0, 18, z[0]), C.wood, { uvTile: 12 }); });
+    },
+    sailboat: function (P) { // 帆船：船体 + 桅 + 帆（波动），整体浮沉
+      var T = P.T, bob = [ANIM_BOB, 0, 1.6, 1.3];
+      P.add("wood", gBox(T, 28, 7, 10), mat(T, 0, 0, 0), C.wood, { uvTile: 14, anim: bob });
+      P.add("wood", gCone(T, 5, 9, 4), mat(T, 18, 3.5, 0, 0, 0, -Math.PI / 2), C.wood, { uvTile: 10, anim: bob });
+      P.add("wood", gCyl(T, 0.9, 1.1, 30, 4), mat(T, 0, 7, 0), C.woodDark, { anim: bob });
+      P.add("solid", gBanner(T, 16, 18, 8, 3), mat(T, 1, 16, 0), C.plaster, { anim: [ANIM_WAVE, 0, 1.8, 0] });
+      P.add("solid", gCyl(T, 0.6, 0.6, 16, 4), mat(T, 14, 7, 0, 0, 0, Math.PI / 2), C.woodDark, { anim: bob });
+    },
+    crate: function (P) { var T = P.T; P.add("wood", gBox(T, 10, 10, 10), mat(T), 0xe0b070, { uvTile: 10, jitter: 0.04 }); },
+    net: function (P) { // 晾渔网
+      var T = P.T;
+      P.add("wood", gCyl(T, 1, 1.3, 24, 4), mat(T, -12, 0, 0), C.trunk);
+      P.add("wood", gCyl(T, 1, 1.3, 24, 4), mat(T, 12, 0, 0), C.trunk);
+      P.add("wood", gCyl(T, 0.8, 0.8, 24, 4), mat(T, 0, 23, 0, 0, 0, Math.PI / 2), C.trunk);
+      P.add("solid", gBanner(T, 22, 16, 10, 4), mat(T, -11, 6, 0), 0x4a5a66, { anim: [ANIM_WAVE, 1.0, 1.2, 0] });
+    },
+    buoy: function (P) { var T = P.T; P.add("solid", gIco(T, 3.5, 1), mat(T, 0, 2, 0), C.red, { anim: [ANIM_BOB, 0.5, 1.2, 1.6] }); },
+
+    /* ---------- 要塞 ---------- */
+
+    wall: function (P) { // 要塞城墙：铁灰石墙 + 垛口
+      var T = P.T;
+      P.add("stone", gBox(T, 44, 22, 10), mat(T), 0x8e969e, { uvTile: 24 });
+      for (var i = 0; i < 5; i++) P.add("stone", gBox(T, 5, 5, 10), mat(T, -18 + i * 9, 22, 0), 0x8e969e, { uvTile: 24 });
+    },
+    gate: function (P) { // 闸门：门楼 + 拱形门洞 + 铁闸 + 两支火把
+      var T = P.T, A = accentColor(T, "fort");
+      P.add("stone", gBox(T, 34, 36, 14), mat(T), 0x9aa2aa, { uvTile: 24 });
+      P.add("solid", gBox(T, 14, 22, 15), mat(T, 0, 0, 0), C.ink);
+      for (var i = 0; i < 4; i++) P.add("solid", gCyl(T, 0.5, 0.5, 22, 3), mat(T, -5 + i * 3.3, 0, 7.6), C.iron);
+      for (i = 0; i < 5; i++) P.add("stone", gBox(T, 4, 4, 14), mat(T, -14 + i * 7, 36, 0), 0x9aa2aa, { uvTile: 24 });
+      [[-16, 0.9], [16, -0.9]].forEach(function (s, i) {
+        P.add("solid", gCyl(T, 0.8, 1, 30, 4), mat(T, s[0], 14, 8), C.iron);
+        P.add("solid", gCone(T, 5, 13, 5), mat(T, s[0], 44, 8), C.lava, { anim: [ANIM_FLAME, i * 1.7, 0.2, 0.9], relief: 0.1 });
+        P.add("solid", gBanner(T, 12, 7, 8, 2), mat(T, s[0], 36, 8, 0, s[1], 0), A, { anim: [ANIM_WAVE, i * 2.0, 2.2, 0] });
+      });
+      P.pool = [30, C.lavaLit, 2.0, 0.2];
+    },
+    watchtower: function (P) { // 哨塔
+      var T = P.T;
+      P.add("stone", gCyl(T, 9, 12, 46, 6), mat(T), 0x9aa2aa, { uvTile: 22 });
+      P.add("stone", gCyl(T, 14, 14, 4, 6), mat(T, 0, 46, 0), 0x7e868e, { uvTile: 16 });
+      for (var i = 0; i < 6; i++) { var a = i / 6 * Math.PI * 2 + Math.PI / 6; P.add("stone", gBox(T, 4, 5, 3), mat(T, Math.cos(a) * 13, 50, Math.sin(a) * 13, 0, -a, 0), 0x7e868e, { uvTile: 12 }); }
+      P.add("wood", gCone(T, 13, 14, 6), mat(T, 0, 50, 0), C.roofFort, { uvTile: 14 });
+      P.add("solid", gBox(T, 4, 6, 1), mat(T, 0, 30, 10.5), C.window, { anim: [ANIM_GLOW, 0.6, 1.0, 1.2], relief: 0 });
+    },
+    torchPost: function (P) { var T = P.T; P.add("wood", gCyl(T, 1, 1.6, 24, 4), mat(T), C.woodDark); P.add("solid", gCyl(T, 2.5, 2, 3, 6), mat(T, 0, 24, 0), C.iron); P.add("solid", gCone(T, 5, 14, 5), mat(T, 0, 27, 0), C.lava, { anim: [ANIM_FLAME, 0.3, 0.2, 0.9], relief: 0.1 }); P.pool = [28, C.lavaLit, 2.4, 0.3]; },
+
+    /* ---------- 魔导塔 ---------- */
+
+    runeTower: function (P) { // 符文高塔：石塔身 + 三道符文环（发光）+ 灯室（窗灯）+ 顶部浮空水晶
+      var T = P.T, A = accentColor(T, "spire");
+      P.add("stone", gCyl(T, 18, 22, 14, 8), mat(T), 0x8f9fb0, { uvTile: 24 });
+      P.add("stone", gCyl(T, 11, 16, 96, 8), mat(T, 0, 14, 0), 0x9fadc0, { uvTile: 28 });
+      [34, 62, 84].forEach(function (y, i) { P.add("solid", gCyl(T, 13.5 - y * 0.045, 13.5 - y * 0.045, 3, 8), mat(T, 0, y, 0), A, { anim: [ANIM_GLOW, i * 2.1, 1.0, 0.9], relief: 0 }); });
+      P.add("stone", gCyl(T, 14, 12, 4, 8), mat(T, 0, 110, 0), 0x7e8ea0, { uvTile: 16 });
+      P.add("stone", gCyl(T, 11, 11, 18, 8), mat(T, 0, 114, 0), C.plaster, { uvTile: 20 });
+      [[0, 14], [10, 14], [-10, 14], [7, -7], [-7, -7]].forEach(function (w, i) { var a = Math.atan2(w[1], w[0]); P.add("solid", gBox(T, 5, 9, 1), mat(T, Math.cos(a) * 11, 119, Math.sin(a) * 11, 0, -a + Math.PI / 2, 0), A, { anim: [ANIM_GLOW, i * 1.3, 1.1, 1.1], relief: 0 }); });
+      P.add("wood", gCone(T, 14, 18, 8), mat(T, 0, 132, 0), C.roofSpire, { uvTile: 14 });
+      P.add("solid", gOcta(T, 7), mat(T, 0, 158, 0), 0x9ff2f2, { anim: [ANIM_BOB_GLOW, 0, 4, 1.0], relief: 0.3 });
+      P.add("solid", gCyl(T, 0.5, 0.5, 10, 4), mat(T, 0, 150, 0), C.iron);
+      P.pool = [44, 0x19b3b3, 1.1, 0.25];
+    },
+    smallTower: function (P) { var T = P.T; P.add("stone", gCyl(T, 6, 8, 36, 6), mat(T), 0x9fadc0, { uvTile: 18 }); P.add("wood", gCone(T, 9, 14, 6), mat(T, 0, 36, 0), C.roofSpire, { uvTile: 12 }); P.add("solid", gBox(T, 4, 6, 1), mat(T, 0, 18, 7.6), 0x9ff2f2, { anim: [ANIM_GLOW, 0.8, 1.0, 1.0], relief: 0 }); },
+    astrolabe: function (P) { // 星象仪：三脚架 + 两环 + 中央发光球
+      var T = P.T;
+      for (var i = 0; i < 3; i++) { var a = i / 3 * Math.PI * 2; P.add("wood", gCyl(T, 0.9, 1.2, 22, 4), mat(T, Math.cos(a) * 6, 0, Math.sin(a) * 6, 0.3 * Math.sin(a), 0, -0.3 * Math.cos(a)), C.woodDark); }
+      P.add("solid", gTorus(T, 12, 1.1, Math.PI * 2, 14), mat(T, 0, 30, 0, 0, 0.4, 0), C.brass, { relief: 0.3 });
+      P.add("solid", gTorus(T, 9, 0.9, Math.PI * 2, 12), mat(T, 0, 30, 0, Math.PI / 2, 0.4, 0), C.gold, { relief: 0.3 });
+      P.add("solid", gIco(T, 4, 1), mat(T, 0, 30, 0), 0x9ff2f2, { anim: [ANIM_GLOW, 0, 1.0, 0.8], relief: 0 });
+    },
+    runeStone: function (P) { // 符文石：立石 + 刻痕发光
+      var T = P.T;
+      P.add("stone", gBox(T, 10, 22, 6), mat(T, 0, 0, 0, 0, 0, 0.12), 0x8f9fb0, { uvTile: 14 });
+      [[0, 6], [-2, 12], [2, 16]].forEach(function (r, i) { P.add("solid", gBox(T, 2, 3, 1), mat(T, r[0], r[1], 3.2, 0, 0, 0.12), 0x9ff2f2, { anim: [ANIM_GLOW, i * 1.5, 1.0, 0.7], relief: 0 }); });
+    },
+    crystalShard: function (P) { var T = P.T; P.add("solid", gOcta(T, 6), mat(T, 0, 10, 0, 0.2, 0, 0.1, 0.8, 1.8, 0.8), 0x7fe0e0, { anim: [ANIM_GLOW, 0, 0.9, 0.8], relief: 0.3, jitter: 0.1 }); },
+
+    /* ---------- 龙巢 ---------- */
+
+    caveMouth: function (P) { // 岩洞口：黑荒原的圆岩丘 + 朝南的黑色洞口 + 洞底红光（发光脉冲 + 地面光池）
+      var T = P.T;
+      P.add("solid", gSphere(T, 30, 10, 7), mat(T, 0, 8, 0, 0, 0, 0, 1.35, 0.95, 1), C.wastes, { under: C.wastesDark, jitter: 0.16, relief: 0.25, seed: 4 });
+      P.add("solid", gIco(T, 19, 1), mat(T, 0, 17, 27, 0, 0, 0, 1.05, 1.15, 0.35), C.ink, { relief: 0, jitter: 0.04 });
+      P.add("solid", gBox(T, 24, 12, 1), mat(T, 0, 2, 33), C.lava, { anim: [ANIM_GLOW, 0, 0.9, 0.8], relief: 0 });
+      P.add("solid", gRock(T, 12, 6), mat(T, -44, 2, 10), C.wastesDark, { jitter: 0.15, seed: 6 });
+      P.add("solid", gRock(T, 10, 8), mat(T, 42, 2, 12), C.wastesDark, { jitter: 0.15, seed: 8 });
+      P.pool = [52, C.lava, 0.7, 0.34];
+    },
+    dragonArch: function (P) { // 龙骨拱门：两道弧形肋骨 + 顶端龙首（眼窝透红光）
+      var T = P.T;
+      P.add("solid", gTorus(T, 36, 4.5, Math.PI, 12), mat(T, 0, 0, 0), C.ivory, { under: 0xc9b896, jitter: 0.06, relief: 0.3 });
+      P.add("solid", gTorus(T, 36, 4.5, Math.PI, 12), mat(T, 0, 0, -18), C.ivory, { under: 0xc9b896, jitter: 0.06, relief: 0.3 });
+      P.add("solid", gBox(T, 20, 13, 15), mat(T, 0, 30, -9), C.ivory, { relief: 0.3 });
+      P.add("solid", gCone(T, 3, 13, 4), mat(T, -8, 43, -9, 0, 0, 0.5), C.ivory);
+      P.add("solid", gCone(T, 3, 13, 4), mat(T, 8, 43, -9, 0, 0, -0.5), C.ivory);
+      P.add("solid", gCone(T, 4, 14, 4), mat(T, 0, 30, 0, Math.PI / 2, 0, 0), C.ivory); // 龙吻
+      [[-5, 38], [5, 38]].forEach(function (e) { P.add("solid", gBox(T, 4, 4, 2), mat(T, e[0], e[1], 0.5), C.lava, { anim: [ANIM_GLOW, e[0], 1.2, 0.7], relief: 0 }); });
+    },
+    lavaCrack: function (P) { // 地面熔岩裂缝：暗壳 + 发光的缝
+      var T = P.T;
+      P.add("solid", gDisc(T, 22, 7), mat(T, 0, 0.4, 0, 0, 0, 0, 1, 1, 0.55), C.wastesDark, { relief: 0 });
+      P.add("solid", gDisc(T, 14, 7), mat(T, 0, 0.9, 0, 0, 0, 0, 1, 1, 0.45), C.lava, { anim: [ANIM_GLOW, 0, 1.6, 1.5], relief: 0 });
+      P.pool = [34, C.lava, 1.5, 0.32];
+    },
+    bonePile: function (P) { var T = P.T; P.add("solid", gTorus(T, 9, 1.4, Math.PI, 8), mat(T, -4, 1, 0, 0, 0.5, 0), C.ivory, { under: 0xc9b896 }); P.add("solid", gTorus(T, 7, 1.2, Math.PI, 8), mat(T, 5, 1, 3, 0, -0.8, 0), C.ivory, { under: 0xc9b896 }); P.add("solid", gIco(T, 5, 0), mat(T, 2, 2, -5), C.ivory, { relief: 0.3 }); },
+    obsidianSpike: function (P) { var T = P.T; P.add("solid", gCone(T, 6, 24, 5), mat(T, 0, 0, 0, 0.1, 0, 0.15), C.wastesDark, { under: C.ink, jitter: 0.1, relief: 0.35 }); },
+
+    /* ---------- 凯旋门 ---------- */
+
+    triumphArch: function (P) { // 凯旋门：双柱 + 拱顶 + 金饰 + 两侧旗帜
+      var T = P.T, A = accentColor(T, "triumph");
+      [[-40, 0], [40, 0]].forEach(function (s) {
+        P.add("stone", gBox(T, 18, 56, 18), mat(T, s[0], 0, 0), C.wallLight, { uvTile: 20 });
+        P.add("stone", gBox(T, 24, 4, 24), mat(T, s[0], 0, 0), C.wallDark, { uvTile: 20 });
+        P.add("solid", gBox(T, 20, 2, 20), mat(T, s[0], 56, 0), C.gold, { relief: 0.3 });
+        P.add("solid", gCyl(T, 0.8, 0.8, 26, 4), mat(T, s[0] + (s[0] < 0 ? -12 : 12), 56, 6), C.iron);
+        P.add("solid", gBanner(T, 14, 9, 8, 2), mat(T, s[0] + (s[0] < 0 ? -12 : 12), 72, 6, 0, s[0] < 0 ? 0.5 : -0.5, 0), A, { anim: [ANIM_WAVE, s[0], 2.6, 0] });
+      });
+      P.add("stone", gBox(T, 60, 16, 18), mat(T, 0, 58, 0), C.wallLight, { uvTile: 22 });
+      P.add("solid", gTorus(T, 24, 5, Math.PI, 12), mat(T, 0, 58, 0), C.wallDark, { relief: 0.2 });
+      P.add("solid", gBox(T, 8, 10, 20), mat(T, 0, 66, 0), C.gold, { relief: 0.3 });
+      for (var i = 0; i < 4; i++) P.add("solid", gBox(T, 4, 4, 4), mat(T, -24 + i * 16, 74, 0), C.gold, { relief: 0.3 });
+    },
+    colonnade: function (P) { // 柱廊
+      var T = P.T;
+      for (var i = 0; i < 3; i++) P.add("stone", gCyl(T, 5, 5.5, 30, 8), mat(T, -20 + i * 20, 0, 0), C.wallLight, { uvTile: 16 });
+      P.add("stone", gBox(T, 56, 5, 10), mat(T, 0, 30, 0), C.wallDark, { uvTile: 20 });
+    },
+    statue: function (P) { // 纪念像：基座 + 金像
+      var T = P.T;
+      P.add("stone", gBox(T, 14, 10, 14), mat(T), C.wallDark, { uvTile: 12 });
+      P.add("solid", gCone(T, 7, 20, 6), mat(T, 0, 10, 0), C.gold, { relief: 0.3 });
+      P.add("solid", gIco(T, 4, 1), mat(T, 0, 32, 0), C.gold, { relief: 0.3 });
+    },
+    banner: function (P, region) { var T = P.T; P.add("solid", gCyl(T, 1, 1.6, 44, 4), mat(T), C.iron); P.add("solid", gCone(T, 3, 5, 4), mat(T, 0, 44, 0), C.gold); P.add("solid", gBanner(T, 22, 30, 12, 4), mat(T, 1, 12, 0), accentColor(T, region || "triumph"), { anim: [ANIM_WAVE, 0, 2.4, 0] }); },
+    bridge: function (P) { // 木桥：桥板沿 x、两侧栏杆、桥桩
+      var T = P.T, i;
+      P.add("wood", gBox(T, 76, 3, 20), mat(T, 0, 10, 0), C.wood, { uvTile: 16 });
+      for (i = 0; i < 4; i++) { P.add("wood", gCyl(T, 2, 2.5, 14, 5), mat(T, -28 + i * 19, -4, 6), C.woodDark); P.add("wood", gCyl(T, 2, 2.5, 14, 5), mat(T, -28 + i * 19, -4, -6), C.woodDark); }
+      [[-9.5], [9.5]].forEach(function (z) { for (i = 0; i < 5; i++) P.add("wood", gBox(T, 2, 10, 2), mat(T, -34 + i * 17, 13, z[0]), C.woodDark); P.add("wood", gBox(T, 76, 2, 2), mat(T, 0, 22, z[0]), C.wood, { uvTile: 12 }); });
+    },
+  };
+
+  /* ---------- 放置表 ----------
+   * 地标按显示位置锚定（anchorHeightAt）；smoke = [dx, 烟囱口高, dz, 上升高度, 基础尺寸]（相对地标局部坐标，旋转后换算）
+   */
+  var LANDMARKS = [
+    { region: "camp", kind: "campfire", x: 640, y: 3900, smoke: [0, 36, 0, 64, 18] },
+    { region: "forge", kind: "smithy", x: 1240, y: 3720, rot: -0.15, smoke: [12, 52, -8, 110, 24] },
+    { region: "crown", kind: "castle", x: 1340, y: 3100, rot: 0.1 },
+    { region: "harbor", kind: "lighthouse", x: 330, y: 2520 },
+    { region: "fort", kind: "gate", x: 670, y: 1925, rot: 0.13 },
+    { region: "spire", kind: "runeTower", x: 1420, y: 1600 },
+    { region: "lair", kind: "caveMouth", x: 1250, y: 500, rot: 0.2 },
+    { region: "triumph", kind: "triumphArch", x: 1980, y: 250 },
+  ];
+  // 每地区 3–6 种专属小道具（decor = 低配档减半的装饰件；rot 弧度；tint 乘色）
+  var REGION_PROPS = [
+    ["camp", "tent", 720, 3860, 0.4, [1, 0.55, 0.25], 1], ["camp", "tent", 700, 3960, -0.3, null, 1], ["camp", "tent", 580, 3960, 0.9, [1, 0.55, 0.25], 1],
+    ["camp", "logs", 560, 3840, 0.5], ["camp", "signpost", 770, 3960, 2.2], ["camp", "cart", 520, 3990, -0.4, null, 1], ["camp", "barrel", 690, 3800, 0, null, 1],
+    ["forge", "anvil", 1200, 3680, 0.6], ["forge", "toolRack", 1300, 3660, -0.2], ["forge", "house", 1160, 3800, 0.3, null, 0, "forge"],
+    ["forge", "house", 1340, 3800, -0.4, null, 1, "forge"], ["forge", "barrel", 1270, 3660, 0, null, 1], ["forge", "cart", 1130, 3720, 1.2, null, 1],
+    ["crown", "house", 1220, 3020, 0.2, null, 0, "crown"], ["crown", "house", 1480, 3000, -0.5, null, 1, "crown"], ["crown", "house", 1270, 3230, 0.6, null, 1, "crown"],
+    ["crown", "cityWall", 1250, 3100, 1.5], ["crown", "cityWall", 1430, 3100, -1.5], ["crown", "lampPost", 1420, 3200], ["crown", "lampPost", 1260, 3160],
+    ["crown", "plazaStone", 1380, 3180], ["crown", "plazaStone", 1300, 3180], ["crown", "plazaStone", 1340, 3220],
+    ["harbor", "dock", 230, 2555, 0, null, 0, null, 0], ["harbor", "sailboat", 170, 2440, 0.5, null, 1, null, 0], ["harbor", "sailboat", 130, 2520, -0.4, null, 1, null, 0], ["harbor", "sailboat", 150, 2620, 0.2, null, 1, null, 0],
+    ["harbor", "crate", 370, 2610, 0.3, null, 1], ["harbor", "crate", 390, 2630, -0.2, null, 1], ["harbor", "crate", 355, 2590, 0.8, null, 1],
+    ["harbor", "barrel", 350, 2570], ["harbor", "barrel", 400, 2560, 0, null, 1], ["harbor", "net", 400, 2500, -0.3], ["harbor", "buoy", 110, 2470, 0, null, 1, null, 0], ["harbor", "buoy", 90, 2570, 0, null, 1, null, 0],
+    ["fort", "wall", 580, 1930, 0.1], ["fort", "wall", 770, 1938, 0.08, null, 1], ["fort", "wall", 870, 1940, 0.05, null, 1],
+    ["fort", "watchtower", 500, 1905, 0], ["fort", "watchtower", 950, 1945, 0, null, 1], ["fort", "torchPost", 760, 2030], ["fort", "torchPost", 590, 2040, 0, null, 1], ["fort", "barrel", 620, 2000, 0, null, 1],
+    ["spire", "smallTower", 1300, 1680, 0.2], ["spire", "smallTower", 1560, 1660, -0.3, null, 1], ["spire", "astrolabe", 1360, 1540, 0.3],
+    ["spire", "runeStone", 1480, 1700, 0.5], ["spire", "runeStone", 1330, 1760, -0.4, null, 1], ["spire", "crystalShard", 1500, 1660], ["spire", "crystalShard", 1340, 1620, 0, null, 1], ["spire", "crystalShard", 1400, 1740, 0, null, 1],
+    ["lair", "dragonArch", 1150, 560, 0.3], ["lair", "lavaCrack", 1330, 560], ["lair", "lavaCrack", 1180, 620, 0.5, null, 1], ["lair", "lavaCrack", 1400, 620, 1.0, null, 1], ["lair", "lavaCrack", 1280, 470, 2.0, null, 1],
+    ["lair", "bonePile", 1060, 600], ["lair", "bonePile", 1350, 660, 0.7, null, 1], ["lair", "obsidianSpike", 1240, 700], ["lair", "obsidianSpike", 1340, 700, 0, null, 1], ["lair", "obsidianSpike", 1120, 680, 0, null, 1],
+    // 龙巢峡谷底的枯树林（黑荒原的意象靠散布密度不够稳，authoring 一片）
+    ["lair", "deadTree", 1090, 660, 0.3], ["lair", "deadTree", 1330, 690, 1.1, null, 1], ["lair", "deadTree", 1230, 715, 2.0], ["lair", "deadTree", 1400, 600, 0.6, null, 1], ["lair", "deadTree", 1180, 580, 1.5], ["lair", "deadTree", 1450, 640, 2.4, null, 1],
+    ["triumph", "colonnade", 1900, 300, 0], ["triumph", "colonnade", 2060, 300, 0, null, 1], ["triumph", "statue", 1900, 215], ["triumph", "statue", 2060, 215, 0, null, 1],
+    ["triumph", "banner", 1935, 180, 0], ["triumph", "banner", 2025, 180, 0, null, 1], ["triumph", "banner", 1915, 260, 0, null, 1], ["triumph", "banner", 2045, 260, 0, null, 1],
+    ["triumph", "laurelTree", 1880, 340], ["triumph", "laurelTree", 2085, 345, 0, null, 1],
+    // 北境山脊南坡的雪松林（凯旋门台地两侧）
+    ["triumph", "snowyPine", 1860, 400, 0.3], ["triumph", "snowyPine", 1920, 390, 1.1, null, 1], ["triumph", "snowyPine", 1760, 360, 2.0], ["triumph", "snowyPine", 1700, 300, 0.6, null, 1], ["triumph", "snowyPine", 2000, 420, 1.5], ["triumph", "snowyPine", 1960, 400, 2.4, null, 1], ["triumph", "snowyPine", 1820, 300, 0.9],
+  ];
+  // 海上的物件（帆船 / 浮标）固定在海平面；码头板面固定在离水面 h
+  var SEA_LEVEL_PROPS = { sailboat: 0, buoy: 0 };
+
+  function protoCache() {
+    if (!protoCache.map) {
+      protoCache.map = {};
+      Object.keys(PROTOS).forEach(function (kind) { protoCache.map[kind] = {}; });
+    }
+    return protoCache.map;
+  }
+  function getProto(THREE, kind, variant) {
+    var cache = protoCache()[kind];
+    if (!cache[variant || ""]) {
+      var proto = new Proto(), P = { T: THREE, add: function (bucket, geometry, matrix, color, opts) { return proto.add(THREE, bucket, geometry, matrix, color, opts); } };
+      PROTOS[kind](P, variant);
+      cache[variant || ""] = proto;
+    }
+    return cache[variant || ""];
+  }
+
+  // 显示位置锚定：返回该大陆坐标处地表的 { y: 高度, mapY: 实际地面的大陆 y }
+  function displayAnchor(wx, wy) { var h = anchorHeightAt(wx, wy, C0); return { h: h, mapY: wy + h * C0 }; }
+
+  /* ---------- 放置：散布树石 + 地标 + 地区小道具 + 过河桥 → 三个合并桶 ---------- */
 
   Scene.prototype.buildProps = function (low) {
-    var THREE = this.THREE, rnd = mulberry32(99), self = this;
-    var gradient = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat);
-    gradient.minFilter = gradient.magFilter = THREE.NearestFilter; gradient.needsUpdate = true;
-    this.textures.push(gradient);
-    var materials = {
-      canopy: new THREE.MeshToonMaterial({ color: 0x4f9a34, gradientMap: gradient }),
-      trunk: new THREE.MeshToonMaterial({ color: 0x6b4a2c, gradientMap: gradient }),
-      rock: new THREE.MeshToonMaterial({ color: 0x7a7f88, gradientMap: gradient }),
-    };
-    // 实例位置在大陆坐标里：z 按 1/sinθ 拉伸，但实例自身形状不拉伸（阴影深度 pass 与描边 pass 同样处理）
-    Object.keys(materials).forEach(function (key) { materials[key].shadowSide = THREE.DoubleSide; materials[key].onBeforeCompile = function (shader) { shader.uniforms.uKz = self.shared.uKz; shader.vertexShader = "uniform float uKz;\n" + shader.vertexShader.replace("#include <project_vertex>", GLSL_INSTANCED_PROJECT); }; }); // 阴影按正面进贴图：背面只剩树冠底盖，几乎投影
-    var trees = [], rocks = [], attempts = 0;
-    while (trees.length + rocks.length < (low ? 160 : 260) && attempts++ < 6000) {
+    var THREE = this.THREE, self = this, rnd = mulberry32(99);
+    var buckets = {}; PROP_BUCKETS.forEach(function (b) { buckets[b] = { pos: [], nrm: [], col: [], uv: [], anchor: [], anim: [], count: 0 }; });
+    var counts = {}, anims = {}, regionProps = {}, pools = [], contacts = [];
+    function bump(kind) { counts[kind] = (counts[kind] || 0) + 1; }
+    function put(kind, wx, wy, opts) {
+      opts = opts || {};
+      var proto = getProto(THREE, kind, opts.variant), region = opts.region, anchor;
+      if (opts.sea !== undefined) anchor = [wx, opts.sea, wy]; else if (opts.fixed !== undefined) anchor = [wx, opts.fixed, displayAnchor(wx, wy).mapY]; else if (opts.display) { var a = displayAnchor(wx, wy); anchor = [wx, a.h, a.mapY]; } else anchor = [wx, heightAt(wx, wy), wy];
+      place(buckets, proto, anchor, opts);
+      bump(kind); if (region) regionProps[region] = (regionProps[region] || 0) + 1;
+      proto.parts.forEach(function (part) { if (part.anim[0]) anims[part.anim[0]] = true; });
+      if (proto.pool) pools.push({ x: anchor[0], y: anchor[1], z: anchor[2], r: proto.pool[0], color: proto.pool[1], rate: proto.pool[2], amp: proto.pool[3], phase: (opts.phase || 0) });
+      else if (!opts.noShadow) contacts.push({ x: anchor[0], y: anchor[1], z: anchor[2], r: opts.contact || CONTACT[kind] || 26 });
+      return anchor;
+    }
+    var CONTACT = { roundTree: 26, pine: 20, snowyPine: 20, deadTree: 14, rock: 16, bush: 13, laurelTree: 24 };
+
+    // 共享树石：地区密度（#65）+ 北部高地雪松、龙巢枯树、要塞 / 魔导塔松树、低地灌木
+    var target = low ? 175 : 350, attempts = 0, placed = 0;
+    while (placed < target && attempts++ < 9000) {
       var x = 150 + rnd() * 2260, y = 150 + rnd() * 4020, h = heightAt(x, y);
       var k = Math.round(y / GRID.cell) * GRID.nx + Math.round(x / GRID.cell), n = field().normal, slope = 1 - n[k * 3 + 1];
       var nearNode = Campaign.LEVELS.some(function (l) { return Math.abs(l.coordinate[0] - x) < 95 && Math.abs(l.coordinate[1] - y) < 95; });
       var nearCenter = Campaign.REGION_ORDER.some(function (key) { var c = Campaign.REGIONS[key].center; return Math.abs(c[0] - x) < 130 && Math.abs(c[1] - y) < 130; });
-      if (nearNode || nearCenter || field().river[k] > 0.05 || polylineQuery(field().road, x, y).d < 42) continue;
+      var nearLandmark = LANDMARKS.some(function (l) { return Math.abs(l.x - x) < 110 && Math.abs(l.y - y) < 110; }) || REGION_PROPS.some(function (p) { return Math.abs(p[2] - x) < 70 && Math.abs(p[3] - y) < 70; });
+      if (nearNode || nearCenter || nearLandmark || field().river[k] > 0.05 || polylineQuery(field().road, x, y).d < 42) continue;
       var region = REGION_BANDS[field().region[k]][0], density = { lair: 0.22, triumph: 0.35, camp: 0.7, forge: 0.8, harbor: 0.7 }[region] || 1;
-      if (h > 8 && h < 300 && slope < 0.3 && rnd() < density) trees.push([x, y, h, 0.8 + rnd() * 0.6, rnd() * 6.28]);
-      else if ((slope > 0.18 && slope < 0.6 && h > 5) || h > 300) rocks.push([x, y, h, 0.6 + rnd() * 0.9, rnd() * 6.28]);
+      var kind = null;
+      if (h > 8 && h < 300 && slope < 0.3 && rnd() < density) {
+        kind = region === "lair" ? (rnd() < 0.7 ? "deadTree" : "rock")
+          : (region === "triumph" || h > 280) ? "snowyPine"
+          : (region === "fort" || region === "spire") ? (rnd() < 0.6 ? "pine" : "roundTree")
+          : h > 200 ? (rnd() < 0.5 ? "pine" : "snowyPine")
+          : (rnd() < 0.2 ? "bush" : "roundTree");
+      } else if (((slope > 0.18 && slope < 0.6 && h > 5) || h > 300) && rnd() < 0.5) kind = "rock";
+      if (!kind) continue;
+      put(kind, x, y, { scale: 0.8 + rnd() * 0.6, rot: rnd() * 6.28, phase: rnd() * 6.28 }); placed++;
     }
-    var matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
+    var shared = placed;
+    // 地标：按显示位置锚定；每座地标至少一种动画（火苗 / 发光 / 旗面 / 浮沉，或地面光池）
+    var animated = 0;
+    LANDMARKS.forEach(function (l) {
+      var proto = getProto(THREE, l.kind);
+      put(l.kind, l.x, l.y, { display: true, rot: l.rot || 0, phase: l.x * 0.01, scale: l.scale || 1.3 }); // 地标比树大一圈才有据点的体量
+      if (proto.animated || proto.pool) animated++;
+    });
+    // 地区小道具：低配档只保留非装饰件 + 一半装饰件
+    var regionKinds = {};
+    REGION_PROPS.forEach(function (p, i) {
+      var region = p[0], kind = p[1], x = p[2], y = p[3], rot = p[4], tint = p[5], decor = p[6], variant = p[7], fixed = p[8];
+      if (low && decor && i % 2) return;
+      var opts = { display: true, rot: rot || 0, region: region, variant: variant || undefined, phase: i * 0.7 };
+      if (tint) opts.tint = tint;
+      if (fixed !== undefined) opts.fixed = fixed;
+      if (SEA_LEVEL_PROPS[kind] !== undefined && fixed === undefined) opts.sea = SEA_LEVEL_PROPS[kind];
+      put(kind, x, y, opts);
+      regionKinds[region] = regionKinds[region] || {}; regionKinds[region][kind] = true;
+    });
+    // 过河的桥：道路折线与河道的交点
+    var bridges = findBridges();
+    bridges.forEach(function (b) { put("bridge", b.x, b.y, { display: true, rot: b.rot, contact: 44 }); });
+
+    // 合并桶 → 三个 Mesh（solid 顶点色；stone / wood 另贴手绘材质，材质未到位时是白贴图）
+    this.textured = [];
     this.propMeshes = [];
-    if (trees.length) {
-      var canopy = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(20, 0), materials.canopy, trees.length);
-      var trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(3, 4.5, 1, 5), materials.trunk, trees.length);
-      trees.forEach(function (t, i) { e.set(0, t[4], 0); q.setFromEuler(e); pos.set(t[0], t[2] + 24 * t[3], t[1]); scl.set(t[3], t[3], t[3]); matrix.compose(pos, q, scl); canopy.setMatrixAt(i, matrix); });
-      trees.forEach(function (t, i) { pos.set(t[0], t[2] + 8 * t[3], t[1]); scl.set(t[3], 16 * t[3], t[3]); matrix.compose(pos, new THREE.Quaternion(), scl); trunk.setMatrixAt(i, matrix); });
-      canopy.instanceMatrix.needsUpdate = true; trunk.instanceMatrix.needsUpdate = true;
-      this.finishProps(canopy); this.finishProps(trunk);
-    }
-    if (rocks.length) {
-      var rock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(14, 0), materials.rock, rocks.length);
-      rocks.forEach(function (t, i) { e.set(0, t[4], 0); q.setFromEuler(e); pos.set(t[0], t[2] + 4 * t[3], t[1]); scl.set(t[3] * (0.9 + ((i * 37) % 10) / 25), t[3] * 0.6, t[3]); matrix.compose(pos, q, scl); rock.setMatrixAt(i, matrix); });
-      rock.instanceMatrix.needsUpdate = true;
-      this.finishProps(rock);
-    }
+    PROP_BUCKETS.forEach(function (name) {
+      var b = buckets[name]; if (!b.count) return;
+      var geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(b.pos, 3));
+      geometry.setAttribute("normal", new THREE.Float32BufferAttribute(b.nrm, 3));
+      geometry.setAttribute("color", new THREE.Float32BufferAttribute(b.col, 3));
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(b.uv, 2));
+      geometry.setAttribute("aAnchor", new THREE.Float32BufferAttribute(b.anchor, 3));
+      geometry.setAttribute("aAnim", new THREE.Float32BufferAttribute(b.anim, 4));
+      var material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: self.toonGradient() });
+      if (name !== "solid") { material.map = self.whiteTexture || (self.whiteTexture = self.makeWhiteTexture()); self.textured.push({ name: name, material: material }); } // 石 / 木桶贴手绘材质
+      material.onBeforeCompile = function (shader) { patchPropMaterial(shader, self.shared); };
+      var mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+      mesh.customDepthMaterial = self.propDepthMaterial();
+      self.scene.add(mesh); self.propMeshes.push(mesh);
+    });
+    this.buildPropOverlays(contacts, pools);
+    this.buildPads();
+    var total = 0; Object.keys(counts).forEach(function (k) { total += counts[k]; });
+    var regionProps = {}; Object.keys(regionKinds).forEach(function (r) { regionProps[r] = Object.keys(regionKinds[r]).length; });
+    var animTypes = Object.keys(anims).map(function (name) { return ANIM_NAMES[name]; });
+    if (this.smokeMesh) animTypes.push("smoke");
+    this.propSummary = {
+      total: total, shared: shared, landmarks: LANDMARKS.length, landmarkKinds: LANDMARKS.map(function (l) { return l.region; }),
+      animatedLandmarks: animated, animations: animTypes.filter(function (v, i, a) { return v && a.indexOf(v) === i; }),
+      pads: Campaign.LEVELS.length, counts: counts, regionProps: regionProps, bridges: bridges.length,
+    };
   };
 
-  Scene.prototype.finishProps = function (mesh) {
-    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-    if (!this.propDepth) { // 阴影深度 pass 也要按 1/sinθ 拉伸实例位置，否则影子落错地方
+  // 道路折线与河道的交点（显示坐标）：桥沿道路方向
+  function findBridges() {
+    var road = field().road, river = RIVER_PATH, out = [], i, j, a, b, c, d, p;
+    for (i = 0; i < road.length - 1 && out.length < 4; i++) {
+      a = road[i]; b = road[i + 1];
+      for (j = 0; j < river.length - 1; j++) {
+        c = river[j]; d = river[j + 1];
+        p = segmentCross(a, b, c, d);
+        if (p && !out.some(function (o) { return Math.abs(o.x - p[0]) + Math.abs(o.y - p[1]) < 80; })) out.push({ x: p[0], y: p[1], rot: Math.atan2(-(b[1] - a[1]), b[0] - a[0]) });
+      }
+    }
+    return out;
+  }
+  function segmentCross(a, b, c, d) {
+    var r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], den = r[0] * s[1] - r[1] * s[0];
+    if (Math.abs(den) < 1e-9) return null;
+    var t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+    return t > 0.05 && t < 0.95 && u > 0 && u < 1 ? [a[0] + t * r[0], a[1] + t * r[1]] : null;
+  }
+
+  Scene.prototype.toonGradient = function () {
+    if (!this.gradientTexture) {
+      var g = new this.THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255, 255]), 3, 1, this.THREE.RGBAFormat);
+      g.minFilter = g.magFilter = this.THREE.NearestFilter; g.needsUpdate = true; this.textures.push(g); this.gradientTexture = g;
+    }
+    return this.gradientTexture;
+  };
+
+  /* ---------- 接触阴影 / 地面光池（软四边形批次）+ 节点底垫（实例化、pin() 锚定） ---------- */
+
+  var OVERLAY_VERT = [
+    "attribute vec3 aAnchor; attribute float aSize; attribute vec3 aColor; attribute vec4 aAnim;",
+    "uniform float uKz; uniform float uTime;",
+    "varying vec2 vUv; varying vec3 vColor; varying float vAlpha;",
+    "void main() {",
+    "  vUv = uv; vColor = aColor;",
+    "  float pulse = aAnim.x > 0.5 ? (0.6 + 0.4 * sin(uTime * aAnim.z + aAnim.y)) : 1.0;",
+    "  vAlpha = aAnim.w * pulse;",
+    "  vec3 c = vec3(aAnchor.x, aAnchor.y + 0.8, aAnchor.z * uKz);",
+    "  gl_Position = projectionMatrix * viewMatrix * vec4(c + vec3(position.x * aSize, 0.0, position.y * aSize * uKz), 1.0);",
+    "}",
+  ].join("\n");
+  var OVERLAY_FRAG = [
+    "varying vec2 vUv; varying vec3 vColor; varying float vAlpha;",
+    "void main() { float d = length(vUv * 2.0 - 1.0); gl_FragColor = vec4(vColor, (1.0 - smoothstep(0.25, 1.0, d)) * vAlpha); }",
+  ].join("\n");
+
+  Scene.prototype.buildPropOverlays = function (contacts, pools) {
+    var THREE = this.THREE, self = this;
+    function batch(list, blending) {
+      var pos = [], uv = [], anchor = [], size = [], color = [], anim = [], idx = [], n = 0;
+      list.forEach(function (c) {
+        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) {
+          pos.push(q[0], q[1], 0); uv.push((q[0] + 1) / 2, (q[1] + 1) / 2);
+          anchor.push(c.x, c.y, c.z); size.push(c.r);
+          var col = new THREE.Color(c.color === undefined ? 0x1f1a17 : c.color); color.push(col.r, col.g, col.b);
+          anim.push(c.rate ? 1 : 0, c.phase || 0, c.rate || 0, c.amp === undefined ? 0.42 : c.amp);
+        });
+        idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); n += 4;
+      });
+      if (!n) return null;
+      var geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geometry.setAttribute("aAnchor", new THREE.Float32BufferAttribute(anchor, 3));
+      geometry.setAttribute("aSize", new THREE.Float32BufferAttribute(size, 1));
+      geometry.setAttribute("aColor", new THREE.Float32BufferAttribute(color, 3));
+      geometry.setAttribute("aAnim", new THREE.Float32BufferAttribute(anim, 4));
+      geometry.setIndex(idx);
+      var material = new THREE.ShaderMaterial({ uniforms: { uKz: this.shared.uKz, uTime: this.shared.uTime }, vertexShader: OVERLAY_VERT, fragmentShader: OVERLAY_FRAG, transparent: true, depthWrite: false, blending: blending });
+      var mesh = new THREE.Mesh(geometry, material); mesh.frustumCulled = false; mesh.renderOrder = 10;
+      this.scene.add(mesh);
+      return mesh;
+    }
+    this.propContacts = batch.call(this, contacts, THREE.NormalBlending);
+    this.propPools = batch.call(this, pools, THREE.AdditiveBlending);
+  };
+
+  // 节点底垫：八角石座 + 黄铜环 + 地区色三角旗；16 个锚对象被 pin() 钉住，每帧写进实例矩阵
+  Scene.prototype.buildPads = function () {
+    var THREE = this.THREE, self = this;
+    var padProto = new Proto();
+    padProto.add(THREE, "solid", gCyl(THREE, 36, 42, 8, 8), mat(THREE), 0x9a948c, { jitter: 0.05 });
+    padProto.add(THREE, "solid", gCyl(THREE, 31, 31, 1.5, 8), mat(THREE, 0, 8, 0), 0xd8d2c6, { jitter: 0.04 });
+    padProto.add(THREE, "solid", gTorus(THREE, 31, 1.6, Math.PI * 2, 16), mat(THREE, 0, 9.5, 0, Math.PI / 2, 0, 0), C.brass, { relief: 0.3 });
+    var penProto = new Proto();
+    penProto.add(THREE, "solid", gCyl(THREE, 1.2, 1.8, 48, 4), mat(THREE, 32, 0, -16), C.iron);
+    penProto.add(THREE, "solid", gCone(THREE, 3, 5, 4), mat(THREE, 32, 48, -16), C.gold);
+    penProto.add(THREE, "solid", gBanner(THREE, 26, 15, 10, 3), mat(THREE, 33, 32, -16), 0xffffff, { anim: [ANIM_WAVE, 0, 2.2, 0] });
+    var material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: this.toonGradient() });
+    material.onBeforeCompile = function (shader) { patchPropMaterial(shader, self.shared, true); };
+    var levels = Campaign.LEVELS, n = levels.length;
+    this.padMesh = new THREE.InstancedMesh(protoToGeometry(THREE, padProto), material.clone(), n);
+    this.penMesh = new THREE.InstancedMesh(protoToGeometry(THREE, penProto), material, n);
+    this.padMesh.material.onBeforeCompile = material.onBeforeCompile;
+    var color = new THREE.Color();
+    this.padAnchors = levels.map(function (level, i) {
+      var o = new THREE.Object3D();
+      api.pin(o, level.coordinate[0], level.coordinate[1]);
+      color.set(Campaign.REGIONS[level.region].accent); self.penMesh.setColorAt(i, color);
+      return o;
+    });
+    this.penMesh.instanceColor.needsUpdate = true;
+    [this.padMesh, this.penMesh].forEach(function (mesh) { self.finishProps(mesh); mesh.receiveShadow = false; }); // 薄石座会被自己的顶沿阴影 acne 吃黑：不接收阴影
+    this.penMesh.renderOrder = 5;
+  };
+
+  // 合并 / 实例化道具共用的顶点着色器补丁：aAnim 驱动旗面 / 浮沉 / 火苗 / 发光；aAnchor 只拉伸锚点
+  function patchPropMaterial(shader, shared, instanced) {
+    shader.uniforms.uKz = shared.uKz; shader.uniforms.uTime = shared.uTime;
+    shader.vertexShader = GLSL_PROP_PARS_VERTEX + shader.vertexShader
+      .replace("#include <begin_vertex>", GLSL_PROP_BEGIN_VERTEX)
+      .replace("#include <project_vertex>", instanced ? GLSL_INSTANCED_PROJECT : GLSL_PROP_PROJECT)
+      .replace("#include <worldpos_vertex>", instanced ? "#include <worldpos_vertex>" : GLSL_PROP_WORLDPOS);
+    shader.fragmentShader = GLSL_PROP_PARS_FRAGMENT + shader.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n" + GLSL_PROP_EMISSIVE);
+  }
+  Scene.prototype.propDepthMaterial = function () {
+    if (!this.propDepth) {
       var self = this;
       this.propDepth = new this.THREE.MeshDepthMaterial({ depthPacking: this.THREE.RGBADepthPacking });
-      this.propDepth.onBeforeCompile = function (shader) { shader.uniforms.uKz = self.shared.uKz; shader.vertexShader = "uniform float uKz;\n" + shader.vertexShader.replace("#include <project_vertex>", GLSL_INSTANCED_PROJECT); };
+      this.propDepth.onBeforeCompile = function (shader) { patchPropDepth(shader, self.shared, false); };
     }
-    mesh.customDepthMaterial = this.propDepth;
+    return this.propDepth;
+  };
+  function patchPropDepth(shader, shared, instanced) {
+    shader.uniforms.uKz = shared.uKz; shader.uniforms.uTime = shared.uTime;
+    shader.vertexShader = GLSL_PROP_PARS_VERTEX + shader.vertexShader
+      .replace("#include <begin_vertex>", GLSL_PROP_BEGIN_VERTEX)
+      .replace("#include <project_vertex>", instanced ? GLSL_INSTANCED_PROJECT : GLSL_PROP_PROJECT);
+  }
+
+  // 实例化道具（节点底垫 / 旗）收尾：投影 / 阴影 / 描边 pass 都按 1/sinθ 拉伸实例位置
+  Scene.prototype.finishProps = function (mesh) {
+    var THREE = this.THREE, self = this;
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    if (!this.instDepth) {
+      this.instDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+      this.instDepth.onBeforeCompile = function (shader) { patchPropDepth(shader, self.shared, true); };
+    }
+    mesh.customDepthMaterial = this.instDepth;
     this.scene.add(mesh);
+    if (!this.propMeshes) this.propMeshes = [];
     this.propMeshes.push(mesh);
   };
+
+  /* ---------- GLSL：合并道具的顶点补丁 ---------- */
+  var GLSL_PROP_PARS_VERTEX = "attribute vec3 aAnchor; attribute vec4 aAnim;\nuniform float uKz; uniform float uTime; varying float vGlow;\n";
+  var GLSL_PROP_PARS_FRAGMENT = "varying float vGlow;\n";
+  var GLSL_PROP_EMISSIVE = "#ifdef USE_COLOR\n  totalEmissiveRadiance += vColor.rgb * vGlow * 1.6;\n#endif";
+  var GLSL_PROP_BEGIN_VERTEX = [
+    "vec3 transformed = vec3(position);",
+    "float pqType = aAnim.x;",
+    "if (pqType > 0.5 && pqType < 1.5) { transformed += normal * (sin(uv.x * 6.2832 - uTime * 5.0 + aAnim.y) * aAnim.z * uv.x); }", // 旗面（沿法线起伏；深度 pass 里没有 objectNormal）
+    "else if (pqType > 1.5 && pqType < 2.5) { transformed.y += sin(uTime * aAnim.w + aAnim.y) * aAnim.z; }",                          // 浮沉
+    "else if (pqType > 2.5 && pqType < 3.5) { transformed.y *= 1.0 + sin(uTime * 9.0 + aAnim.y + uv.y * 4.0) * aAnim.z; }",          // 火苗
+    "else if (pqType > 4.5) { transformed.y += sin(uTime * 1.1 + aAnim.y) * aAnim.z; }",                                              // 浮沉 + 发光
+    "vGlow = 0.0;",
+    "if (pqType > 2.5 && pqType < 3.5) vGlow = aAnim.w * (0.75 + 0.25 * sin(uTime * 11.0 + aAnim.y * 3.0));",
+    "else if (pqType > 3.5 && pqType < 4.5) vGlow = aAnim.z * (0.55 + 0.45 * sin(uTime * aAnim.w + aAnim.y));",
+    "else if (pqType > 4.5) vGlow = aAnim.w * (0.6 + 0.4 * sin(uTime * 1.3 + aAnim.y));",
+  ].join("\n");
+  var GLSL_PROP_PROJECT = [
+    "vec4 mvPosition = vec4(transformed, 1.0);",
+    "mvPosition.xyz += vec3(aAnchor.x, aAnchor.y, aAnchor.z * uKz);",
+    "mvPosition = modelViewMatrix * mvPosition;",
+    "gl_Position = projectionMatrix * mvPosition;",
+  ].join("\n");
+  var GLSL_PROP_WORLDPOS = [
+    "#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION )",
+    "  vec4 worldPosition = vec4(transformed, 1.0);",
+    "  worldPosition.xyz += vec3(aAnchor.x, aAnchor.y, aAnchor.z * uKz);",
+    "  worldPosition = modelMatrix * worldPosition;",
+    "#endif",
+  ].join("\n");
 
   /* ---------- 描边后处理 ---------- */
 
@@ -1229,7 +2098,10 @@
     this.inkTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: true });
     this.inkMaterial = new THREE.MeshNormalMaterial();
     var self = this;
-    this.inkMaterial.onBeforeCompile = function (shader) { shader.uniforms.uKz = self.shared.uKz; shader.vertexShader = "uniform float uKz;\n" + shader.vertexShader.replace("#include <project_vertex>", GLSL_INSTANCED_PROJECT); };
+    this.inkMaterial.onBeforeCompile = function (shader) {
+      shader.uniforms.uKz = self.shared.uKz; shader.uniforms.uTime = self.shared.uTime;
+      shader.vertexShader = GLSL_INK_PARS + shader.vertexShader.replace("#include <begin_vertex>", GLSL_PROP_BEGIN_VERTEX).replace("#include <project_vertex>", GLSL_INK_PROJECT);
+    };
     this.inkScene = new THREE.Scene();
     this.inkQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: { tInk: { value: this.inkTarget.texture }, uTexel: { value: new THREE.Vector2(1 / 800, 1 / 450) }, uInkOn: { value: 1 } },
@@ -1243,9 +2115,9 @@
     var renderer = this.renderer, scene = this.scene;
     renderer.info.reset();
     renderer.render(scene, this.camera);
-    // 描边：道具与旗帜画进半分辨率法线缓冲（其余隐藏），再用全屏四边形叠墨线 + 暗角
+    // 描边：道具与旗帜画进半分辨率法线缓冲（地形 / 海 / 接触阴影 / 云 / 粒子 / 烟隐藏），再用全屏四边形叠墨线 + 暗角
     if (this.inkTarget) {
-      var others = [this.terrain, this.sea, this.contactMesh, this.cloudMesh, this.particleGroup, this.smokeGroup].filter(Boolean);
+      var others = [this.terrain, this.sea, this.contactMesh, this.propContacts, this.propPools, this.cloudMesh, this.particleGroup, this.smokeMesh].filter(Boolean);
       var visibility = others.map(function (o) { return o.visible; });
       others.forEach(function (o) { o.visible = false; });
       scene.overrideMaterial = this.inkMaterial;
@@ -1271,11 +2143,17 @@
   Scene.prototype.animate = function (dt) {
     var time = this.time, i, kz = this.shared.uKz.value;
     this.shared.uTime.value = time;
-    for (i = 0; i < this.smoke.length; i++) {
-      var puff = this.smoke[i], u = puff.userData, p = (time * 0.22 + u.phase) % 1;
-      puff.position.set(u.x + p * 26, u.h + p * 110, u.y * kz);
-      puff.scale.set(40 + p * 90, 40 + p * 90, 1);
-      puff.material.opacity = p < 0.1 ? p * 5 * 0.45 : (1 - p) / 0.9 * 0.45;
+    // 手绘材质到位后 0.6 s 内淡入（缺失则永远停在经济着色上）
+    if (this.texMix < this.texTarget) { this.texMix = Math.min(this.texTarget, this.texMix + dt / 0.6); this.texU.uTexMix.value = this.texMix; }
+    // 节点底垫 / 旗：被 pin() 钉住的锚对象 → 实例矩阵（石座贴地、旗立在石座东北角）。
+    // pin() 给的是已拉伸的场景 z，而实例着色器会再乘 1/sinθ，所以这里写回未拉伸的大陆 z
+    if (this.padAnchors) {
+      var m = this.padMatrix || (this.padMatrix = new this.THREE.Matrix4()), kzInv = 1 / kz;
+      for (i = 0; i < this.padAnchors.length; i++) {
+        var o = this.padAnchors[i].position;
+        m.makeTranslation(o.x, o.y + 1.5, o.z * kzInv); this.padMesh.setMatrixAt(i, m); this.penMesh.setMatrixAt(i, m);
+      }
+      this.padMesh.instanceMatrix.needsUpdate = true; this.penMesh.instanceMatrix.needsUpdate = true;
     }
     var attr = this.firefliesMesh.geometry.attributes.position, col = this.firefliesMesh.geometry.attributes.color;
     for (i = 0; i < this.fireflies.length; i++) {
@@ -1351,8 +2229,9 @@
     if (this.sea) this.sea.visible = this.layers.water;
     if (this.cloudMesh) this.cloudMesh.visible = this.layers.clouds;
     if (this.particleGroup) this.particleGroup.visible = this.layers.particles;
-    if (this.smokeGroup) this.smokeGroup.visible = this.layers.particles;
+    if (this.smokeMesh) this.smokeMesh.visible = this.layers.particles;
     if (this.flagMesh) this.flagMesh.visible = this.layers.flags;
+    if (this.penMesh) this.penMesh.visible = this.layers.flags; // 节点底垫上的地区旗随「旗帜」层开关
     if (!this.layers.parallax) { this.parallax.tYaw = 0; this.parallax.tPitch = 0; this.parallax.yaw = 0; this.parallax.pitch = 0; }
     if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
   };
@@ -1379,6 +2258,8 @@
       this.viewport.removeEventListener("pointerleave", this.onPointerLeave);
     }
     if (this.canvas) this.canvas.removeEventListener("webglcontextlost", this.onContextLost);
+    if (this.padAnchors) { this.padAnchors.forEach(function (o) { api.unpin(o); }); this.padAnchors = null; } // pin() 登记是模块级的：拆场景时注销
+    // 还没开始的材质加载靠 destroyed 标志自行中止（scheduleTextures 的回调先查 destroyed）
     if (this.scene) disposeTree(this.scene);
     if (this.inkScene) disposeTree(this.inkScene);
     if (this.inkTarget) this.inkTarget.dispose();
@@ -1457,10 +2338,12 @@
       frames: s.frames,
       fps: s.fps,
       drawCalls: s.drawCalls,
-      textures: { count: s.textures.length, bytes: s.textureBytes },
+      textures: { count: s.textures.length, bytes: s.textureBytesNow(), detail: s.texStatus ? { status: s.texStatus, files: s.texLoaded, mix: s.texMix === undefined ? 0 : Math.round(s.texMix * 100) / 100 } : null },
       shadowMap: s.shadowSize,
       tier: { name: s.tier.name, source: s.tier.source, pixelRatio: dpr, shadowMap: s.shadowSize },
       layers: Object.assign({}, s.layers),
+      props: s.propSummary || null,
+      time: Math.round(s.time * 1000) / 1000,
       baseTexture: "terrain",
     };
   }
@@ -1506,6 +2389,9 @@
       return customSmoke ? customSmoke.length : fallback;
     },
     destroy: function () { if (current) current.destroy(); },
+    // 站点唯一的一份 three.min.js 的加载 Promise（模块级缓存）：原生演示页（#83 native-objects.js）优先走这里，
+    // 整页只请求一次 three.min.js、只有一个 THREE 全局；three 不可用时 reject
+    loadThree: loadThree,
   };
   // active 是只读快照：用 getter 保持「离开地图即 false」的即时性
   Object.defineProperty(api, "active", { get: function () { return current !== null; }, enumerable: true });

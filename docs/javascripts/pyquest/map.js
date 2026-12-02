@@ -13,6 +13,10 @@
  *   Three.js 半边（#50）用 PyQuestMap.buildContinentSvg(document).outerHTML →
  *   <img> → canvas → CanvasTexture 即可得到同一张底图（2560×4320）。
  *   当前视口写在 section.pq-map[data-pq-view="x,y,scale"]。
+ *   SVG 浮雕降级（#69，WebGL 不可用 / 动效减弱时玩家看到的就是这张图）：buildContinentSvg 画羊皮纸浮雕——
+ *   分层 g[data-pq-relief=sea|land|cliff|hills|forest|river|road|props|vignette]，地区地标 g[data-pq-prop=<region>]，
+ *   山体 data-pq-face="lit|shade"、崖面 data-pq-face="cliff"、雪帽 [data-pq-snow]、木桥 [data-pq-bridge]、
+ *   脚印串 [data-pq-trail]；不用 SVG 滤镜（低端机），阴影与高光直接画。
  *
  * 状态推导（只读档案，不写）
  *   PyQuestMap.isUnlocked(state, id)     主线解锁：W01 恒开；W(n+1) 在 levels[W(n)].trial.best.attempts > 0 时开放
@@ -133,15 +137,17 @@
   }
 
   /* ============================================================
-   * 手绘贴纸风构件（2px 墨线 + 平涂）
+   * 浮雕风构件（#69 · GDD §6「SVG 浮雕降级」）
+   * 每件 2–3 色阶 + 墨线 + 接触阴影；受光面在西南（左）、背光面在东北（右）。
+   * 不用逐元素 SVG 滤镜：低端机上每个滤镜都是一张离屏缓冲，阴影与高光都直接画出来。
    * ============================================================ */
 
-  // 贴纸风构件：shape() 把带墨线描边的平涂图形追加进组 g（fill 为 "none" 即纯线稿）
+  // shape()：带墨线描边的平涂图形（fill 为 "none" 即纯线稿）；flat()：无描边的平涂（可带透明度）
   function shape(g, tag, attrs, fill, width, stroke) {
     var el = svgEl(tag, attrs, g);
     el.setAttribute("fill", fill || "none");
     el.setAttribute("stroke", stroke || INK);
-    el.setAttribute("stroke-width", width || 3);
+    el.setAttribute("stroke-width", width === undefined ? 3 : width);
     el.setAttribute("stroke-linejoin", "round");
     el.setAttribute("stroke-linecap", "round");
     return el;
@@ -153,25 +159,43 @@
     return el;
   }
 
-  function tree(parent, x, y, s, kind, rnd) {
-    var g = group(parent, x, y, s * (0.8 + rnd() * 0.5));
-    if (kind === "pine") {
-      shape(g, "path", { d: "M-22 0 L0 -58 L22 0 Z" }, "#2f6b3a");
-      shape(g, "path", { d: "M-17 -26 L0 -72 L17 -26 Z" }, "#3b7d47");
-      shape(g, "rect", { x: -4, y: 0, width: 8, height: 14 }, "#8a7a66", 2);
-    } else {
-      shape(g, "rect", { x: -4, y: -8, width: 8, height: 22 }, "#8a7a66", 2);
-      shape(g, "circle", { cx: 0, cy: -30, r: 26 }, "#5a9a4a");
-      shape(g, "circle", { cx: -14, cy: -18, r: 16 }, "#6fae5a", 2);
-      flat(g, "circle", { cx: 6, cy: -38, r: 7 }, "#ffffff", 0.35);
-    }
-    return g;
+  var TONE = {
+    seaFoam: "#eaf7fb", sand: "#ecd9a8",
+    cliffLit: "#c9915a", cliffMid: "#a0693c", cliffDark: "#7a4a28",
+    rockLit: "#c9d6e6", rockMid: "#8e96a3", rockShade: "#5a6270", snow: "#f4f7fb",
+    grassLit: "#b5d67c", grassMid: "#8fbd5c", grassShade: "#6ca03f",
+    scorchLit: "#d08a62", scorchMid: "#a85a3e", scorchShade: "#7a3f2c",
+    canopyDark: "#3f7d26", canopyMid: "#5fa338", canopyLit: "#9ed65a", pineDark: "#2c5a1b", pineLit: "#4f9130", dead: "#3a2a1c",
+    trunk: "#6b4a2c", wood: "#b4834a", woodDark: "#7a4a28", woodLit: "#d9b26a",
+    riverBank: "#a08f78", riverDeep: "#2f8fa8", riverMid: "#3aa7b8", riverLight: "#bfe9ee",
+    road: "#d9b26a", roadLit: "#e8c98a", trail: "#e07a2f",
+    stone: "#8a9099", stoneLit: "#b4bac2", stoneDark: "#5a6169", plaster: "#f3e7c9", plasterShade: "#d8c9a3",
+    roof: "#b5651d", roofLit: "#d98a3a", roofDark: "#7a3f14",
+    indigo: "#6b3fa0", indigoLit: "#8a5fc0", indigoDark: "#43296a",
+    teal: "#19b3b3", tealLit: "#4fd0cf", tealDark: "#0f6f6f",
+    red: "#b23a3a", redLit: "#d9605a", redDark: "#7a2222",
+    gold: "#d4a017", goldLit: "#f2c33d", goldDark: "#946a0a",
+    iron: "#5a6b7a", ironLit: "#8a99a8", ironDark: "#3b4550",
+  };
+  var GRASS = { lit: TONE.grassLit, mid: TONE.grassMid, shade: TONE.grassShade };
+  var ROCK = { lit: TONE.rockLit, mid: TONE.rockMid, shade: TONE.rockShade };
+  var SCORCH = { lit: TONE.scorchLit, mid: TONE.scorchMid, shade: TONE.scorchShade };
+
+  function mark(el, key, value) { el.setAttribute("data-pq-" + key, value || ""); return el; }
+
+  // 接触阴影：贴地的扁椭圆（低透明度墨色），略向右下偏移
+  function contactShadow(parent, rx, ry, dx, dy) {
+    return mark(flat(parent, "ellipse", { cx: dx || 0, cy: dy || 0, rx: fmt(rx), ry: fmt(ry) }, INK, 0.2), "shadow");
   }
 
-  function mountain(parent, x, y, s) {
+  // 炊烟：三缕由 CSS 动画上升淡出；静态时（<img> 栅格化 / 动效减弱）透明
+  function smoke(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-110 0 L-20 -150 L40 -60 L70 -100 L130 0 Z" }, "#8a7a66");
-    shape(g, "path", { d: "M-20 -150 L-40 -110 L-14 -118 L0 -96 L18 -120 L40 -60" }, "#ffffff", 2);
+    for (var i = 0; i < 3; i++) {
+      var c = flat(g, "circle", { cx: (i - 1) * 10, cy: -i * 22, r: 9 + i * 4 }, "#ffffff", 0);
+      c.setAttribute("class", "pq-relief__smoke");
+      c.style.animationDelay = (i * 1.3) + "s";
+    }
     return g;
   }
 
@@ -181,9 +205,9 @@
     var g = svgEl("g", { class: "pq-cloud" }, outer);
     g.style.animationDelay = delay + "s";
     [[0, 0, 46], [40, 8, 34], [-42, 10, 30], [14, -18, 30]].forEach(function (c) {
-      flat(g, "circle", { cx: c[0], cy: c[1], r: c[2] }, "#ffffff", 0.85);
+      flat(g, "circle", { cx: c[0], cy: c[1], r: c[2] }, "#ffffff", 0.8);
     });
-    flat(g, "rect", { x: -70, y: 10, width: 140, height: 28, rx: 14 }, "#ffffff", 0.85);
+    flat(g, "rect", { x: -70, y: 10, width: 140, height: 28, rx: 14 }, "#ffffff", 0.8);
     return outer;
   }
 
@@ -194,144 +218,335 @@
     return g;
   }
 
+  /* 地形：圆丘（阴阳面）与雪帽山峰 */
+  function hill(parent, x, y, rx, ry, tone, rnd) {
+    var g = group(parent, x, y, 1);
+    g.setAttribute("data-pq-hill", "");
+    contactShadow(g, rx * 0.98, ry * 0.9, rx * 0.1, ry * 0.3);
+    var pts = [];
+    for (var i = 0; i < 10; i++) {
+      var a = (i / 10) * Math.PI * 2, r = 1 + (rnd() - 0.5) * 0.16;
+      pts.push([Math.cos(a) * rx * r, Math.sin(a) * ry * r]);
+    }
+    shape(g, "path", { d: smoothPath(pts, true) }, tone.mid, 3);
+    // 脊线从山顶弯向右下：左下（西南）是宽的受光面，右上（东北）是窄的背光面
+    var ex = fmt(rx * 0.96), ey = fmt(ry * 0.96), px = fmt(ex * 0.6), py = fmt(ey * 0.8), cx = fmt(rx * 0.5), cy = fmt(-ry * 0.25);
+    var ridge = " Q" + cx + " " + cy + " 0 " + (-ey) + " Z";
+    mark(shape(g, "path", { d: "M0 " + (-ey) + " A" + ex + " " + ey + " 0 1 0 " + px + " " + py + ridge }, tone.lit, 0), "face", "lit");
+    mark(shape(g, "path", { d: "M0 " + (-ey) + " A" + ex + " " + ey + " 0 0 1 " + px + " " + py + ridge }, tone.shade, 0), "face", "shade");
+    shape(g, "path", { d: "M0 " + (-ey) + " Q" + cx + " " + cy + " " + px + " " + py }, "none", 2).setAttribute("opacity", 0.45);
+    shape(g, "path", { d: "M" + fmt(-rx * 0.42) + " " + fmt(-ry * 0.5) + " Q" + fmt(-rx * 0.78) + " 0 " + fmt(-rx * 0.42) + " " + fmt(ry * 0.5) }, "none", 2).setAttribute("opacity", 0.3);
+    flat(g, "ellipse", { cx: -rx * 0.38, cy: -ry * 0.1, rx: rx * 0.26, ry: ry * 0.3 }, "#ffffff", 0.16);
+    return g;
+  }
+
+  function peak(parent, x, y, s, snow, rnd) {
+    var g = group(parent, x, y, s);
+    g.setAttribute("data-pq-peak", "");
+    var w = 110 + rnd() * 40, h = 150 + rnd() * 50;
+    var lx = -w * (0.3 + rnd() * 0.1), ly = -h * (0.52 + rnd() * 0.08), rx = w * (0.36 + rnd() * 0.1), ry = -h * (0.56 + rnd() * 0.08);
+    contactShadow(g, w, 16, 8, 6);
+    shape(g, "path", { d: "M" + fmt(-w) + " 0 L" + fmt(lx) + " " + fmt(ly) + " L0 " + fmt(-h) + " L" + fmt(rx) + " " + fmt(ry) + " L" + fmt(w) + " 0 Z" }, TONE.rockMid, 3);
+    mark(shape(g, "path", { d: "M" + fmt(-w) + " 0 L" + fmt(lx) + " " + fmt(ly) + " L0 " + fmt(-h) + " L" + fmt(-w * 0.06) + " 0 Z" }, TONE.rockLit, 0), "face", "lit");
+    mark(shape(g, "path", { d: "M0 " + fmt(-h) + " L" + fmt(rx) + " " + fmt(ry) + " L" + fmt(w) + " 0 L" + fmt(w * 0.22) + " 0 Z" }, TONE.rockShade, 0), "face", "shade");
+    shape(g, "path", { d: "M0 " + fmt(-h) + " L" + fmt(-w * 0.06) + " 0 M0 " + fmt(-h) + " L" + fmt(w * 0.22) + " 0" }, "none", 2).setAttribute("opacity", 0.5);
+    if (snow) {
+      // 雪帽：沿着两条山坡往下到六成处，下缘锯齿状
+      var sr = function (t) { return fmt(rx * t) + " " + fmt(-h + t * (ry + h)); };
+      var sl = function (t) { return fmt(lx * t) + " " + fmt(-h + t * (ly + h)); };
+      mark(shape(g, "path", { d: "M0 " + fmt(-h) + " L" + sr(0.62) + " L" + fmt(rx * 0.32) + " " + fmt(-h + 0.4 * (ry + h)) + " L" + fmt(rx * 0.08) + " " + fmt(-h + 0.32 * (ry + h))
+        + " L" + fmt(lx * 0.2) + " " + fmt(-h + 0.46 * (ly + h)) + " L" + sl(0.66) + " Z" }, TONE.snow, 2), "snow", "cap");
+    }
+    return g;
+  }
+
+  // 台地：顶面 + 南缘两级崖面（受光的上带 / 背光的下带）+ 短竖线凿痕
+  function plateau(parent, x, y, rx, ry, topFill) {
+    var g = group(parent, x, y, 1);
+    mark(shape(g, "ellipse", { cx: 0, cy: 30, rx: rx, ry: ry }, TONE.cliffDark, 3), "face", "cliff");
+    mark(svgEl("ellipse", { cx: 0, cy: 14, rx: rx, ry: ry, fill: TONE.cliffMid }, g), "face", "cliff");
+    for (var i = -rx + 50; i < rx - 30; i += 46) {
+      var yy = ry * Math.sqrt(Math.max(0, 1 - (i * i) / (rx * rx)));
+      shape(g, "path", { d: "M" + fmt(i) + " " + fmt(yy + 8) + " l0 18" }, "none", 2).setAttribute("opacity", 0.4);
+    }
+    shape(g, "ellipse", { cx: 0, cy: 0, rx: rx, ry: ry }, topFill, 3);
+    flat(g, "ellipse", { cx: -rx * 0.08, cy: -ry * 0.14, rx: rx * 0.88, ry: ry * 0.8 }, "#ffffff", 0.14);
+    return g;
+  }
+
+  // 木桥：桥面在下（路从上面过）、栏杆在上
+  function bridgeDeck(parent, x, y, angle) {
+    var g = group(parent, x, y, 1);
+    g.setAttribute("transform", "translate(" + fmt(x) + " " + fmt(y) + ") rotate(" + fmt(angle) + ")");
+    g.setAttribute("data-pq-bridge", "");
+    shape(g, "rect", { x: -92, y: -52, width: 184, height: 104, rx: 4 }, TONE.wood, 3);
+    for (var px = -76; px < 90; px += 16) shape(g, "path", { d: "M" + px + " -50 L" + px + " 50" }, "none", 2).setAttribute("opacity", 0.45);
+    flat(g, "rect", { x: -88, y: -48, width: 176, height: 10 }, TONE.woodLit, 0.7);
+    return g;
+  }
+  function bridgeRails(parent, x, y, angle) {
+    var g = group(parent, x, y, 1);
+    g.setAttribute("transform", "translate(" + fmt(x) + " " + fmt(y) + ") rotate(" + fmt(angle) + ")");
+    [[-60], [50]].forEach(function (ry) {
+      shape(g, "rect", { x: -96, y: ry[0], width: 192, height: 10, rx: 2 }, TONE.woodDark, 2.5);
+      shape(g, "rect", { x: -100, y: ry[0] - 6, width: 12, height: 20 }, TONE.woodDark, 2.5);
+      shape(g, "rect", { x: 88, y: ry[0] - 6, width: 12, height: 20 }, TONE.woodDark, 2.5);
+    });
+    return g;
+  }
+
+  /* 树：冠底暗部 + 三团冠叶 + 受光高光 + 接触阴影；针叶三层各分阴阳；北境针叶积雪；龙巢枯树 */
+  function tree(parent, x, y, s, kind, rnd) {
+    var g = group(parent, x, y, s * (0.85 + rnd() * 0.3));
+    g.setAttribute("data-pq-tree", kind);
+    if (kind === "dead") {
+      contactShadow(g, 22, 6, 3, 2);
+      shape(g, "path", { d: "M-5 0 L-3 -50 L5 -50 L6 0 Z M-3 -34 L-26 -62 M-3 -34 L-20 -70 M4 -42 L28 -66 M4 -42 L20 -76" }, TONE.dead, 2.5);
+      return g;
+    }
+    if (kind === "pine") {
+      contactShadow(g, 26, 8, 3, 3);
+      shape(g, "rect", { x: -4, y: -10, width: 8, height: 12 }, TONE.trunk, 2);
+      [[-30, -8, 54], [-24, -28, 46], [-17, -48, 36]].forEach(function (t) {
+        shape(g, "path", { d: "M" + t[0] + " " + t[1] + " L0 " + (t[1] - t[2]) + " L" + (-t[0]) + " " + t[1] + " Z" }, TONE.pineDark, 2.5);
+        flat(g, "path", { d: "M" + (t[0] + 3) + " " + (t[1] - 1) + " L0 " + (t[1] - t[2] + 2) + " L0 " + (t[1] - 1) + " Z" }, TONE.pineLit, 0.85);
+      });
+      if (y < 370) flat(g, "path", { d: "M-15 -50 L0 -84 L15 -50 L7 -50 L0 -60 L-7 -50 Z" }, TONE.snow, 0.9);
+      return g;
+    }
+    contactShadow(g, 30, 9, 4, 3);
+    shape(g, "rect", { x: -4, y: -14, width: 8, height: 16 }, TONE.trunk, 2);
+    shape(g, "circle", { cx: 0, cy: -30, r: 27 }, TONE.canopyDark, 3);
+    [[-13, -36, 15], [11, -40, 16], [-1, -50, 14]].forEach(function (c) { shape(g, "circle", { cx: c[0], cy: c[1], r: c[2] }, TONE.canopyMid, 2.5); });
+    flat(g, "ellipse", { cx: -10, cy: -50, rx: 12, ry: 7 }, TONE.canopyLit, 0.9);
+    return g;
+  }
+
   /* 各地区据点意象（GDD §2） */
   function tent(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-70 0 L0 -90 L70 0 Z" }, "#e8d5a8");
-    shape(g, "path", { d: "M0 0 L0 -90 L-26 0 Z" }, "#c9a86a", 2);
-    shape(g, "path", { d: "M-70 0 L-90 10 M70 0 L90 10" }, "none", 2);
+    contactShadow(g, 92, 16, 6, 4);
+    shape(g, "path", { d: "M0 -92 L74 0 L22 0 Z" }, TONE.plasterShade);
+    shape(g, "path", { d: "M-74 0 L0 -92 L22 0 Z" }, TONE.plaster);
+    shape(g, "path", { d: "M-2 0 L-12 -50 L10 -52 L22 0 Z" }, INK, 2);
+    shape(g, "path", { d: "M0 -92 L0 -108 M-74 0 L-96 10 M74 0 L96 10" }, "none", 2.5);
+    flat(g, "path", { d: "M-70 0 L-4 -86 L-2 -60 L-50 0 Z" }, "#ffffff", 0.18);
     return g;
   }
   function campfire(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "ellipse", { cx: 0, cy: 10, rx: 38, ry: 10 }, ROCK, 2);
-    shape(g, "path", { d: "M-30 8 L30 -4 M-30 -4 L30 8" }, "none", 6);
-    shape(g, "path", { d: "M0 -58 C18 -34 24 -22 12 -4 C-4 -10 -20 -18 0 -58 Z" }, "#e07a2f", 2);
-    shape(g, "path", { d: "M2 -34 C10 -24 10 -16 6 -8 C-2 -12 -6 -18 2 -34 Z" }, GOLD, 2);
+    contactShadow(g, 46, 12, 0, 4);
+    shape(g, "ellipse", { cx: 0, cy: 10, rx: 40, ry: 11 }, TONE.stoneDark, 2.5);
+    flat(g, "ellipse", { cx: 0, cy: 8, rx: 28, ry: 7 }, "#1a120c", 0.6);
+    [-22, 22].forEach(function (deg) {
+      shape(g, "rect", { x: -30, y: -6, width: 60, height: 12, rx: 6, transform: "rotate(" + deg + ")" }, TONE.woodDark, 2.5);
+      flat(g, "rect", { x: -26, y: -5, width: 52, height: 4, rx: 2, transform: "rotate(" + deg + ")" }, TONE.woodLit, 0.8);
+    });
+    flat(g, "ellipse", { cx: 0, cy: -8, rx: 30, ry: 22 }, TONE.goldLit, 0.22);
+    var flame = svgEl("g", { class: "pq-relief__flame" }, g);
+    shape(flame, "path", { d: "M0 -62 C22 -36 26 -20 12 -4 C4 2 -8 0 -14 -6 C-26 -20 -14 -40 0 -62 Z" }, "#e07a2f", 2.5);
+    shape(flame, "path", { d: "M2 -34 C12 -24 12 -14 6 -6 C-2 -10 -6 -18 2 -34 Z" }, TONE.goldLit, 2);
+    smoke(g, -6, -70, 0.8);
     return g;
   }
   function signpost(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M0 0 L0 -80" }, "none", 5);
-    shape(g, "path", { d: "M-44 -80 L44 -80 L58 -66 L44 -52 L-44 -52 Z" }, PARCHMENT);
+    contactShadow(g, 16, 6, 2, 2);
+    shape(g, "rect", { x: -5, y: -84, width: 10, height: 86 }, TONE.wood, 2.5);
+    flat(g, "rect", { x: -3, y: -82, width: 4, height: 82 }, TONE.woodLit, 0.8);
+    shape(g, "path", { d: "M-46 -86 L46 -86 L60 -70 L46 -54 L-46 -54 Z" }, TONE.plasterShade);
+    shape(g, "path", { d: "M-46 -86 L30 -86 L30 -54 L-46 -54 Z" }, TONE.plaster, 2);
+    shape(g, "path", { d: "M-34 -70 L18 -70" }, "none", 3);
     return g;
   }
-  function house(parent, x, y, s, wall) {
+  function house(parent, x, y, s, roofLit, roofDark) {
     var g = group(parent, x, y, s);
-    shape(g, "rect", { x: -50, y: -60, width: 100, height: 60 }, wall || "#e8d5a8");
-    shape(g, "path", { d: "M-62 -60 L0 -110 L62 -60 Z" }, "#b5651d");
-    shape(g, "rect", { x: 22, y: -104, width: 16, height: 34 }, ROCK, 2);
-    shape(g, "rect", { x: -12, y: -34, width: 24, height: 34 }, "#8a7a66", 2);
-    flat(g, "circle", { cx: 30, cy: -120, r: 9 }, "#ffffff", 0.7);
-    flat(g, "circle", { cx: 42, cy: -136, r: 6 }, "#ffffff", 0.5);
+    roofLit = roofLit || TONE.roofLit; roofDark = roofDark || TONE.roofDark;
+    contactShadow(g, 84, 16, 8, 4);
+    shape(g, "rect", { x: 30, y: -56, width: 46, height: 58 }, TONE.plasterShade, 3);
+    shape(g, "rect", { x: -70, y: -56, width: 100, height: 58 }, TONE.plaster, 3);
+    shape(g, "path", { d: "M-82 -56 L-20 -108 L40 -56 Z" }, roofLit, 3);
+    shape(g, "path", { d: "M-20 -108 L76 -66 L82 -58 L40 -56 Z" }, roofDark, 3);
+    shape(g, "rect", { x: -14, y: -104, width: 16, height: 30 }, TONE.stone, 2.5);
+    flat(g, "rect", { x: -12, y: -102, width: 6, height: 26 }, TONE.stoneLit, 0.8);
+    shape(g, "rect", { x: -18, y: -34, width: 24, height: 36 }, TONE.woodDark, 2.5);
+    shape(g, "rect", { x: 14, y: -42, width: 18, height: 18 }, TONE.goldLit, 2.5);
+    shape(g, "path", { d: "M14 -33 L32 -33 M23 -42 L23 -24" }, "none", 2);
+    smoke(g, -6, -112, 0.9);
     return g;
   }
   function anvil(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-46 -30 L46 -30 L30 -14 L14 -14 L14 0 L-14 0 L-14 -14 L-30 -14 Z" }, "#5a6b7a");
-    shape(g, "rect", { x: -30, y: 0, width: 60, height: 14 }, ROCK, 2);
+    contactShadow(g, 50, 10, 4, 3);
+    shape(g, "rect", { x: -30, y: -2, width: 60, height: 16 }, TONE.woodDark, 2.5);
+    shape(g, "path", { d: "M-48 -34 L46 -34 L30 -16 L14 -16 L14 -2 L-14 -2 L-14 -16 L-32 -16 Z" }, TONE.iron, 2.5);
+    flat(g, "path", { d: "M-46 -32 L44 -32 L42 -28 L-46 -28 Z" }, TONE.stoneLit, 0.9);
     return g;
   }
   function castle(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "rect", { x: -110, y: -90, width: 220, height: 90 }, "#d9cfe6");
-    [[-110, -130, 44], [66, -130, 44], [-22, -170, 44]].forEach(function (t) {
-      shape(g, "rect", { x: t[0], y: t[1], width: t[2], height: t[1] === -170 ? 170 : 130 }, "#e6def0");
-      shape(g, "path", { d: "M" + (t[0] - 6) + " " + t[1] + " L" + (t[0] + t[2] / 2) + " " + (t[1] - 46) + " L" + (t[0] + t[2] + 6) + " " + t[1] + " Z" }, "#6b3fa0");
-    });
-    shape(g, "path", { d: "M-22 0 L-22 -50 A22 22 0 0 1 22 -50 L22 0 Z" }, "#6b3fa0", 2);
-    flag(g, -88, -176, 0.9, "#6b3fa0");
-    flag(g, 88, -176, 0.9, GOLD);
+    contactShadow(g, 230, 26, 10, 6);
+    shape(g, "rect", { x: -120, y: -92, width: 240, height: 92 }, TONE.plasterShade, 3);
+    flat(g, "rect", { x: -118, y: -90, width: 168, height: 88 }, TONE.plaster);
+    for (var cx = -120; cx < 120; cx += 36) {
+      shape(g, "rect", { x: cx + 4, y: -106, width: 26, height: 18 }, TONE.plasterShade, 2.5);
+      flat(g, "rect", { x: cx + 6, y: -104, width: 14, height: 14 }, TONE.plaster);
+    }
+    function tower(tx, w, h) {
+      shape(g, "rect", { x: tx, y: -h, width: w, height: h }, TONE.plasterShade, 3);
+      flat(g, "rect", { x: tx + 2, y: -h + 2, width: w * 0.58 - 2, height: h - 4 }, TONE.plaster);
+      shape(g, "path", { d: "M" + (tx - 8) + " " + (-h) + " L" + (tx + w / 2) + " " + (-h - 52) + " L" + (tx + w + 8) + " " + (-h) + " Z" }, TONE.indigoDark, 3);
+      flat(g, "path", { d: "M" + (tx - 8) + " " + (-h) + " L" + (tx + w / 2) + " " + (-h - 52) + " L" + (tx + w / 2) + " " + (-h) + " Z" }, TONE.indigoLit);
+      shape(g, "rect", { x: tx + w / 2 - 7, y: -h + 30, width: 14, height: 24, rx: 7 }, INK, 2);
+    }
+    tower(-120, 44, 150); tower(76, 44, 150); tower(-22, 44, 200);
+    shape(g, "path", { d: "M-30 0 L-30 -50 A30 30 0 0 1 30 -50 L30 0 Z" }, TONE.woodDark, 3);
+    flag(g, -98, -202, 0.9, TONE.indigoLit); flag(g, 98, -202, 0.9, TONE.goldLit); flag(g, 0, -252, 1, TONE.goldLit);
     return g;
   }
   function lighthouse(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-26 0 L-16 -120 L16 -120 L26 0 Z" }, PARCHMENT);
-    shape(g, "path", { d: "M-20 -30 L20 -30 L18 -56 L-18 -56 Z M-17 -82 L17 -82 L16 -100 L-16 -100 Z" }, "#b23a3a", 2);
-    shape(g, "rect", { x: -20, y: -146, width: 40, height: 26 }, GOLD, 2);
-    shape(g, "path", { d: "M-26 -146 L0 -172 L26 -146 Z" }, "#b23a3a");
-    shape(g, "path", { d: "M-44 -140 L-30 -136 M44 -140 L30 -136" }, "none", 4, GOLD);
+    contactShadow(g, 44, 10, 4, 3);
+    flat(svgEl("g", { class: "pq-relief__beam" }, g), "path", { d: "M0 -138 L240 -180 L240 -96 Z" }, "#fff6c0", 0.35);
+    var xw = function (yy) { return 28 + 0.0806 * yy; }; // 塔身在高度 yy 处的半宽（上窄下宽）
+    var band = function (y1, y2) {
+      flat(g, "path", { d: "M" + fmt(-xw(y1)) + " " + y1 + " L0 " + y1 + " L0 " + y2 + " L" + fmt(-xw(y2)) + " " + y2 + " Z" }, TONE.redLit);
+      flat(g, "path", { d: "M0 " + y1 + " L" + fmt(xw(y1)) + " " + y1 + " L" + fmt(xw(y2)) + " " + y2 + " L0 " + y2 + " Z" }, TONE.redDark);
+    };
+    shape(g, "path", { d: "M-28 0 L-18 -124 L18 -124 L28 0 Z" }, TONE.plasterShade, 3);
+    flat(g, "path", { d: "M-28 0 L-18 -124 L0 -124 L0 0 Z" }, TONE.plaster);
+    band(-52, -34); band(-92, -74);
+    shape(g, "rect", { x: -24, y: -150, width: 48, height: 26 }, TONE.goldLit, 3);
+    flat(g, "rect", { x: -18, y: -146, width: 18, height: 18 }, "#ffffff", 0.6);
+    shape(g, "path", { d: "M-32 -150 L0 -178 L32 -150 Z" }, TONE.redDark, 3);
+    flat(g, "path", { d: "M-32 -150 L0 -178 L0 -150 Z" }, TONE.redLit);
+    shape(g, "rect", { x: -34, y: -126, width: 68, height: 8 }, TONE.ironDark, 2.5);
     return g;
   }
   function boat(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-50 0 L50 0 L30 24 L-30 24 Z" }, ROCK);
-    shape(g, "path", { d: "M0 0 L0 -70 L40 -8 Z" }, PARCHMENT, 2);
-    shape(g, "path", { d: "M0 -70 L-34 -8 L0 -8 Z" }, "#e8d5a8", 2);
+    contactShadow(g, 56, 10, 2, 6);
+    shape(g, "path", { d: "M-52 -4 L52 -4 L34 22 L-34 22 Z" }, TONE.woodDark, 3);
+    flat(g, "path", { d: "M-52 -4 L10 -4 L4 22 L-34 22 Z" }, TONE.wood);
+    shape(g, "path", { d: "M0 -6 L0 -78" }, "none", 4);
+    shape(g, "path", { d: "M0 -76 L44 -10 L0 -10 Z" }, TONE.plasterShade, 2.5);
+    shape(g, "path", { d: "M0 -76 L-36 -10 L0 -10 Z" }, TONE.plaster, 2.5);
     return g;
   }
-  function dock(parent, x, y, s) {
+  function dock(parent, x, y, s, angle) {
     var g = group(parent, x, y, s);
-    shape(g, "rect", { x: -100, y: -10, width: 200, height: 16 }, "#b5651d", 2);
-    for (var i = -90; i <= 80; i += 34) shape(g, "rect", { x: i, y: -10, width: 8, height: 44 }, ROCK, 2);
+    if (angle) g.setAttribute("transform", "translate(" + x + " " + y + ") rotate(" + angle + ")");
+    for (var i = -96; i <= 72; i += 34) shape(g, "rect", { x: i, y: -4, width: 10, height: 46 }, TONE.woodDark, 2.5);
+    shape(g, "rect", { x: -110, y: -14, width: 220, height: 18, rx: 3 }, TONE.wood, 2.5);
+    flat(g, "rect", { x: -106, y: -12, width: 212, height: 5 }, TONE.woodLit, 0.8);
+    for (var px = -92; px < 100; px += 22) shape(g, "path", { d: "M" + px + " -14 L" + px + " 4" }, "none", 2).setAttribute("opacity", 0.4);
     return g;
   }
   function wall(parent, x, y, s, width) {
     var g = group(parent, x, y, s);
     var w = width || 300;
-    shape(g, "rect", { x: -w / 2, y: -70, width: w, height: 70 }, "#5a6b7a");
-    for (var cx = -w / 2; cx < w / 2; cx += 44) shape(g, "rect", { x: cx + 6, y: -92, width: 28, height: 24 }, "#7a8a98", 2);
+    contactShadow(g, w / 2 + 10, 12, 6, 6);
+    shape(g, "rect", { x: -w / 2, y: -70, width: w, height: 70 }, TONE.iron, 3);
+    flat(g, "rect", { x: -w / 2 + 2, y: -68, width: w - 4, height: 26 }, TONE.ironLit, 0.9);
+    flat(g, "rect", { x: -w / 2 + 2, y: -14, width: w - 4, height: 12 }, TONE.ironDark, 0.9);
+    for (var cx = -w / 2; cx < w / 2 - 10; cx += 44) {
+      shape(g, "rect", { x: cx + 6, y: -92, width: 28, height: 26 }, TONE.iron, 2.5);
+      flat(g, "rect", { x: cx + 8, y: -90, width: 12, height: 22 }, TONE.ironLit, 0.9);
+    }
+    for (var sx = -w / 2 + 30; sx < w / 2 - 20; sx += 60) shape(g, "path", { d: "M" + sx + " -60 L" + (sx + 22) + " -60 M" + (sx - 12) + " -34 L" + (sx + 10) + " -34" }, "none", 2).setAttribute("opacity", 0.4);
     return g;
   }
   function gate(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-60 0 L-60 -80 A60 60 0 0 1 60 -80 L60 0 Z" }, "#7a8a98");
-    shape(g, "path", { d: "M-38 0 L-38 -62 A38 38 0 0 1 38 -62 L38 0 Z" }, "#3d2a1a");
+    contactShadow(g, 70, 12, 4, 4);
+    shape(g, "path", { d: "M-64 0 L-64 -84 A64 64 0 0 1 64 -84 L64 0 L36 0 L36 -70 A36 36 0 0 0 -36 -70 L-36 0 Z" }, TONE.iron, 3);
+    flat(g, "path", { d: "M-64 0 L-64 -84 A64 64 0 0 1 0 -148 L0 -106 A36 36 0 0 0 -36 -70 L-36 0 Z" }, TONE.ironLit);
+    flat(g, "path", { d: "M64 0 L64 -84 A64 64 0 0 0 0 -148 L0 -106 A36 36 0 0 1 36 -70 L36 0 Z" }, TONE.ironDark);
+    shape(g, "path", { d: "M-36 0 L-36 -70 A36 36 0 0 1 36 -70 L36 0 Z" }, "#1a120c", 3);
     return g;
   }
   function watchtower(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-34 0 L-26 -120 L26 -120 L34 0 Z" }, "#7a8a98");
-    shape(g, "rect", { x: -36, y: -150, width: 72, height: 30 }, "#5a6b7a");
-    shape(g, "path", { d: "M-40 -150 L0 -186 L40 -150 Z" }, "#b23a3a");
-    shape(g, "rect", { x: -10, y: -100, width: 20, height: 28 }, INK, 2);
-    flag(g, 30, -184, 0.8, "#5a6b7a");
+    contactShadow(g, 44, 10, 4, 3);
+    shape(g, "path", { d: "M-36 0 L-28 -124 L28 -124 L36 0 Z" }, TONE.ironDark, 3);
+    flat(g, "path", { d: "M-36 0 L-28 -124 L0 -124 L0 0 Z" }, TONE.ironLit);
+    flat(g, "path", { d: "M0 0 L0 -124 L10 -124 L14 0 Z" }, TONE.iron, 0.9);
+    shape(g, "rect", { x: -42, y: -156, width: 84, height: 32 }, TONE.woodDark, 3);
+    flat(g, "rect", { x: -40, y: -154, width: 50, height: 28 }, TONE.wood);
+    shape(g, "path", { d: "M-48 -156 L0 -196 L48 -156 Z" }, TONE.redDark, 3);
+    flat(g, "path", { d: "M-48 -156 L0 -196 L0 -156 Z" }, TONE.redLit);
+    shape(g, "rect", { x: -10, y: -100, width: 20, height: 28, rx: 10 }, INK, 2);
+    flag(g, 36, -192, 0.8, TONE.ironLit);
     return g;
   }
   function spireTower(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-44 0 L-30 -190 L30 -190 L44 0 Z" }, "#1f8a8a");
-    shape(g, "path", { d: "M-36 0 L-24 -190 L0 -190 L0 0 Z" }, "#19b3b3", 2);
-    shape(g, "path", { d: "M-48 -190 L0 -280 L48 -190 Z" }, "#0f6f6f");
-    flat(g, "circle", { cx: 0, cy: -150, r: 16, stroke: INK, "stroke-width": 2 }, GOLD);
-    flat(g, "path", { d: "M-14 -60 L0 -90 L14 -60 M-10 -40 L10 -40", fill: "none", stroke: PARCHMENT, "stroke-width": 4, "stroke-linecap": "round" }, "none");
-    flag(g, 0, -278, 0.8, "#19b3b3");
+    contactShadow(g, 56, 12, 6, 4);
+    shape(g, "path", { d: "M-46 0 L-32 -196 L32 -196 L46 0 Z" }, TONE.tealDark, 3);
+    flat(g, "path", { d: "M-46 0 L-32 -196 L-4 -196 L-8 0 Z" }, TONE.tealLit);
+    flat(g, "path", { d: "M-8 0 L-4 -196 L14 -196 L18 0 Z" }, TONE.teal, 0.95);
+    shape(g, "rect", { x: -52, y: -206, width: 104, height: 14 }, TONE.ironDark, 3);
+    flat(g, "rect", { x: -50, y: -204, width: 60, height: 10 }, TONE.iron);
+    shape(g, "path", { d: "M-54 -206 L0 -300 L54 -206 Z" }, TONE.tealDark, 3);
+    flat(g, "path", { d: "M-54 -206 L0 -300 L0 -206 Z" }, TONE.tealLit);
+    shape(g, "rect", { x: -12, y: -160, width: 24, height: 40, rx: 12 }, INK, 2);
+    flat(g, "circle", { cx: 4, cy: -100, r: 30 }, TONE.goldLit, 0.18);
+    shape(g, "circle", { cx: 4, cy: -100, r: 16 }, TONE.goldLit, 2.5);
+    shape(g, "path", { d: "M-12 -60 L4 -88 L20 -60 M-8 -44 L16 -44 M0 -60 L0 -44" }, "none", 3, TONE.goldLit);
+    flag(g, 0, -298, 0.8, TONE.tealLit);
     return g;
   }
   function astrolabe(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    flat(g, "circle", { cx: 0, cy: 0, r: 70, fill: "none", stroke: INK, "stroke-width": 5 }, "none");
-    flat(g, "ellipse", { cx: 0, cy: 0, rx: 70, ry: 26, fill: "none", stroke: INK, "stroke-width": 3, transform: "rotate(-24)" }, "none");
-    flat(g, "ellipse", { cx: 0, cy: 0, rx: 70, ry: 26, fill: "none", stroke: INK, "stroke-width": 3, transform: "rotate(38)" }, "none");
-    flat(g, "circle", { cx: 0, cy: 0, r: 9, stroke: INK, "stroke-width": 2 }, GOLD);
-    shape(g, "path", { d: "M-40 70 L0 40 L40 70" }, "none", 5);
+    contactShadow(g, 60, 12, 4, 4);
+    shape(g, "path", { d: "M-44 0 L-36 -34 L36 -34 L44 0 Z" }, TONE.stoneDark, 3);
+    flat(g, "path", { d: "M-44 0 L-36 -34 L0 -34 L-4 0 Z" }, TONE.stoneLit);
+    shape(g, "circle", { cx: 0, cy: -96, r: 66 }, "none", 5);
+    svgEl("circle", { cx: 0, cy: -96, r: 58, fill: "none", stroke: TONE.goldLit, "stroke-width": 4, "stroke-dasharray": "10 14" }, g);
+    svgEl("ellipse", { cx: 0, cy: -96, rx: 66, ry: 24, fill: "none", stroke: INK, "stroke-width": 3, transform: "rotate(-24 0 -96)" }, g);
+    svgEl("ellipse", { cx: 0, cy: -96, rx: 66, ry: 24, fill: "none", stroke: INK, "stroke-width": 3, transform: "rotate(38 0 -96)" }, g);
+    shape(g, "circle", { cx: 0, cy: -96, r: 10 }, TONE.goldLit, 2.5);
     return g;
   }
   function cave(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-90 0 L-70 -90 L-20 -120 L40 -100 L80 -30 L90 0 Z" }, ROCK);
-    shape(g, "path", { d: "M-40 0 L-34 -56 A36 36 0 0 1 34 -56 L40 0 Z" }, INK, 2);
+    contactShadow(g, 100, 16, 6, 4);
+    shape(g, "path", { d: "M-96 0 L-76 -92 L-22 -124 L44 -104 L86 -30 L96 0 Z" }, TONE.rockShade, 3);
+    flat(g, "path", { d: "M-96 0 L-76 -92 L-22 -124 L-4 -118 L-10 0 Z" }, TONE.rockLit);
+    flat(g, "path", { d: "M-10 0 L-4 -118 L30 -110 L40 0 Z" }, TONE.rockMid, 0.9);
+    shape(g, "path", { d: "M-44 0 L-38 -58 A40 40 0 0 1 38 -58 L44 0 L28 0 L26 -30 L16 -8 L4 -34 L-8 -10 L-20 -32 L-28 0 Z" }, "#1a120c", 3);
     return g;
   }
   function bones(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-120 0 C-60 -40 60 -40 120 0" }, "none", 10, PARCHMENT);
-    for (var i = -90; i <= 60; i += 50) shape(g, "path", { d: "M" + i + " -22 L" + (i - 14) + " 26" }, "none", 8, PARCHMENT);
-    shape(g, "path", { d: "M120 0 L190 -18 L170 10 L200 20 L150 34 L120 20 Z" }, PARCHMENT, 2);
-    flat(g, "circle", { cx: 168, cy: 4, r: 6 }, INK);
+    contactShadow(g, 150, 14, 6, 4);
+    shape(g, "path", { d: "M-120 0 C-60 -44 60 -44 120 0" }, "none", 10, TONE.plasterShade);
+    shape(g, "path", { d: "M-120 0 C-80 -30 -20 -44 20 -40" }, "none", 4, TONE.plaster);
+    for (var i = -90; i <= 60; i += 50) {
+      shape(g, "path", { d: "M" + i + " -30 L" + (i - 16) + " 28" }, "none", 9, TONE.plasterShade);
+      shape(g, "path", { d: "M" + (i - 2) + " -30 L" + (i - 18) + " 26" }, "none", 3, TONE.plaster);
+    }
+    shape(g, "path", { d: "M120 0 L196 -20 L176 8 L206 20 L152 36 L120 20 Z" }, TONE.plaster, 3);
+    flat(g, "path", { d: "M150 6 L196 -20 L176 8 L206 20 L152 36 Z" }, TONE.plasterShade, 0.8);
+    flat(g, "circle", { cx: 170, cy: 4, r: 7 }, INK);
     return g;
   }
   function triumphArch(parent, x, y, s) {
     var g = group(parent, x, y, s);
-    shape(g, "path", { d: "M-100 0 L-100 -150 L100 -150 L100 0 L50 0 L50 -80 A50 50 0 0 0 -50 -80 L-50 0 Z" }, "#d9c27a");
-    shape(g, "rect", { x: -112, y: -170, width: 224, height: 24 }, GOLD, 2);
-    flag(g, -84, -170, 1, GOLD);
-    flag(g, 84, -170, 1, "#b23a3a");
+    contactShadow(g, 120, 16, 8, 4);
+    shape(g, "path", { d: "M-104 0 L-104 -156 L104 -156 L104 0 L54 0 L54 -84 A54 54 0 0 0 -54 -84 L-54 0 Z" }, TONE.goldDark, 3);
+    flat(g, "path", { d: "M-104 0 L-104 -156 L0 -156 L0 -138 A54 54 0 0 0 -54 -84 L-54 0 Z" }, TONE.goldLit);
+    shape(g, "rect", { x: -116, y: -182, width: 232, height: 28, rx: 3 }, TONE.gold, 3);
+    flat(g, "rect", { x: -112, y: -179, width: 224, height: 10 }, TONE.goldLit, 0.8);
+    shape(g, "rect", { x: -118, y: -10, width: 236, height: 12 }, TONE.stoneDark, 3);
+    flat(g, "rect", { x: -114, y: -8, width: 150, height: 6 }, TONE.stoneLit, 0.7);
+    shape(g, "path", { d: "M-14 -156 L-14 -124 L14 -124 L14 -156" }, "none", 2.5);
+    flag(g, -92, -182, 1, TONE.goldLit); flag(g, 92, -182, 1, TONE.redLit);
     return g;
   }
 
   /* ============================================================
-   * 大陆底图（纯程序化，无外部资源）
+   * 大陆底图（纯程序化，无外部资源；羊皮纸浮雕）
    * ============================================================ */
 
   var ISLAND = [
@@ -342,92 +557,282 @@
   // 地区色带的上缘 y（与北侧相邻地区的分界）；下缘 = 南侧相邻地区的上缘，最南到大陆底
   var REGION_BAND_TOPS = { camp: 3800, forge: 3520, crown: 2730, harbor: 2140, fort: 1880, spire: 810, lair: 370, triumph: 140 };
   var REGION_ORDER_SOUTH = ["camp", "forge", "crown", "harbor", "fort", "spire", "lair", "triumph"];
+  var BAND_OPACITY = { camp: 0.16, forge: 0.14, crown: 0.07, harbor: 0.1, fort: 0.14, spire: 0.14, lair: 0.2, triumph: 0.16 };
+  // 河：从北境山中向南，穿过魔导塔与要塞，经港口东流入海（世界坐标；不是契约，可随美术调整）
+  var RIVER = [[1420, 640], [1400, 800], [1400, 960], [1380, 1130], [1290, 1300], [1180, 1480], [1170, 1660], [1270, 1840],
+    [1330, 2030], [1310, 2230], [1300, 2430], [1340, 2600], [1500, 2700], [1750, 2720], [2000, 2700], [2290, 2600]];
+  var PEAKS = [ // x, y, 缩放, 雪帽
+    [640, 420, 0.9, true], [900, 350, 1.05, true], [1530, 330, 0.9, true], [1720, 390, 0.75, true],
+    [1620, 700, 0.8, false], [1270, 650, 0.7, false], [2270, 900, 0.8, false], [2210, 1060, 0.75, false], [2240, 1760, 0.7, false],
+    [330, 1480, 0.9, false], [300, 2600, 0.7, false], [320, 3320, 0.85, false],
+  ];
+  var HILL_BANDS = [ // y0, y1, 尝试次数
+    [420, 810, 16], [810, 1880, 30], [1880, 2730, 14], [2730, 3520, 26], [3520, 4320, 26],
+  ];
+  var CLUSTER_BANDS = [ // y0, y1, 想要的簇数, 簇半径
+    [300, 810, 6, 150], [810, 1880, 9, 160], [1880, 2730, 5, 130], [2730, 3520, 10, 170], [3520, 4320, 9, 160],
+  ];
+  var PROP_ZONES = [ // [x, y, rx, ry] 椭圆禁区：丘陵与树不进入地标
+    [760, 3920, 170, 110], [880, 4040, 90, 60], [1120, 4000, 80, 60], [1320, 3530, 140, 110], [1460, 3770, 120, 100], [700, 3510, 90, 60],
+    [1820, 3250, 230, 150], [2250, 2540, 110, 100], [1700, 2700, 380, 100], [1100, 1910, 660, 120], [1500, 1600, 100, 90], [2280, 1320, 150, 100],
+    [500, 740, 170, 100], [1800, 920, 150, 90], [1150, 790, 140, 90], [2180, 450, 200, 110],
+  ];
 
   var svgSeq = 0; // defs id 按次编号：Three.js 工单在离屏再建一份大陆做贴图时不会与页面内的 id 冲突
+
+  // 与 smoothPath 同一条 Catmull-Rom 曲线的折线采样（距离 / 交点计算用）
+  function smoothPolyline(points, steps) {
+    var out = [], n = points.length;
+    var at = function (i) { return points[Math.min(Math.max(i, 0), n - 1)]; };
+    for (var i = 0; i < n - 1; i++) {
+      var p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+      for (var s = 0; s < steps; s++) {
+        var t = s / steps, t2 = t * t, t3 = t2 * t;
+        out.push([
+          0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+          0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+        ]);
+      }
+    }
+    out.push(points[n - 1]);
+    return out;
+  }
+  function polylineDistance(poly, x, y) {
+    var best = Infinity;
+    for (var i = 0; i < poly.length - 1; i++) {
+      var ax = poly[i][0], ay = poly[i][1], dx = poly[i + 1][0] - ax, dy = poly[i + 1][1] - ay;
+      var len2 = dx * dx + dy * dy || 1;
+      var t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+      var ex = ax + dx * t - x, ey = ay + dy * t - y, d = ex * ex + ey * ey;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  }
+  function polylineIntersections(a, b) {
+    var hits = [];
+    for (var i = 0; i < a.length - 1; i++) {
+      for (var j = 0; j < b.length - 1; j++) {
+        var p = a[i], r = [a[i + 1][0] - p[0], a[i + 1][1] - p[1]], q = b[j], s = [b[j + 1][0] - q[0], b[j + 1][1] - q[1]];
+        var den = r[0] * s[1] - r[1] * s[0];
+        if (!den) continue;
+        var t = ((q[0] - p[0]) * s[1] - (q[1] - p[1]) * s[0]) / den, u = ((q[0] - p[0]) * r[1] - (q[1] - p[1]) * r[0]) / den;
+        if (t >= 0 && t <= 1 && u >= 0 && u <= 1) hits.push({ x: p[0] + r[0] * t, y: p[1] + r[1] * t, angle: (Math.atan2(r[1], r[0]) * 180) / Math.PI });
+      }
+    }
+    return hits;
+  }
+  // 到海岸线的带符号距离：正 = 在岛内（离海的距离），负 = 在海上
+  function coastDistance(outline, x, y) {
+    var inside = false, best = Infinity, n = outline.length;
+    for (var i = 0, j = n - 1; i < n; j = i++) {
+      var a = outline[i], b = outline[j];
+      if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+      var dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy || 1;
+      var t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2));
+      var ex = a[0] + dx * t - x, ey = a[1] + dy * t - y, d = ex * ex + ey * ey;
+      if (d < best) best = d;
+    }
+    var dist = Math.sqrt(best);
+    return inside ? dist : -dist;
+  }
+  function inZone(x, y, pad) {
+    return PROP_ZONES.some(function (z) {
+      var dx = (x - z[0]) / (z[2] + pad), dy = (y - z[1]) / (z[3] + pad);
+      return dx * dx + dy * dy < 1;
+    });
+  }
+  function linearGrad(id, parent, stops) {
+    var grad = svgEl("linearGradient", { id: id, x1: 0, y1: 0, x2: 0, y2: 1 }, parent);
+    stops.forEach(function (s) { svgEl("stop", { offset: s[0], "stop-color": s[1], "stop-opacity": s[2] === undefined ? 1 : s[2] }, grad); });
+    return grad;
+  }
+  function treeKind(y, rnd) {
+    if (y < 370) return "pine";
+    if (y < 810) return rnd() < 0.4 ? "dead" : "pine";
+    if (y < 1880) return rnd() < 0.5 ? "pine" : "round";
+    return rnd() < 0.22 ? "pine" : "round";
+  }
 
   function buildContinentSvg(doc) {
     var rnd = mulberry32(20261201);
     var uid = ++svgSeq;
-    var ids = { sea: "pq-sea-" + uid, land: "pq-land-" + uid, clip: "pq-island-clip-" + uid, mask: "pq-sea-mask-" + uid };
+    var ids = { sea: "pq-sea-" + uid, land: "pq-land-" + uid, snow: "pq-snow-" + uid, vignette: "pq-vignette-" + uid,
+      clip: "pq-island-clip-" + uid, mask: "pq-sea-mask-" + uid, foam: "pq-foam-mask-" + uid };
     var svg = doc.createElementNS(SVG_NS, "svg");
     svg.setAttribute("class", "pq-map__continent");
     svg.setAttribute("viewBox", "0 0 " + WORLD.width + " " + WORLD.height);
     svg.setAttribute("width", WORLD.width);
     svg.setAttribute("height", WORLD.height);
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "奇幻大陆：从左下的启程营地蜿蜒到右上的凯旋门");
+    svg.setAttribute("aria-label", "奇幻大陆浮雕图：从左下的启程营地蜿蜒到右上的凯旋门");
 
     var defs = svgEl("defs", null, svg);
-    var sea = svgEl("linearGradient", { id: ids.sea, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-    svgEl("stop", { offset: 0, "stop-color": "#bfe4ea" }, sea);
-    svgEl("stop", { offset: 1, "stop-color": "#8fcbd6" }, sea);
-    var land = svgEl("linearGradient", { id: ids.land, x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
-    svgEl("stop", { offset: 0, "stop-color": "#e9e2c6" }, land);
-    svgEl("stop", { offset: 0.5, "stop-color": "#d8e2bd" }, land);
-    svgEl("stop", { offset: 1, "stop-color": "#cfe3b5" }, land);
+    linearGrad(ids.sea, defs, [[0, "#2a7494"], [1, "#388fb2"]]);
+    linearGrad(ids.land, defs, [[0, "#e1e8da"], [0.1, "#b7d09a"], [0.3, "#8fbf62"], [0.6, "#93c365"], [0.85, "#a9c56c"], [1, "#c6b96c"]]);
+    linearGrad(ids.snow, defs, [[0, "#ffffff", 0.5], [1, "#ffffff", 0]]);
+    var vignette = svgEl("radialGradient", { id: ids.vignette, gradientUnits: "userSpaceOnUse", cx: 1280, cy: 2160, r: 2900 }, defs);
+    [[0, 0], [0.72, 0], [1, 0.32]].forEach(function (s) { svgEl("stop", { offset: s[0], "stop-color": "#4a2e12", "stop-opacity": s[1] }, vignette); });
 
-    var outline = ISLAND.map(function (p) { return [p[0] + (rnd() - 0.5) * 60, p[1] + (rnd() - 0.5) * 60]; });
+    // 海岸线：控制点之间再插一个中点并向内外抖动，让海岸有湾岬（种子固定，外观可复现）
+    var outline = [];
+    for (var i = 0; i < ISLAND.length; i++) {
+      var a = ISLAND[i], b = ISLAND[(i + 1) % ISLAND.length];
+      var len = Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])), amp = Math.min(45, len * 0.12);
+      outline.push([a[0] + (rnd() - 0.5) * 40, a[1] + (rnd() - 0.5) * 40]);
+      outline.push([(a[0] + b[0]) / 2 + (rnd() - 0.5) * amp * 2, (a[1] + b[1]) / 2 + (rnd() - 0.5) * amp * 2]);
+    }
     var islandD = smoothPath(outline, true);
+    var clipRef = "url(#" + ids.clip + ")";
+    // 第一个 clipPath 必须是岛屿轮廓：map3d.js 用它做海面遮罩
     var clip = svgEl("clipPath", { id: ids.clip }, defs);
     svgEl("path", { d: islandD }, clip);
     var mask = svgEl("mask", { id: ids.mask }, defs);
     svgEl("rect", { x: 0, y: 0, width: WORLD.width, height: WORLD.height, fill: "#fff" }, mask);
     svgEl("path", { d: islandD, fill: "#000", stroke: "#000", "stroke-width": 140 }, mask);
+    var foamMask = svgEl("mask", { id: ids.foam }, defs);
+    svgEl("rect", { x: 0, y: 0, width: WORLD.width, height: WORLD.height, fill: "#fff" }, foamMask);
+    svgEl("path", { d: islandD, fill: "#000" }, foamMask);
 
-    svgEl("rect", { x: 0, y: 0, width: WORLD.width, height: WORLD.height, fill: "url(#" + ids.sea + ")" }, svg);
-    // 近岸浪纹只画在岛屿之外（mask 挖掉陆地与浅滩）
-    var waves = svgEl("g", { mask: "url(#" + ids.mask + ")" }, svg);
-    for (var i = 0; i < 120; i++) {
+    var pathPoints = Campaign.LEVELS.map(function (level) { return level.coordinate; });
+    var roadPoly = smoothPolyline(pathPoints, 8), riverPoly = smoothPolyline(RIVER, 8);
+
+    // 海：深海底色 + 阶梯式浅滩 + 岸外浪纹 + 贴岸泡沫线
+    var sea = svgEl("g", { "data-pq-relief": "sea" }, svg);
+    svgEl("rect", { x: 0, y: 0, width: WORLD.width, height: WORLD.height, fill: "url(#" + ids.sea + ")" }, sea);
+    [[460, "#3f93b1"], [340, "#58a9c6"], [230, "#79c2dc"], [140, "#9cd4e7"], [70, "#bfe5f1"]].forEach(function (step) {
+      svgEl("path", { d: islandD, fill: step[1], stroke: step[1], "stroke-width": step[0], "stroke-linejoin": "round" }, sea);
+    });
+    var waves = svgEl("g", { mask: "url(#" + ids.mask + ")" }, sea);
+    for (var w = 0; w < 90; w++) {
       var wx = rnd() * WORLD.width, wy = rnd() * WORLD.height;
-      svgEl("path", { d: "M" + fmt(wx) + " " + fmt(wy) + " q12 -10 24 0 q12 10 24 0", fill: "none", stroke: "#ffffff", "stroke-width": 3, opacity: 0.5, "stroke-linecap": "round" }, waves);
+      svgEl("path", { d: "M" + fmt(wx) + " " + fmt(wy) + " q12 -10 24 0 q12 10 24 0", fill: "none", stroke: "#ffffff", "stroke-width": 3, opacity: 0.45, "stroke-linecap": "round" }, waves);
     }
-    // 浅滩 + 沙滩 + 陆地
-    svgEl("path", { d: islandD, fill: "#a9d8d2", stroke: "#a9d8d2", "stroke-width": 160, "stroke-linejoin": "round" }, svg);
-    svgEl("path", { d: islandD, fill: "#ecd9a8", stroke: "#ecd9a8", "stroke-width": 70, "stroke-linejoin": "round" }, svg);
+    var foam = svgEl("g", { mask: "url(#" + ids.foam + ")" }, sea);
+    mark(svgEl("path", { d: islandD, fill: "none", stroke: TONE.seaFoam, "stroke-width": 76, "stroke-linejoin": "round" }, foam), "foam");
+    mark(svgEl("path", { d: islandD, fill: "none", stroke: "#ffffff", "stroke-width": 110, "stroke-linejoin": "round", "stroke-dasharray": "28 96", opacity: 0.4 }, foam), "foam");
 
-    var landGroup = svgEl("g", { "clip-path": "url(#" + ids.clip + ")" }, svg);
+    // 海岸崖面：整岛向下错位的两级棕色副本，在南向海岸露出立面
+    var coastCliff = svgEl("g", { "data-pq-relief": "cliff" }, svg);
+    mark(svgEl("path", { d: islandD, fill: TONE.cliffDark, stroke: INK, "stroke-width": 3, "stroke-linejoin": "round", transform: "translate(0 44)" }, coastCliff), "face", "cliff");
+    svgEl("path", { d: islandD, fill: TONE.cliffMid, transform: "translate(0 20)" }, coastCliff);
+
+    // 陆地：沙滩 + 地面渐变 + 地区色带（波浪边）+ 北境雪原 + 羊皮纸暖调
+    var landOuter = svgEl("g", { "data-pq-relief": "land" }, svg);
+    svgEl("path", { d: islandD, fill: TONE.sand, stroke: TONE.sand, "stroke-width": 56, "stroke-linejoin": "round" }, landOuter);
+    var landGroup = svgEl("g", { "clip-path": clipRef }, landOuter);
     svgEl("path", { d: islandD, fill: "url(#" + ids.land + ")" }, landGroup);
-    // 地区色带（GDD §2 强调色，低透明度）与分界虚线
+    var bandWave = function (top) { return [[0, top + 30], [640, top - 30], [1280, top + 30], [1920, top - 30], [2560, top + 30]]; };
     REGION_ORDER_SOUTH.forEach(function (key, index) {
       var top = REGION_BAND_TOPS[key];
-      var bottom = index > 0 ? REGION_BAND_TOPS[REGION_ORDER_SOUTH[index - 1]] : WORLD.height;
-      svgEl("rect", { x: 0, y: top, width: WORLD.width, height: bottom - top, fill: Campaign.REGIONS[key].accent, opacity: 0.11 }, landGroup);
+      var pts = bandWave(top);
+      pts = pts.concat(index > 0 ? bandWave(REGION_BAND_TOPS[REGION_ORDER_SOUTH[index - 1]]).reverse() : [[2560, WORLD.height + 80], [0, WORLD.height + 80]]);
+      svgEl("path", { d: smoothPath(pts, true), fill: Campaign.REGIONS[key].accent, opacity: BAND_OPACITY[key] }, landGroup);
       if (index < REGION_ORDER_SOUTH.length - 1) {
-        svgEl("path", { d: smoothPath([[0, top + 30], [640, top - 30], [1280, top + 30], [1920, top - 30], [2560, top + 30]], false), fill: "none", stroke: INK, "stroke-width": 3, "stroke-dasharray": "14 18", opacity: 0.28 }, landGroup);
+        svgEl("path", { d: smoothPath(bandWave(top), false), fill: "none", stroke: INK, "stroke-width": 3, "stroke-dasharray": "14 18", opacity: 0.3 }, landGroup);
       }
     });
-    // 装饰：山脉贴两岸、树成林、云在上方漂
-    var decor = svgEl("g", null, landGroup);
-    [[330, 1500], [300, 3300], [2230, 1250], [2260, 3350], [300, 800], [2180, 2300], [2250, 3800]].forEach(function (p) { mountain(decor, p[0], p[1], 1); });
-    [[1500, 900, 0.8], [700, 2850, 0.7]].forEach(function (p) { mountain(decor, p[0], p[1], p[2]); });
-    var treeKinds = ["pine", "round"];
-    for (var t = 0; t < 90; t++) {
-      var tx = 180 + rnd() * 2200, ty = 220 + rnd() * 3880;
-      if (nearNodes(tx, ty, 190) || nearLabel(tx, ty, 200)) continue;
-      tree(decor, tx, ty, 0.9 + rnd() * 0.6, treeKinds[rnd() < 0.55 ? 0 : 1], rnd);
+    svgEl("rect", { x: 0, y: 0, width: WORLD.width, height: 640, fill: "url(#" + ids.snow + ")" }, landGroup);
+    svgEl("rect", { x: 0, y: 0, width: WORLD.width, height: WORLD.height, fill: PARCHMENT, opacity: 0.1 }, landGroup);
+
+    // 台地：要塞山脊、龙巢岩台、凯旋门崖顶、魔导塔孤峰
+    var plateaus = svgEl("g", { "data-pq-relief": "cliff", "clip-path": clipRef }, svg);
+    plateau(plateaus, 1100, 1915, 640, 95, "#a9cf6a");
+    plateau(plateaus, 500, 750, 175, 85, TONE.rockMid);
+    plateau(plateaus, 1800, 930, 155, 72, TONE.rockMid);
+    plateau(plateaus, 2180, 462, 200, 95, "#e3e9ee");
+    plateau(plateaus, 2280, 1350, 135, 78, TONE.rockMid);
+
+    // 山峰与丘陵（种子散布，避开节点卡片、地区名、河、路、地标与彼此）
+    var hillsGroup = svgEl("g", { "data-pq-relief": "hills", "clip-path": clipRef }, svg);
+    PEAKS.forEach(function (p) { peak(hillsGroup, p[0], p[1], p[2], p[3], rnd); });
+    var placed = [];
+    HILL_BANDS.forEach(function (band) {
+      for (var k = 0; k < band[2]; k++) {
+        var hx = 120 + rnd() * 2320, hy = band[0] + rnd() * (band[1] - band[0]);
+        var rx = 80 + rnd() * 80, ry = rx * (0.5 + rnd() * 0.18);
+        if (coastDistance(outline, hx, hy) < rx * 0.5 + 40) continue;
+        if (nearNodes(hx, hy, 230 + rx) || nearLabel(hx, hy, 300) || inZone(hx, hy, rx * 0.6)) continue;
+        if (polylineDistance(riverPoly, hx, hy) < rx * 0.5 + 70 || polylineDistance(roadPoly, hx, hy) < rx * 0.3 + 60) continue;
+        if (placed.some(function (h) { var dx = h.x - hx, dy = h.y - hy, min = (h.rx + rx) * 0.75; return dx * dx + dy * dy < min * min; })) continue;
+        placed.push({ x: hx, y: hy, rx: rx, ry: ry, tone: hy < 370 ? ROCK : hy < 810 ? SCORCH : GRASS });
+      }
+    });
+    placed.sort(function (a, b) { return a.y - b.y; });
+    placed.forEach(function (h) { hill(hillsGroup, h.x, h.y, h.rx, h.ry, h.tone, rnd); });
+
+    // 森林：成簇的树冠，簇内按 y 排序让前排压住后排
+    var forest = svgEl("g", { "data-pq-relief": "forest", "clip-path": clipRef }, svg);
+    var clusters = [];
+    CLUSTER_BANDS.forEach(function (band) {
+      for (var k = 0; k < band[2] * 4 && clusters.length < 100; k++) {
+        var cx = 120 + rnd() * 2320, cy = band[0] + rnd() * (band[1] - band[0]);
+        if (coastDistance(outline, cx, cy) < 90 || nearNodes(cx, cy, 260) || nearLabel(cx, cy, 250) || inZone(cx, cy, 40)) continue;
+        if (polylineDistance(riverPoly, cx, cy) < 160 || polylineDistance(roadPoly, cx, cy) < 120) continue;
+        if (clusters.some(function (c) { var dx = c.x - cx, dy = c.y - cy; return dx * dx + dy * dy < 220 * 220; })) continue;
+        clusters.push({ x: cx, y: cy, n: 4 + Math.floor(rnd() * 5), r: band[3] });
+      }
+    });
+    var trees = [];
+    clusters.forEach(function (c) {
+      for (var t = 0; t < c.n; t++) {
+        var a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * c.r;
+        var tx = c.x + Math.cos(a) * d, ty = c.y + Math.sin(a) * d * 0.7;
+        if (coastDistance(outline, tx, ty) < 50 || nearNodes(tx, ty, 190) || nearLabel(tx, ty, 200) || inZone(tx, ty, 20)) continue;
+        if (polylineDistance(riverPoly, tx, ty) < 85 || polylineDistance(roadPoly, tx, ty) < 55) continue;
+        trees.push({ x: tx, y: ty, kind: treeKind(ty, rnd), s: 0.85 + rnd() * 0.5 });
+      }
+    });
+    trees.sort(function (a, b) { return a.y - b.y; });
+    trees.forEach(function (t) { tree(forest, t.x, t.y, t.s, t.kind, rnd); });
+
+    // 河：湿土河岸 → 深水 → 中层 → 流动高光；源头一泓泉水，入海口泡沫
+    var river = svgEl("g", { "data-pq-relief": "river", "clip-path": clipRef }, svg);
+    var riverD = smoothPath(RIVER, false);
+    [[86, INK, 0.45, "bank"], [78, TONE.riverBank, 1, "bank"], [60, TONE.riverDeep, 1, "water"], [44, TONE.riverMid, 1, "water"]].forEach(function (l) {
+      mark(svgEl("path", { d: riverD, fill: "none", stroke: l[1], "stroke-width": l[0], "stroke-linecap": "round", "stroke-linejoin": "round", opacity: l[2] }, river), "river", l[3]);
+    });
+    var flow = mark(svgEl("path", { d: riverD, fill: "none", stroke: TONE.riverLight, "stroke-width": 14, "stroke-linecap": "round", "stroke-dasharray": "70 110", opacity: 0.7, class: "pq-relief__river-highlight" }, river), "river", "highlight");
+    flow.style.animationDelay = "-" + fmt(rnd() * 3) + "s";
+    mark(svgEl("ellipse", { cx: RIVER[0][0], cy: RIVER[0][1], rx: 54, ry: 34, fill: TONE.riverDeep, stroke: INK, "stroke-width": 3 }, river), "river", "spring");
+    svgEl("ellipse", { cx: RIVER[0][0], cy: RIVER[0][1], rx: 38, ry: 22, fill: TONE.riverMid }, river);
+    var mouth = RIVER[RIVER.length - 1];
+    for (var m = 0; m < 4; m++) {
+      svgEl("path", { d: "M" + (mouth[0] - 60 + m * 34) + " " + (mouth[1] - 40 + m * 26) + " q17 -12 34 0", fill: "none", stroke: TONE.seaFoam, "stroke-width": 5, "stroke-linecap": "round" }, river);
     }
-    // 据点与地貌意象（位置避开节点卡片与路径）
-    tent(landGroup, 760, 3900, 1); tent(landGroup, 1000, 3830, 0.8); campfire(landGroup, 880, 4030, 1); signpost(landGroup, 1180, 3990, 1);
-    house(landGroup, 1320, 3520, 1); house(landGroup, 1460, 3760, 0.9, "#e2cfa0"); anvil(landGroup, 700, 3500, 1);
-    castle(landGroup, 1880, 3260, 1);
-    lighthouse(landGroup, 300, 2420, 1); dock(landGroup, 1260, 2440, 1); boat(landGroup, 300, 2200, 0.9); boat(landGroup, 1440, 2720, 0.7);
-    wall(landGroup, 760, 1900, 1, 480); gate(landGroup, 1080, 1900, 1); wall(landGroup, 1480, 1900, 1, 300); watchtower(landGroup, 1720, 1900, 1);
-    spireTower(landGroup, 2280, 1320, 1); astrolabe(landGroup, 1280, 1740, 1);
-    cave(landGroup, 420, 720, 1); cave(landGroup, 1880, 940, 0.8); bones(landGroup, 1340, 840, 1);
-    triumphArch(landGroup, 2300, 420, 1);
 
-    // 路径：穿过 16 个节点坐标的平滑丝带
-    var pathPoints = Campaign.LEVELS.map(function (level) { return level.coordinate; });
-    var pathD = smoothPath(pathPoints, false);
-    svgEl("path", { d: pathD, fill: "none", stroke: INK, "stroke-width": 60, "stroke-linecap": "round", opacity: 0.18 }, landGroup);
-    svgEl("path", { d: pathD, fill: "none", stroke: "#efe0b8", "stroke-width": 52, "stroke-linecap": "round" }, landGroup);
-    svgEl("path", { d: pathD, fill: "none", stroke: ROCK, "stroke-width": 4, "stroke-dasharray": "18 16", opacity: 0.6 }, landGroup);
+    // 路：阴影 → 墨线包边 → 土黄路面 → 受光的路面中线 → 橙色脚印串；过河处木桥（桥面在路下、栏杆在路上）
+    var road = svgEl("g", { "data-pq-relief": "road", "clip-path": clipRef }, svg);
+    var roadD = smoothPath(pathPoints, false);
+    var crossings = [];
+    polylineIntersections(roadPoly, riverPoly).forEach(function (hit) {
+      if (!crossings.some(function (c) { var dx = c.x - hit.x, dy = c.y - hit.y; return dx * dx + dy * dy < 80 * 80; })) crossings.push(hit);
+    });
+    crossings.forEach(function (c) { bridgeDeck(road, c.x, c.y, c.angle); });
+    var roadLayers = [[64, INK, 0.22, 1], [58, INK, 1, 0], [52, TONE.road, 1, 0], [30, TONE.roadLit, 0.8, 0]];
+    roadLayers.forEach(function (l) {
+      svgEl("path", { d: roadD, fill: "none", stroke: l[1], "stroke-width": l[0], "stroke-linecap": "round", "stroke-linejoin": "round", opacity: l[2], transform: l[3] ? "translate(5 9)" : "" }, road);
+    });
+    crossings.forEach(function (c) { bridgeRails(road, c.x, c.y, c.angle); });
+    var trail = svgEl("path", { d: roadD, fill: "none", stroke: TONE.trail, "stroke-width": 11, "stroke-linecap": "round", "stroke-dasharray": "0.5 46" }, road);
+    trail.setAttribute("data-pq-trail", "road");
 
-    // 地区名（paint-order:stroke 让羊皮纸色描边垫在字下，保证在色带上可读；pq-display = 展示字体，#52）
+    // 地标：八座地区据点意象（GDD §2），每座一组 data-pq-prop
+    var props = svgEl("g", { "data-pq-relief": "props" }, svg);
+    function prop(key, draw) { var g = svgEl("g", { "data-pq-prop": key }, props); draw(g); return g; }
+    prop("camp", function (g) { tent(g, 760, 3910, 1); tent(g, 1000, 3840, 0.8); campfire(g, 880, 4040, 1); signpost(g, 1120, 4000, 1); });
+    prop("forge", function (g) { house(g, 1320, 3530, 1); house(g, 1460, 3770, 0.85, TONE.ironDark, TONE.iron); anvil(g, 700, 3510, 1); });
+    prop("crown", function (g) { castle(g, 1820, 3270, 1); });
+    prop("harbor", function (g) { lighthouse(g, 2250, 2540, 1); dock(g, 1400, 2450, 1); boat(g, 1300, 2540, 0.6); boat(g, 1900, 2715, 0.8); boat(g, 2080, 2680, 0.7); });
+    prop("fort", function (g) { wall(g, 640, 1910, 1, 320); gate(g, 880, 1910, 1); wall(g, 1080, 1910, 1, 200); wall(g, 1560, 1910, 1, 200); watchtower(g, 1440, 1920, 1); });
+    prop("spire", function (g) { spireTower(g, 2280, 1300, 1); astrolabe(g, 1500, 1600, 1); });
+    prop("lair", function (g) { cave(g, 500, 740, 1); cave(g, 1800, 920, 0.85); bones(g, 1150, 790, 1); });
+    prop("triumph", function (g) { triumphArch(g, 2180, 450, 1); });
+
+    // 地区名（paint-order:stroke 让羊皮纸色描边垫在字下，保证在浮雕上可读；pq-display = 展示字体，#52）
     var font = "Noto Sans SC, PingFang SC, Microsoft YaHei, system-ui, sans-serif";
     Campaign.REGION_ORDER.forEach(function (key) {
       var region = Campaign.REGIONS[key];
-      var g = group(landGroup, region.center[0], region.center[1], 1, "pq-map__label");
+      var g = group(svg, region.center[0], region.center[1], 1, "pq-map__label");
       g.setAttribute("text-anchor", "middle");
       var title = svgEl("text", { class: "pq-display", x: 0, y: 0, fill: region.accent, stroke: PARCHMENT, "stroke-width": 10, "paint-order": "stroke", "stroke-linejoin": "round", "font-size": 72, "font-weight": 800, "letter-spacing": 6, "font-family": font }, g);
       title.textContent = region.name;
@@ -435,6 +840,8 @@
       sub.textContent = region.module + " · " + region.levels.map(function (week) { return Campaign.weekLabel(Campaign.levelById(week)); }).join(" ");
     });
 
+    // 羊皮纸暗角 + 云
+    svgEl("rect", { x: 0, y: 0, width: WORLD.width, height: WORLD.height, fill: "url(#" + ids.vignette + ")" }, svgEl("g", { "data-pq-relief": "vignette" }, svg));
     var clouds = svgEl("g", { class: "pq-clouds" }, svg);
     [[600, 420, 1.2, 0], [1900, 1600, 1, -6], [500, 2200, 1.1, -12], [2100, 2900, 1.3, -3], [900, 3700, 1, -9], [2200, 650, 0.9, -15]].forEach(function (c) { cloud(clouds, c[0], c[1], c[2], c[3]); });
     return svg;

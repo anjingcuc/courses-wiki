@@ -532,7 +532,7 @@
       var items = LIST.filter(function (a) { return groupOf(a) === key; });
       var group = Core.element("section", "pq-hall__group");
       group.setAttribute("aria-labelledby", "pq-hall-group-" + key);
-      var heading = Core.element("h3", "pq-hall__group-title");
+      var heading = Core.element("h3", "pq-hall__group-title pq-display");
       heading.id = "pq-hall-group-" + key;
       var groupIcon = key === "hidden" ? null : icon(tier.icon, "pq-hall__group-icon");
       if (groupIcon) heading.appendChild(groupIcon);

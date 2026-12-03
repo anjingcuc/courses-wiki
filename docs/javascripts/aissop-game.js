@@ -593,6 +593,7 @@
     var view = field.getAttribute("data-view");
     var openDetail = this.stage.querySelector(".zg-node-detail") ? this.levelId : null;
     this.pendingRegion = view && view !== "overview" ? view : null;
+    this.pendingFocus = field.getAttribute("data-focus-level");
     this.pendingRegionInstant = true;
     this.showMap(undefined, { keepModal: true });
     if (openDetail) this.showNodeDetails(openDetail);
@@ -818,12 +819,25 @@
   var REGION_FRAME = { left: 0.03, right: 0.97, top: 0.06, bottom: 0.94 };
   var REGION_FRAME_WITH_PANEL = { left: 0.03, right: 0.62, top: 0.06, bottom: 0.94 };
   /* 星尘彩蛋的空中位置：取景后按地图区域的比例一次性反投影到数据维修带所在的深度，之后固定为世界坐标。 */
-  var STARDUST_SCREEN = { x: 0.655, y: 0.3 };
+  /* 星尘在地图区域内的比例位置：取景把地标装进左侧约 62%、右侧留给详情面板，星尘要落在两者之间的天空空隙。
+     0.60 让它留在面板左边界之内（面板打开时从约 65% 起），又与数据维修带之间留出可见的间隙。 */
+  var STARDUST_SCREEN = { x: 0.6, y: 0.3 };
   /* 运镜：进入区域时镜头先抬升再俯冲降到等距视角（约 1.5 秒），拖拽或滚轮立即接管；减少动态效果下直接切换。 */
   var FLY_MS = 1500;
   var FLY_BUMP = 0.5;
   var ZOOM_MIN = 0.55;
   var ZOOM_MAX = 3.2;
+  /* 聚焦运镜（规格 #61 §5）：以地标标签中心为锚把镜头推近。进入地图时聚焦下一可玩地标（约 1.08 倍），
+     点击地标时再推近（从总览点约 1.15 倍，相对当前聚焦至少 1.12 倍，约 0.45 秒），解锁新地标后从总览飞越地形到它（约 1.8 秒）。
+     倍率只是上限：任何地标标签将越出视口或钻到详情面板下面时就逐级减小倍率，全部标签始终完整可见。 */
+  var FOCUS_ENTRY_FACTOR = 1.08;
+  var FOCUS_CLICK_FACTOR = 1.15;
+  var FOCUS_PUSH_RATIO = 1.12;
+  var PUSH_MS = 450;
+  var UNLOCK_FLY_MS = 1800;
+  /* 投影标签的占用尺寸（CSS 像素）：宽 140，高含补星记录时约 64；锚点（建筑顶部的投影）是标签底边中点。 */
+  var LABEL_HALF_WIDTH_PX = 70;
+  var LABEL_HEIGHT_PX = 64;
   var SVG_NS = "http://www.w3.org/2000/svg";
   var RING_STATES = ["is-selected", "is-focused", "is-tutorial"];
   /* 轮廓环的可见状态：class 只在变化时写（见 syncDom 的说明）。 */
@@ -1163,7 +1177,10 @@
     upAxis.setFromMatrixColumn(camera.matrixWorld, 1);
     var worldBox = new THREE.Box3();
     var corner = new THREE.Vector3();
-    var view = { kind: "overview", region: null, offset: new THREE.Vector3(), zoom: 1 };
+    /* 视图有三种：overview（总览）、region（单一区域）、focus（聚焦一处地标：进入地图时的下一可玩地标，或玩家点击的地标）。
+       聚焦视图记下锚定地标 view.focus、相对总览的推近倍率 view.factor，以及这次聚焦是否来自点击（view.pushed）：
+       点击只推近一次，再点同一地标镜头不再动；尺寸变化时据此重算。 */
+    var view = { kind: "overview", region: null, focus: null, factor: 1, pushed: false, offset: new THREE.Vector3(), zoom: 1 };
     var fly = null;
     var cameraBase = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
     function regionItems(id) {
@@ -1210,9 +1227,56 @@
       var frameTop = self.screen.querySelector(".zg-tutorial") ? FRAME_TOP_WITH_TUTORIAL : FRAME.top;
       return computeFramedView(landmarks, { left: FRAME.left, right: FRAME.right, top: frameTop, bottom: FRAME.bottom }, 1.15);
     }
-    function computeRegionView(id) {
-      var rect = field.querySelector(".zg-node-detail") ? REGION_FRAME_WITH_PANEL : REGION_FRAME;
+    function computeRegionView(id, panelOpen) {
+      var rect = panelOpen === undefined ? (field.querySelector(".zg-node-detail") ? REGION_FRAME_WITH_PANEL : REGION_FRAME) : (panelOpen ? REGION_FRAME_WITH_PANEL : REGION_FRAME);
       return computeFramedView(regionItems(id), rect, 1.8);
+    }
+    /* 把相机临时摆到某个候选视图上，供投影测量用（取景计算都把相机当草稿，最后由 applyView 落到真实视图）。 */
+    function placeCameraAt(candidate) {
+      camera.position.copy(canonicalPosition).add(candidate.offset);
+      camera.quaternion.copy(canonicalQuaternion);
+      camera.zoom = candidate.zoom;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    }
+    /* 以地标标签中心为锚推近：缩放 factor 倍，同时沿右轴/上轴平移，使锚点在画面上保持不动（与滚轮以指针为锚同一几何）。 */
+    function computeAnchoredZoom(base, item, factor) {
+      placeCameraAt(base);
+      anchorWorld.set(item.level.scene.x, item.hullBox.max.y + LABEL_ANCHOR_GAP, item.level.scene.z);
+      projectToScreen(anchorWorld, screenPoint);
+      var unitX = (camera.right - camera.left) / base.zoom / width;
+      var unitY = (camera.top - camera.bottom) / base.zoom / height;
+      var anchorX = (screenPoint.x - width / 2) * unitX;
+      var anchorY = -((screenPoint.y - LABEL_HEIGHT_PX / 2) - height / 2) * unitY;
+      var zoom = Math.min(ZOOM_MAX, base.zoom * factor);
+      var shift = 1 - base.zoom / zoom;
+      return { offset: base.offset.clone().addScaledVector(rightAxis, anchorX * shift).addScaledVector(upAxis, anchorY * shift), zoom: zoom };
+    }
+    /* 候选取景下全部可见地标的标签是否完整落在可视范围内：左、下以地图区域为界，上以首次引导条（若有）为界，
+       右侧让出详情面板的区域——面板随时可能打开，聚焦视图不因面板开合重新取景。 */
+    function keepsLabelsInView(candidate) {
+      placeCameraAt(candidate);
+      var top = self.screen.querySelector(".zg-tutorial") ? FRAME_TOP_WITH_TUTORIAL * height : 0;
+      var right = REGION_FRAME_WITH_PANEL.right * width;
+      var ok = true;
+      landmarks.forEach(function (item) {
+        if (!ok || !item.group.visible) return;
+        anchorWorld.set(item.level.scene.x, item.hullBox.max.y + LABEL_ANCHOR_GAP, item.level.scene.z);
+        projectToScreen(anchorWorld, screenPoint);
+        if (screenPoint.x - LABEL_HALF_WIDTH_PX < 0 || screenPoint.x + LABEL_HALF_WIDTH_PX > right || screenPoint.y - LABEL_HEIGHT_PX < top || screenPoint.y > height) ok = false;
+      });
+      return ok;
+    }
+    /* 聚焦取景：在总览上以指定地标为锚推近 factor 倍；若有标签会被推出可视范围，就逐级减小倍率（最小退回总览）。 */
+    function computeFocusView(levelId, factor) {
+      var base = computeOverview();
+      var item = landmarksById[levelId];
+      if (!item || !item.group.visible) return { offset: base.offset, zoom: base.zoom, factor: 1 };
+      for (var attempt = factor; attempt > 1.001; attempt -= 0.02) {
+        var candidate = computeAnchoredZoom(base, item, attempt);
+        if (keepsLabelsInView(candidate)) return { offset: candidate.offset, zoom: candidate.zoom, factor: attempt };
+      }
+      return { offset: base.offset, zoom: base.zoom, factor: 1 };
     }
     function applyView(bump) {
       if (bump) {
@@ -1247,43 +1311,55 @@
       });
     }
     function syncRegionButtons() {
-      var wanted = view.kind === "region" ? view.region : "overview";
+      /* 聚焦视图不对应视图条上的任何按钮：三个区域与总览都不按下。 */
+      var wanted = view.kind === "region" ? view.region : view.kind === "focus" ? "focus" : "overview";
       field.querySelectorAll(".zg-region-button").forEach(function (node) {
         var pressed = node.getAttribute("data-region") === wanted ? "true" : "false";
         if (node.getAttribute("aria-pressed") !== pressed) node.setAttribute("aria-pressed", pressed);
       });
     }
-    /* 切换视图：减少动态效果或要求即时（挂载、尺寸变化）时直接切换，否则运镜（约 FLY_MS）。 */
-    function setView(kind, id, options) {
-      var settings = options || {};
-      var target = kind === "region" ? computeRegionView(id) : computeOverview();
-      view.kind = kind;
-      view.region = kind === "region" ? id : null;
-      /* 记下进入区域视图时详情面板的开合状态，之后只在它变化时重新取景（见 syncDom），不覆盖玩家的平移缩放。 */
-      view.panelOpen = kind === "region" ? !!field.querySelector(".zg-node-detail") : undefined;
-      field.setAttribute("data-view", kind === "region" ? id : "overview");
-      syncRegionButtons();
-      if (kind !== "region") {
-        /* 星尘的空中位置：数据维修带右侧、详情面板之上的天空空隙，按数据维修带的深度反投影成世界坐标。 */
-        var repair = landmarksById["data-repair"];
-        scratch.set(repair.level.scene.x, 0, repair.level.scene.z).project(camera);
-        camera.position.copy(canonicalPosition).add(target.offset);
-        camera.zoom = target.zoom;
-        camera.updateProjectionMatrix();
-        camera.updateMatrixWorld();
-        scratch.set(STARDUST_SCREEN.x * 2 - 1, 1 - STARDUST_SCREEN.y * 2, scratch.z).unproject(camera);
-        stardustWorld.copy(scratch);
-      }
-      if (reduced || settings.instant) {
+    /* 切换视图：减少动态效果或要求即时（挂载、尺寸变化）时直接切换，否则运镜（默认约 FLY_MS，点击推近与解锁飞越各有时长）。 */
+    function startFly(target, ms) {
+      if (reduced || !ms) {
         fly = null;
         view.offset.copy(target.offset);
         view.zoom = target.zoom;
         applyView();
       } else {
-        fly = { from: { offset: view.offset.clone(), zoom: view.zoom }, to: target, started: performance.now(), ms: settings.ms || FLY_MS };
+        fly = { from: { offset: view.offset.clone(), zoom: view.zoom }, to: target, started: performance.now(), ms: ms };
       }
       resetProjectionHistory();
       requestDraw();
+    }
+    function setView(kind, id, options) {
+      var settings = options || {};
+      var target;
+      if (kind === "focus") {
+        target = computeFocusView(id, settings.factor || FOCUS_ENTRY_FACTOR);
+        view.factor = target.factor;
+      } else {
+        target = kind === "region" ? computeRegionView(id) : computeOverview();
+        view.factor = 1;
+      }
+      view.kind = kind;
+      view.region = kind === "region" ? id : null;
+      view.focus = kind === "focus" ? id : null;
+      view.pushed = kind === "focus" && !!settings.pushed;
+      /* 记下进入区域视图时详情面板的开合状态，之后只在它变化时重新取景（见 syncDom），不覆盖玩家的平移缩放。 */
+      view.panelOpen = kind === "region" ? !!field.querySelector(".zg-node-detail") : undefined;
+      field.setAttribute("data-view", kind === "region" ? id : kind);
+      if (kind === "focus") field.setAttribute("data-focus-level", id);
+      else field.removeAttribute("data-focus-level");
+      syncRegionButtons();
+      /* 星尘的空中位置：数据维修带右侧、详情面板之上的天空空隙，按数据维修带的深度反投影成世界坐标。
+         总以总览取景计算，之后固定为世界坐标——无论当前是哪种视图，星尘相对地图的位置不变。 */
+      var overview = kind === "overview" ? target : computeOverview();
+      placeCameraAt(overview);
+      var repair = landmarksById["data-repair"];
+      scratch.set(repair.level.scene.x, 0, repair.level.scene.z).project(camera);
+      scratch.set(STARDUST_SCREEN.x * 2 - 1, 1 - STARDUST_SCREEN.y * 2, scratch.z).unproject(camera);
+      stardustWorld.copy(scratch);
+      startFly(target, settings.instant ? 0 : (settings.ms || FLY_MS));
     }
     function cancelFly() {
       if (!fly) return;
@@ -1335,7 +1411,11 @@
       camera.bottom = -11;
       renderer.setSize(width, height, false);
       composer.setSize(width, height);
-      setView(view.kind, view.region, { instant: true });
+      /* 尺寸变化后按新画幅重算取景。运镜途中（挂载后 ResizeObserver 的首次回调、窗口缩放）不能用即时切换把运镜截断：
+         从当前已飞到的位置续飞剩余时长到新目标。 */
+      var flying = !!fly && !reduced;
+      var remaining = flying ? Math.max(1, fly.ms - (performance.now() - fly.started)) : 0;
+      setView(view.kind, view.kind === "focus" ? view.focus : view.region, { instant: !flying, ms: remaining, factor: view.factor });
     }
 
     /* ---------- 投影层：标签、轮廓环与贴附入口 ---------- */
@@ -1619,7 +1699,10 @@
         return;
       }
       var item = pick(event);
-      if (item && item.label) self.showNodeDetails(item.level.id);
+      if (item && item.label) {
+        if (self.mapFx) self.mapFx.pushIn(item.level.id);
+        self.showNodeDetails(item.level.id);
+      }
     });
     canvas.addEventListener("wheel", function (event) {
       event.preventDefault();
@@ -1787,13 +1870,37 @@
     play();
 
     /* 地图特效句柄：设置面板切换偏好时实时生效；镜头冲击与粒子爆发尊重减少动态效果。
-       showRegion 切换总览/区域视图（instant 为真时直接切换，用于重建地图后恢复原视图）；tier 是当前生效的渲染档位；
-       setPost 是后处理与阴影的运行时开关。 */
+       showRegion 切换总览/区域视图（instant 为真时直接切换，用于重建地图后恢复原视图）；restore 恢复任一种视图
+       （含聚焦：focusId 指向锚定地标）；pushIn 是点击地标的轻微推近；tier 是当前生效的渲染档位；setPost 是后处理与阴影的运行时开关。 */
     this.mapFx = {
       tier: tier,
       showRegion: function (id, instant) {
         if (disposed) return;
         setView(id ? "region" : "overview", id || null, { instant: !!instant });
+      },
+      restore: function (id, focusId, instant) {
+        if (disposed) return;
+        if (id === "focus") setView("focus", focusId, { instant: true });
+        else setView(id ? "region" : "overview", id || null, { instant: true });
+      },
+      /* 点击地标：镜头以它为锚轻微推近（约 0.45 秒），详情面板照常立即打开——面板的开合不等运镜结束，
+         拖拽接管运镜也不会吞掉这次点击。点击只推近一次：已经因点击聚焦在该地标时再点，镜头不动。
+         区域视图里面板打开本来就要让出右侧重新取景，推近叠加在面板取景上，而不是跳回基于总览的聚焦取景；
+         其余视图转为聚焦该地标，相对当前取景至少推近 FOCUS_PUSH_RATIO。 */
+      pushIn: function (levelId) {
+        if (disposed) return;
+        var item = landmarksById[levelId];
+        if (!item || !item.group.visible) return;
+        if (view.kind === "region") {
+          var base = computeRegionView(view.region, true);
+          var pushed = computeAnchoredZoom(base, item, FOCUS_PUSH_RATIO);
+          if (!keepsLabelsInView(pushed)) pushed = base;
+          view.panelOpen = true;
+          startFly(pushed, PUSH_MS);
+          return;
+        }
+        if (view.kind === "focus" && view.focus === levelId && view.pushed) return;
+        setView("focus", levelId, { factor: Math.max(FOCUS_CLICK_FACTOR, view.factor * FOCUS_PUSH_RATIO), ms: PUSH_MS, pushed: true });
       },
       setPost: function (settings) {
         var next = settings || {};
@@ -1839,10 +1946,23 @@
       else self.mapFx.burst(entry);
     });
     if (this.pendingRegion !== undefined) {
-      this.mapFx.showRegion(this.pendingRegion, this.pendingRegionInstant);
+      this.mapFx.restore(this.pendingRegion, this.pendingFocus, this.pendingRegionInstant);
       this.pendingRegion = undefined;
       this.pendingRegionInstant = false;
+      this.pendingFocus = null;
+    } else {
+      /* 进入地图的默认取景：有下一可玩地标就聚焦它（规格 #61 §5），否则总览；「地图总览」随时可回。
+         首次通关解锁了新地标时，镜头先落在总览，再飞越地形到新地标（约 1.8 秒；减少动态效果下由 startFly 直接切换）。 */
+      var nextLabel = field.querySelector(".zg-node.is-next");
+      var nextId = nextLabel ? nextLabel.getAttribute("data-level-id") : null;
+      if (this.pendingUnlockFly && nextId) {
+        setView("overview", null, { instant: true });
+        setView("focus", nextId, { ms: UNLOCK_FLY_MS });
+      } else {
+        setView(nextId ? "focus" : "overview", nextId, { instant: true });
+      }
     }
+    this.pendingUnlockFly = false;
 
     this.mapCleanup = function () {
       disposed = true;
@@ -1878,6 +1998,7 @@
       renderer.forceContextLoss();
       field.classList.remove("is-projected");
       field.removeAttribute("data-view");
+      field.removeAttribute("data-focus-level");
       host.remove();
       if (self.mapFx) self.mapFx = null;
       self.mapCleanup = null;
@@ -2506,6 +2627,15 @@
     /* 回到地图时在该节点上空放一簇粒子；减少动态效果时由地图特效句柄自行忽略。 */
     var pending = this.pendingMapFx || (this.pendingMapFx = []);
     pending.push(level.id);
+    /* 首次通关并由此解锁了新地标（主线后继、支线 unlockAfter 或全通后的旧世界档案）：回到地图时镜头从总览飞越地形到新地标。 */
+    var mainline = window.ZhiyuCampaign.order;
+    var lastMainline = mainline[mainline.length - 1];
+    this.pendingUnlockFly = this.getProgress(level.id).best.attempts === 1 && window.ZhiyuCampaign.nodeOrder.some(function (candidate) {
+      if (candidate === level.id) return false;
+      var target = self.getLevel(candidate);
+      var depends = target.unlockAfterAllMainline ? lastMainline : (target.unlockAfter || window.ZhiyuCampaign.previous(candidate));
+      return depends === level.id && self.isUnlocked(candidate);
+    });
     var screen = element("section", "zg-screen zg-result");
     screen.setAttribute("role", "region");
     screen.setAttribute("aria-label", "试炼结算");
@@ -2729,8 +2859,9 @@
   Game.prototype.showMenu = function () {
     this.closeModal(false);
     this.clearScreen();
-    /* 主菜单不承接地图特效：结算后未消费的粒子庆祝在这里作废，不会在下一次进图时迟到播放。 */
+    /* 主菜单不承接地图特效：结算后未消费的粒子庆祝与解锁飞越在这里作废，不会在下一次进图时迟到播放。 */
     this.pendingMapFx = [];
+    this.pendingUnlockFly = false;
     var screen = element("main", "zg-screen zg-menu");
     screen.setAttribute("aria-label", "主菜单");
     var panel = element("section", "zg-menu-panel");
@@ -2861,6 +2992,8 @@
       var level = self.getLevel(levelId);
       var state = self.nodeState(levelId);
       var node = button("", "zg-node zg-node-" + level.visual + " is-" + state + (levelId === nextId ? " is-next" : ""), function () {
+        /* 点名称标签与点建筑本身是同一件事：镜头先以该地标为锚轻微推近，详情面板随即打开。 */
+        if (self.mapFx) self.mapFx.pushIn(levelId);
         self.showNodeDetails(levelId);
       });
       node.setAttribute("data-level-id", levelId);

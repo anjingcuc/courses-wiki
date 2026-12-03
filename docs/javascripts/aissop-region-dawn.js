@@ -464,23 +464,9 @@
     pulse.repeat.set(16, 1);
     textures.push(pulse);
     var flowMaterials = [];
+    /* 流体管道（装配件在 aissop-lowpoly.js）：港区色板——深蓝管身、青色流光，120 段细分；贴图滚动由 update 推动。 */
     function flowPipe(points, color, radius) {
-      var curve = new THREE.CatmullRomCurve3(points.map(function (point) { return new THREE.Vector3(point[0], point[1], point[2]); }), false, "catmullrom", 0.2);
-      var material = new THREE.MeshStandardMaterial({
-        color: 0x2a3444,
-        map: pulse,
-        emissive: new THREE.Color(color).multiplyScalar(1.8),
-        emissiveMap: pulse,
-        emissiveIntensity: 1.3,
-        roughness: 0.45,
-        metalness: 0.3,
-        flatShading: true
-      });
-      var tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 120, radius || 0.09, 6, false), material);
-      tube.castShadow = true;
-      group.add(tube);
-      flowMaterials.push(material);
-      return tube;
+      return LP.flowPipe(THREE, { group: group, materials: flowMaterials }, points, { color: color, radius: radius || 0.09, segments: 120, base: 0x2a3444, glow: 1.8, intensity: 1.3, roughness: 0.45, texture: pulse });
     }
     flowPipe(PIPE_ROAD.map(function (point) { return [point[0], T.mid + 0.2, point[1]]; }), 0x54f4ff);
     flowPipe([[-13.0, T.mid + 0.2, -0.1], [-13.0, T.mid + 0.2, 0.5], [-13.0, T.dock + 0.2, 0.6], [-11.0, T.dock + 0.2, 0.9], [-9.2, T.dock + 0.2, 0.9]], 0x54f4ff);
@@ -568,55 +554,16 @@
       dynamics.vehicles.push({ group: vehicle, curve: spec[0], offset: spec[1], speed: spec[2], direction: spec[3] });
     });
 
-    var billboardFont = '700 34px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+    /* 广告牌与旗（装配件在 aissop-lowpoly.js）：港区色板——深蓝画布底、蓝灰边框与托架、钢灰旗杆；轮播与飘动由 update 驱动。 */
     function billboard(x, y, z, rotationY, width, height, designs) {
-      var canvas = document.createElement("canvas");
-      canvas.width = 256;
-      canvas.height = 128;
-      var context = canvas.getContext("2d");
-      var texture = new THREE.CanvasTexture(canvas);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      textures.push(texture);
-      var screen = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.6, 1.6) }));
-      screen.rotation.y = rotationY;
-      screen.position.set(x + Math.sin(rotationY) * 0.09, y, z + Math.cos(rotationY) * 0.09);
-      screen.renderOrder = 3;
-      group.add(screen);
-      var frame = new THREE.Mesh(LP.beveledBox(THREE, width + 0.12, height + 0.12, 0.06, 0.02), new THREE.MeshStandardMaterial({ color: 0x2a3446, roughness: 0.6, metalness: 0.5 }));
-      frame.rotation.y = rotationY;
-      frame.position.set(x - Math.sin(rotationY) * 0.04, y - (height + 0.12) / 2, z - Math.cos(rotationY) * 0.04);
-      frame.castShadow = true;
-      group.add(frame);
-      var bracket = new THREE.Mesh(LP.box(THREE, 0.06, 0.5, 0.06), new THREE.MeshStandardMaterial({ color: 0x59657a, roughness: 0.6, metalness: 0.5 }));
-      bracket.rotation.y = rotationY;
-      bracket.position.set(x - Math.sin(rotationY) * 0.05, y - height / 2 - 0.55, z - Math.cos(rotationY) * 0.05);
-      group.add(bracket);
-      aoExclude.push(screen);
-      dynamics.billboards.push({ screen: screen, context: context, texture: texture, designs: designs, index: -1, next: 0, flip: -1 });
+      dynamics.billboards.push(LP.billboard(THREE, { group: group, textures: textures, aoExclude: aoExclude }, {
+        x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, designs: designs,
+        opacity: 0.92, frameColor: 0x2a3446, backdrop: "rgba(6, 14, 28, 0.72)",
+        mount: { kind: "bracket", color: 0x59657a, height: 0.5, roughness: 0.6, metalness: 0.5 }
+      }));
     }
     function drawBillboard(board, index) {
-      var context = board.context;
-      var design = board.designs[index];
-      context.clearRect(0, 0, 256, 128);
-      context.fillStyle = "rgba(6, 14, 28, 0.72)";
-      context.fillRect(0, 0, 256, 128);
-      context.strokeStyle = design.color;
-      context.lineWidth = 4;
-      context.strokeRect(6, 6, 244, 116);
-      context.font = billboardFont;
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.shadowColor = design.color;
-      context.shadowBlur = 18;
-      context.fillStyle = design.color;
-      context.fillText(design.title, 128, 50);
-      context.shadowBlur = 8;
-      context.font = '500 20px Rajdhani, "Microsoft YaHei", sans-serif';
-      context.fillText(design.subtitle, 128, 92);
-      context.shadowBlur = 0;
-      context.fillStyle = "rgba(0, 0, 0, 0.35)";
-      for (var line = 0; line < 128; line += 4) context.fillRect(0, line, 256, 1.5);
-      board.texture.needsUpdate = true;
+      LP.drawBillboard(board, index);
     }
     billboard(2.9, 3.9, -4.9, 0.6, 1.3, 0.65, [
       { title: "核心街区", subtitle: "CORE DISTRICT", color: "#7fb4ff" },
@@ -634,18 +581,9 @@
       { title: "冷却正常", subtitle: "COOLANT OK", color: "#9dff8a" }
     ]);
 
+    var FLAG_PALETTE = { pole: 0x8a94a8, poleRoughness: 0.5, poleMetalness: 0.6, clothRoughness: 0.9, clothGlow: 0.25 };
     function flag(x, y, z, color, poleHeight) {
-      var pole = new THREE.Mesh(LP.cylinder(THREE, 0.022, 0.03, poleHeight, 5), new THREE.MeshStandardMaterial({ color: 0x8a94a8, roughness: 0.5, metalness: 0.6 }));
-      pole.position.set(x, y, z);
-      pole.castShadow = true;
-      group.add(pole);
-      var geometry = new THREE.PlaneGeometry(0.72, 0.44, 8, 5);
-      geometry.translate(0.36, 0, 0);
-      var cloth = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: color, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.25) }));
-      cloth.position.set(x, y + poleHeight - 0.26, z);
-      cloth.castShadow = true;
-      group.add(cloth);
-      dynamics.flags.push({ mesh: cloth, base: geometry.attributes.position.array.slice() });
+      dynamics.flags.push(LP.flag(THREE, { group: group }, { x: x, y: y, z: z, color: color, poleHeight: poleHeight }, FLAG_PALETTE));
     }
     flag(-6.8, 3.98, -3.35, 0xffd36a, 1.1);
     flag(-4.2, 3.98, -3.35, 0xffd36a, 1.1);

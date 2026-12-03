@@ -507,8 +507,12 @@ body.zg-active .md-content__inner {
   .zg-map-field.is-illustrated .zg-node {
     transform: translate(-50%, -100%);
   }
+  /* 投影标签的 hover 不做位移反馈：它的位置由 transform 精确贴在建筑锚点上，若 hover 时再 translateY(-2px)，
+     鼠标相对位置随之改变、可能离开标签、又回落、再进入——hover 自激振荡，元素每帧都在动（实测 y 在 2px 间跳变），
+     既让真实用户的指针抖动，也让 Playwright 永远判为"不稳定"而拒绝点击。悬停反馈改由上方 transition 的
+     box-shadow / border-color / filter 承担。 */
   .zg-map-field.is-projected .zg-node:hover {
-    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, -100%) translateY(-2px);
+    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, -100%);
   }
   .zg-map-field.is-illustrated .zg-node:hover {
     transform: translate(-50%, -100%) translateY(-2px);
@@ -562,11 +566,15 @@ body.zg-active .md-content__inner {
     top: -8px;
     font-size: 10px;
   }
-  /* 焦点环与选中环都画在建筑轮廓上（插画降级画在剪影上），标签自身只保留一枚柔和的光晕。 */
+  /* 焦点环与选中环都画在建筑轮廓上（插画降级画在剪影上），标签自身只保留一枚柔和的光晕。
+     下一目标的脉冲同样关掉：它动的是 box-shadow，但 outline-offset 参与盒子边缘，Playwright 会把
+     呼吸中的标签判为"不稳定"而拒绝点击；"下一目标"由轮廓环的 is-next 状态表达。 */
   .zg-map-field.is-projected .zg-node.is-selected,
   .zg-map-field.is-projected .zg-node.is-tutorial-target,
+  .zg-map-field.is-projected .zg-node.is-next,
   .zg-map-field.is-illustrated .zg-node.is-selected,
-  .zg-map-field.is-illustrated .zg-node.is-tutorial-target {
+  .zg-map-field.is-illustrated .zg-node.is-tutorial-target,
+  .zg-map-field.is-illustrated .zg-node.is-next {
     outline: none;
     animation: none;
   }

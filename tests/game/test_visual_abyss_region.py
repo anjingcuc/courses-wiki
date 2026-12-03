@@ -20,7 +20,7 @@ import os
 import re
 from pathlib import Path
 
-from conftest import DELIVERED_DIR, assert_projected_label_is_operable, building_click_point
+from conftest import DELIVERED_DIR, assert_projected_label_is_operable, building_click_point, wait_for_labels_settled
 from test_visual_region import anchors, canvas_point, distance, open_map, region_button, wait_for_stable_anchors, zoom_onto
 from test_visual_projection import ALL_MAINLINE, completed, seed_archive, wait_for_projection
 
@@ -67,6 +67,9 @@ def test_abyss_landmarks_are_grounded_buildings_clickable_in_overview_and_region
     details = details_panel(game_page)
     game_page.locator(f"[data-level-id='{level_id}']").click()
     expect(details.get_by_role("heading", name=HEADINGS[level_id], exact=True)).to_be_visible()
+    # 点击会触发约 450ms 的推近运镜（规格 #61 §5）：运镜途中镜头在动、轮廓环跟着动，不是漂浮漂移。
+    # 先等镜头停稳，再核对"两帧之间环不漂移"——这才是本断言要守的东西。
+    wait_for_labels_settled(game_page)
     ring = ring_of(game_page, level_id)
     points = ring.get_attribute("points")
     game_page.wait_for_timeout(450)

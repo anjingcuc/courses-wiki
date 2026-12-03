@@ -395,7 +395,13 @@
       var screen = this.screen.querySelector(".zg-result");
       var summary = screen && screen.querySelector(".zg-result-summary");
       if (summary && this.lastResult) {
-        summary.parentNode.insertBefore(buildResultPanel(this.lastResult, this.state), summary.nextSibling);
+        var panel = buildResultPanel(this.lastResult, this.state);
+        summary.parentNode.insertBefore(panel, summary.nextSibling);
+        /* 掉落揭示层（光柱、悬浮、品质描边）由反馈模块负责：把结算里的道具对象与去向直接交给它，
+           反馈模块不去读面板文字；反馈模块缺席时面板照常呈现。 */
+        if (this.lastResult.drop && window.ZhiyuFeedback && window.ZhiyuFeedback.revealDrop) {
+          window.ZhiyuFeedback.revealDrop(this, panel, this.lastResult.drop, this.lastResult.dropStatus);
+        }
       }
     });
     Game.after("showShop", function () { appendShop(this.screen.querySelector(".zg-shop"), this); });

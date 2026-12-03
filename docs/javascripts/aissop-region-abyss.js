@@ -59,12 +59,13 @@
   var mix = LP.mix;
   var faces = LP.faces;
 
-  /* ---------- 通用小件 ---------- */
+  /* ---------- 通用小件 ----------
+     杆件、静态管线、警示条纹、灯泡与闪烁、流体管道、雾片、广告牌与旗都是三大区域共用的装配件，住在 aissop-lowpoly.js；
+     这里只绑定暗潮深渊的色板与参数。 */
 
-  /* 两点之间的方截面杆件，登记为可直接 addPart 的零件。 */
+  /* 两点之间的方截面杆件，登记为可直接 addPart 的带色零件。 */
   function strut(THREE, a, b, thickness, color) {
-    var piece = LP.strut(THREE, a, b, thickness);
-    return { geometry: piece.geometry, matrix: piece.matrix, color: color };
+    return LP.strutPart(THREE, a, b, thickness, color);
   }
 
   /* 带任意姿态的零件：几何放在 (x, y, z)，按欧拉角 (rx, ry, rz) 倾斜，可整体缩放。 */
@@ -78,8 +79,7 @@
 
   /* 静态管线（沿 Catmull-Rom 样条的管子）。 */
   function staticPipe(THREE, points, radius) {
-    var curve = new THREE.CatmullRomCurve3(points.map(function (point) { return new THREE.Vector3(point[0], point[1], point[2]); }), false, "catmullrom", 0.2);
-    return new THREE.TubeGeometry(curve, 24, radius || 0.05, 6, false);
+    return LP.pipe(THREE, points, radius);
   }
 
   /* 锯齿折线：自 from 到 to 分 segments 段，每个中间点垂直于走向随机偏移 jitter。 */
@@ -118,22 +118,17 @@
     }
   }
 
-  /* 警示条纹：沿 x 交替铺安全黄与深色小块；coverage 小于 1 时随机缺段（残破）。 */
+  /* 警示条纹：沿 x 交替铺锈黄与深色小块；coverage 小于 1 时随机缺段（残破）。 */
   function hazardStrip(solid, THREE, random, y, z, fromX, toX, coverage) {
-    for (var x = fromX; x < toX; x += 0.44) {
-      if (random && random() > coverage) continue;
-      solid.add(LP.box(THREE, 0.4, 0.02, 0.12), Math.round((x - fromX) / 0.44) % 2 ? P.black : P.hazard, x + 0.2, y, z);
-    }
+    LP.hazardStrip(THREE, solid, { y: y, z: z, fromX: fromX, toX: toX, random: random, coverage: coverage, dark: P.black, light: P.hazard });
   }
 
+  /* 信号灯泡（半径 0.065）与其闪烁：装配件在 aissop-lowpoly.js。 */
   function blinkBulb(THREE, color) {
-    return new THREE.Mesh(LP.cylinder(THREE, 0.065, 0.065, 0.07, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(color) }));
+    return LP.bulb(THREE, color, 0.065);
   }
 
-  function blink(bulb, color, t, phase) {
-    bulb.material.color.setRGB(color[0], color[1], color[2]);
-    if (Math.sin(t * 2.4 + phase) < 0.2) bulb.material.color.multiplyScalar(0.08);
-  }
+  var blink = LP.blink;
 
   /* 车削件的径向扰动：按极角的确定性函数推拉顶点，接缝两侧一致。 */
   function jitterLathe(geometry, amount) {
@@ -1001,13 +996,9 @@
     pulse.repeat.set(6, 1);
     textures.push(pulse);
     var flowMaterials = [];
+    /* 流体管道（装配件在 aissop-lowpoly.js）：深渊色板——暗锈管身、流光按管色，24 段细分；贴图滚动由 update 推动。 */
     function flowPipe(points, color, radius) {
-      var material = new THREE.MeshStandardMaterial({ color: 0x3a2a28, map: pulse, emissive: new THREE.Color(color).multiplyScalar(1.4), emissiveMap: pulse, emissiveIntensity: 1.2, roughness: 0.5, metalness: 0.3, flatShading: true });
-      var tube = new THREE.Mesh(staticPipe(THREE, points, radius), material);
-      tube.castShadow = true;
-      group.add(tube);
-      flowMaterials.push(material);
-      return tube;
+      return LP.flowPipe(THREE, { group: group, materials: flowMaterials }, points, { color: color, radius: radius || 0.05, segments: 24, base: 0x3a2a28, glow: 1.4, intensity: 1.2, roughness: 0.5, texture: pulse });
     }
     flowPipe([[-9.6, T.floor + 0.2, 18.45], [-8.8, T.floor + 0.2, 17.7], [-7.2, T.floor + 0.2, 17.1], [-5.5, T.floor + 0.2, 16.55]], 0xff5a3a, 0.07);
     [[-8.8, 17.7], [-7.2, 17.1]].forEach(function (spot) { solid.add(LP.box(THREE, 0.26, 0.14, 0.26), P.steelDark, spot[0], T.floor, spot[1]); });
@@ -1023,14 +1014,9 @@
 
     /* ---------- 大气：与系统中枢交界的北侧迷雾（北浓南淡）、坑洞上空低垂的浓雾（灰紫丝缕，留出坑底可见的缝隙）、
        东台地薄霾、飘浮灰烬、裂隙余烬、暗云 ---------- */
+    /* 贴地雾片（装配件在 aissop-lowpoly.js）。 */
     function sheet(texture, color, opacity, w, d, x, y, z) {
-      var mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: texture, color: color, transparent: true, opacity: opacity, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      mesh.geometry.rotateX(-Math.PI / 2);
-      mesh.position.set(x, y, z);
-      mesh.renderOrder = 2;
-      group.add(mesh);
-      aoExclude.push(mesh);
-      return mesh;
+      return LP.sheet(THREE, { group: group, aoExclude: aoExclude }, texture, color, opacity, w, d, x, y, z);
     }
     var northMist = mistTexture(THREE, random, "north");
     textures.push(northMist);
@@ -1170,58 +1156,18 @@
     var droneCurve = new THREE.CatmullRomCurve3([[-15, 1.4, 16.5], [-9, 1.8, 17.5], [-2, 1.5, 16.5], [1.5, 1.9, 14.5], [-4, 1.3, 13], [-11, 1.6, 13]].map(function (point) { return new THREE.Vector3(point[0], point[1], point[2]); }), true, "catmullrom", 0.4);
     dynamics.drone = { group: drone, curve: droneCurve, scan: scan };
 
-    var billboardFont = '700 34px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+    /* 广告牌与旗（装配件在 aissop-lowpoly.js）：深渊色板——暗紫画布底、锈色双柱与旗杆、哑光旗面；轮播（含故障抖动 glitch）与飘动由 update 驱动。 */
     function billboard(x, y, z, rotationY, width, height, designs) {
-      var canvas = document.createElement("canvas");
-      canvas.width = 256;
-      canvas.height = 128;
-      var context = canvas.getContext("2d");
-      var texture = new THREE.CanvasTexture(canvas);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      textures.push(texture);
-      var screen = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.6, 1.6) }));
-      screen.rotation.y = rotationY;
-      screen.position.set(x + Math.sin(rotationY) * 0.09, y, z + Math.cos(rotationY) * 0.09);
-      screen.renderOrder = 3;
-      group.add(screen);
-      var frame = new THREE.Mesh(LP.beveledBox(THREE, width + 0.12, height + 0.12, 0.06, 0.02), new THREE.MeshStandardMaterial({ color: 0x2a2428, roughness: 0.6, metalness: 0.5 }));
-      frame.rotation.y = rotationY;
-      frame.position.set(x - Math.sin(rotationY) * 0.04, y - (height + 0.12) / 2, z - Math.cos(rotationY) * 0.04);
-      frame.castShadow = true;
-      group.add(frame);
-      [-0.35, 0.35].forEach(function (offset) {
-        var post = new THREE.Mesh(LP.box(THREE, 0.06, 1.6, 0.06), new THREE.MeshStandardMaterial({ color: P.rust, roughness: 0.7, metalness: 0.4 }));
-        post.rotation.y = rotationY;
-        post.position.set(x - Math.sin(rotationY) * 0.05 + Math.cos(rotationY) * offset, y - height / 2 - 0.8, z - Math.cos(rotationY) * 0.05 - Math.sin(rotationY) * offset);
-        post.castShadow = true;
-        group.add(post);
+      var board = LP.billboard(THREE, { group: group, textures: textures, aoExclude: aoExclude }, {
+        x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, designs: designs,
+        opacity: 0.9, frameColor: 0x2a2428, backdrop: "rgba(16, 6, 10, 0.74)",
+        mount: { kind: "posts", color: P.rust, spread: 0.35, height: 1.6, roughness: 0.7, metalness: 0.4 }
       });
-      aoExclude.push(screen);
-      dynamics.billboards.push({ screen: screen, context: context, texture: texture, designs: designs, index: -1, next: 0, flip: -1, glitch: 0 });
+      board.glitch = 0;
+      dynamics.billboards.push(board);
     }
     function drawBillboard(board, index) {
-      var context = board.context;
-      var design = board.designs[index];
-      context.clearRect(0, 0, 256, 128);
-      context.fillStyle = "rgba(16, 6, 10, 0.74)";
-      context.fillRect(0, 0, 256, 128);
-      context.strokeStyle = design.color;
-      context.lineWidth = 4;
-      context.strokeRect(6, 6, 244, 116);
-      context.font = billboardFont;
-      context.textAlign = "center";
-      context.textBaseline = "middle";
-      context.shadowColor = design.color;
-      context.shadowBlur = 18;
-      context.fillStyle = design.color;
-      context.fillText(design.title, 128, 50);
-      context.shadowBlur = 8;
-      context.font = '500 20px Rajdhani, "Microsoft YaHei", sans-serif';
-      context.fillText(design.subtitle, 128, 92);
-      context.shadowBlur = 0;
-      context.fillStyle = "rgba(0, 0, 0, 0.35)";
-      for (var line = 0; line < 128; line += 4) context.fillRect(0, line, 256, 1.5);
-      board.texture.needsUpdate = true;
+      LP.drawBillboard(board, index);
     }
     billboard(-6.5, T.rim + 1.1, 20.6, 0.3, 1.4, 0.7, [
       { title: "隔离区", subtitle: "QUARANTINE", color: "#9dff8a" },
@@ -1234,18 +1180,9 @@
       { title: "结构失稳", subtitle: "UNSTABLE", color: "#ffffff" }
     ]);
 
+    var FLAG_PALETTE = { pole: 0x6a5a58, poleRoughness: 0.6, poleMetalness: 0.5, clothRoughness: 0.95, clothGlow: 0.2 };
     function flag(x, y, z, color, poleHeight) {
-      var pole = new THREE.Mesh(LP.cylinder(THREE, 0.022, 0.03, poleHeight, 5), new THREE.MeshStandardMaterial({ color: 0x6a5a58, roughness: 0.6, metalness: 0.5 }));
-      pole.position.set(x, y, z);
-      pole.castShadow = true;
-      group.add(pole);
-      var geometry = new THREE.PlaneGeometry(0.72, 0.44, 8, 5);
-      geometry.translate(0.36, 0, 0);
-      var cloth = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: color, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, emissive: new THREE.Color(color).multiplyScalar(0.2) }));
-      cloth.position.set(x, y + poleHeight - 0.26, z);
-      cloth.castShadow = true;
-      group.add(cloth);
-      dynamics.flags.push({ mesh: cloth, base: geometry.attributes.position.array.slice() });
+      dynamics.flags.push(LP.flag(THREE, { group: group }, { x: x, y: y, z: z, color: color, poleHeight: poleHeight }, FLAG_PALETTE));
     }
     flag(-15.0, 0.0, 16.9, 0x8a1a2a, 1.1);
     flag(-3.6, 0.0, 15.9, P.hazard, 1.0);

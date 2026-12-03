@@ -334,3 +334,20 @@ def test_item_drop_reveals_beam_floating_item_and_quality_edge(game_page: Page, 
     reward = game_page.get_by_role("region", name="异常信号", exact=True).locator(".zg-anomaly-reward")
     expect(reward).to_contain_text("获得道具：")
     assert_drop_reveal(game_page, reward, "异常奖励")
+
+
+def test_anomaly_drop_reveal_shows_exactly_the_granted_item(game_page: Page, game_url: str) -> None:
+    """异常奖励的揭示层直接拿掉落结果对象：悬浮道具名就是奖励文字里宣布的道具名（品级写在 data-grade），
+    公开结果行按去向写成「<道具名>已放入库存。」。此前从面板文字反推道具名，而奖励面板上「获得道具：线索卡」
+    后面紧跟着去向说明，整句说明都被当成了道具名（悬浮着「线索卡已放入库存。」）。"""
+    spawn_and_enter(game_page, game_url, kind_index=1, coin_share=False)
+    solve_log(game_page)
+    reward = game_page.get_by_role("region", name="异常信号", exact=True).locator(".zg-anomaly-reward")
+    announced = reward.get_by_text(re.compile(r"^获得道具：")).inner_text()
+    assert announced.startswith("获得道具："), announced
+    name = announced.removeprefix("获得道具：")
+    item = reward.locator(".zg-drop-item")
+    expect(item.locator(".zg-drop-item-name")).to_have_text(name)
+    graded = re.match(r"(I{1,3}) 级", name)
+    expect(item).to_have_attribute("data-grade", graded.group(1) if graded else "")
+    expect(reward.locator(".zg-drop-outcome")).to_have_text(name + "已放入库存。")

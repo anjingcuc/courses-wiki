@@ -454,12 +454,15 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
     assert markers == ["05", "06"]
 
     # 锁定态：九处节点在两种桌面视口都由投影贴在建筑上方、完整露出、可点击，且选中后不被详情面板遮挡。
+    # 点击会触发约 0.45 秒的推近运镜（规格 #61 §5）：运镜途中标签带视差延迟，量位置前先等镜头停稳。
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})
         for level_id in ALL_NODES:
+            # 上一次点击留下的推近运镜可能还在进行：先等它停稳再点下一个，否则 Playwright 判元素不稳定。
+            wait_for_labels_settled(game_page)
             game_page.locator(f"[data-level-id='{level_id}']").click()
+            wait_for_labels_settled(game_page)
             assert_projected_label_is_operable(game_page, level_id, f"锁定态 {width}×{height}")
-
     # 解锁态面板更高（含情报站、试炼与裂隙入口三枚按钮），同样不得遮挡新节点。
     seed_completed_mainline(game_page, game_url, PREDECESSORS + ("boot-gate",))
     game_page.set_viewport_size({"width": 1920, "height": 1080})
@@ -468,11 +471,13 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
         expect(game_page.get_by_role("complementary", name="节点详情", exact=True)).to_contain_text(
             "进入裂隙模式" if level_id == "boot-gate" else "裂隙模式（完成普通试炼后开放）"
         )
+        wait_for_labels_settled(game_page)
         assert_detail_panel_does_not_cover(game_page, level_id, "解锁态 1920×1080")
     # 地图上的历史最高一行在锁定态不出现，解锁后不得被顶排节点盖住。
     best_line = game_page.locator(".zg-map-best")
     expect(best_line).to_contain_text("历史最高")
     best_box = best_line.bounding_box()
+    wait_for_labels_settled(game_page)
     for level_id in ("terminal-rift", "zero-gate", "core-district"):
         node_box = game_page.locator(f"[data-level-id='{level_id}']").bounding_box()
         assert node_box["y"] >= best_box["y"] + best_box["height"], f"{level_id} 盖住了历史最高一行"
@@ -495,6 +500,7 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
         assert not overlaps_panel, f"详情面板盖住了顶栏按钮（{width}×{height}）"
     game_page.set_viewport_size({"width": 1920, "height": 1080})
     game_page.locator("[data-level-id='process-tower']").click()
+    wait_for_labels_settled(game_page)
     game_page.screenshot(path="test-results/t09-system-map-1920.png", full_page=True)
 
     game_page.evaluate("localStorage.clear()")

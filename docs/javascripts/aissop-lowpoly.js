@@ -328,11 +328,23 @@
     return geometry;
   }
 
-  /* 楔形坡道：底面在 y=0，背面（z=0）高 height，向前（+z）降到 0。 */
+  /* 楔形坡道：底面在 y=0，背面（z=0）高 height，向前（+z）降到 0。
+     面按从外侧看逆时针绕序（正面朝外）：T05 实证发现此前的绕序全部朝内，FrontSide 下坡面被背面剔除、只剩翻过来的底面，
+     曙光港区的行坡与自动化工坊的锯齿屋顶因此一直缺坡面；此处反转绕序，形状不变。 */
   function wedge(THREE, width, depth, height) {
     return polyGeometry(THREE, [
       [-width / 2, 0, 0], [width / 2, 0, 0], [-width / 2, 0, depth], [width / 2, 0, depth], [-width / 2, height, 0], [width / 2, height, 0]
-    ], [[0, 1, 5], [0, 5, 4], [4, 5, 3], [4, 3, 2], [0, 4, 2], [1, 3, 5], [0, 2, 3], [0, 3, 1]]);
+    ], [[5, 1, 0], [4, 5, 0], [3, 5, 4], [2, 3, 4], [3, 2, 0], [1, 3, 0], [5, 3, 1], [2, 4, 0]]);
+  }
+
+  /* 一般台体：底面四点与顶面四点均按「自上方看逆时针」给出（可不等高：斜顶、削角），六个面正面朝外。用于石碑、崩落的台块等。 */
+  function frustum(THREE, bottom, top) {
+    var facesList = [[4, 5, 6], [4, 6, 7], [0, 3, 2], [0, 2, 1]];
+    for (var edge = 0; edge < 4; edge += 1) {
+      var next = (edge + 1) % 4;
+      facesList.push([edge, next, next + 4], [edge, next + 4, edge + 4]);
+    }
+    return polyGeometry(THREE, bottom.concat(top), facesList);
   }
 
   /* 人字形屋顶：底面在 y=0，屋脊沿 x 方向。 */
@@ -522,6 +534,7 @@
     faces: faces,
     polyGeometry: polyGeometry,
     wedge: wedge,
+    frustum: frustum,
     gable: gable,
     strut: strut,
     addWindows: addWindows,

@@ -792,6 +792,8 @@
     var Dawn = window.ZhiyuRegionDawn || null;
     /* T04：系统中枢（含支线自动化工坊）由 aissop-region-system.js 程序化建模，与曙光港区共用 aissop-lowpoly.js。 */
     var System = window.ZhiyuRegionSystem || null;
+    /* T05：暗潮深渊（疫区、猎手核心与旧世界档案石碑）由 aissop-region-abyss.js 程序化建模；三大区域自此全部重建，不再有图元岛。 */
+    var Abyss = window.ZhiyuRegionAbyss || null;
 
     var scene = new THREE.Scene();
     var fogColor = Dawn ? Dawn.fogColor : 0x071022;
@@ -853,13 +855,14 @@
     var reduced = !!(this.state && this.state.settings && this.state.settings.reducedMotion) || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var archiveUnlocked = this.isArchiveUnlocked();
 
-    /* ---------- 地标：曙光港区与系统中枢（含支线自动化工坊）由区域模块程序化建模，暗潮深渊暂保持 T02 图元形态 ---------- */
+    /* ---------- 地标：三大区域全部由区域模块程序化建模；buildIsland 只是区域模块缺席时的图元兜底 ---------- */
     var landmarks = [];
-    var regionModules = [Dawn, System].filter(Boolean);
+    var regionModules = [Dawn, System, Abyss].filter(Boolean);
+    var landmarkOptions = { reduced: reduced };
     function buildProceduralLandmark(level) {
       for (var index = 0; index < regionModules.length; index += 1) {
         var module = regionModules[index];
-        if (module.landmarkIds.indexOf(level.id) >= 0) return module.buildLandmark(THREE, level);
+        if (module.landmarkIds.indexOf(level.id) >= 0) return module.buildLandmark(THREE, level, landmarkOptions);
       }
       return null;
     }
@@ -874,7 +877,7 @@
       rock.position.y = -rockHeight / 2;
       rock.castShadow = true;
       group.add(rock);
-      /* 未重建区域（暗潮深渊）暂保持图元形态：颜色向雾色靠拢并压暗，再由区域模块的雾层罩住，避免与港区风格冲突。 */
+      /* 兜底图元：颜色向雾色靠拢并压暗，避免与已重建区域的风格冲突。 */
       var fogTint = new THREE.Color(fogColor);
       var top = new THREE.Mesh(
         new THREE.CylinderGeometry(radius * 0.96, radius, 0.3, 7),
@@ -898,93 +901,16 @@
         structures.push(mesh);
         return mesh;
       }
-      if (level.visual === "foundry") {
-        var foundryBase = structure(new THREE.BoxGeometry(2.2, 0.75, 1.45), 0xb9564c);
-        foundryBase.position.y = 0.55;
-        [-0.65, 0.6].forEach(function (offset, chimneyIndex) {
-          var chimney = structure(new THREE.CylinderGeometry(0.23, 0.3, 2.1 + chimneyIndex * 0.55, 8), 0xff9c66);
-          chimney.position.set(offset, 1.65 + chimneyIndex * 0.25, -0.15);
-        });
-        var pipe = structure(new THREE.TorusGeometry(0.68, 0.13, 8, 28), 0xffd08a);
-        pipe.position.set(0, 1.25, 0.8);
-      } else if (level.visual === "workshop") {
-        var gear = structure(new THREE.TorusGeometry(0.95, 0.22, 6, 12), 0xf472b6);
-        gear.position.y = 1.25;
-        var workshopCore = structure(new THREE.BoxGeometry(0.9, 0.9, 0.9), 0xb987ff);
-        workshopCore.position.y = 1.25;
-        workshopCore.rotation.y = Math.PI / 4;
-      } else if (level.visual === "mirror") {
-        var mirrorCore = structure(new THREE.OctahedronGeometry(1.05), 0x6ee7b7);
-        mirrorCore.position.y = 1.45;
-        var mirrorRing = structure(new THREE.TorusGeometry(1.3, 0.09, 8, 40), 0xb5ffe8);
-        mirrorRing.position.y = 1.45;
-        mirrorRing.rotation.x = Math.PI / 3;
-      } else if (level.visual === "boot") {
-        /* 引导之门：首扇区圆盘托起一道直立的门环与引导核心。 */
-        var platter = structure(new THREE.CylinderGeometry(0.95, 1.05, 0.14, 24), 0xe6f59a);
-        platter.position.y = 0.32;
-        var sector = structure(new THREE.CylinderGeometry(0.5, 0.6, 0.1, 24, 1, false, 0, Math.PI / 3), 0xffffff);
-        sector.position.y = 0.44;
-        var bootRing = structure(new THREE.TorusGeometry(0.82, 0.11, 8, 36), 0xf3f7b5);
-        bootRing.position.y = 1.28;
-        var bootCore = structure(new THREE.OctahedronGeometry(0.3), 0xffffff);
-        bootCore.position.y = 1.28;
-      } else if (level.visual === "tower") {
-        /* 进程高塔：逐层收窄的进程塔身与环绕的线程单元。 */
-        var towerBase = structure(new THREE.BoxGeometry(1.1, 0.9, 1.1), 0xffc9d9);
-        towerBase.position.y = 0.45;
-        var towerMid = structure(new THREE.BoxGeometry(0.8, 1, 0.8), 0x6d7cff);
-        towerMid.position.y = 1.4;
-        var towerTop = structure(new THREE.BoxGeometry(0.5, 0.8, 0.5), 0xffc9d9);
-        towerTop.position.y = 2.3;
-        var spire = structure(new THREE.ConeGeometry(0.18, 0.6, 6), 0xffffff);
-        spire.position.y = 3;
-        [0, 1, 2, 3].forEach(function (threadIndex) {
-          var thread = structure(new THREE.BoxGeometry(0.22, 0.22, 0.22), 0xff6f9f);
-          var angle = threadIndex * Math.PI / 2;
-          thread.position.set(Math.cos(angle) * 0.95, 1.4 + (threadIndex % 2) * 0.3, Math.sin(angle) * 0.95);
-        });
-      } else if (level.visual === "plague") {
-        /* 暗潮疫区：隔离环内三枚孢子囊悬浮于感染基座上方，原创的疫区轮廓。 */
-        var quarantine = structure(new THREE.TorusGeometry(1.5, 0.07, 8, 48), 0xd6ffb0);
-        quarantine.rotation.x = Math.PI / 2;
-        quarantine.position.y = 0.5;
-        var infectionBase = structure(new THREE.CylinderGeometry(1.05, 1.25, 0.35, 9), 0x4a1f7a);
-        infectionBase.position.y = 0.3;
-        [[0, 1.55, 0, 0.46], [-0.75, 1.05, 0.45, 0.32], [0.75, 1.05, 0.45, 0.32]].forEach(function (spore) {
-          var sac = structure(new THREE.SphereGeometry(spore[3], 10, 8), 0x7dff6a);
-          sac.position.set(spore[0], spore[1], spore[2]);
-        });
-        var residue = structure(new THREE.OctahedronGeometry(0.22), 0x3d1a6e);
-        residue.position.set(0, 2.05, 0);
-      } else if (level.visual === "hunter") {
-        /* 猎手核心：三层准星环收束于中央菱形核心，环面朝向互不一致。 */
-        var reticleOuter = structure(new THREE.TorusGeometry(1.45, 0.06, 8, 48), 0xff3d7f);
-        reticleOuter.position.y = 1.5;
-        var reticleInner = structure(new THREE.TorusGeometry(0.95, 0.1, 8, 40), 0xff9eb8);
-        reticleInner.position.y = 1.5;
-        reticleInner.rotation.x = Math.PI / 2.6;
-        var hunterCore = structure(new THREE.OctahedronGeometry(0.55), 0xffffff);
-        hunterCore.position.y = 1.5;
-        var hunterPedestal = structure(new THREE.CylinderGeometry(0.7, 0.95, 0.4, 6), 0x7a0f3f);
-        hunterPedestal.position.y = 0.32;
-        [0, 1, 2, 3].forEach(function (bladeIndex) {
-          var blade = structure(new THREE.BoxGeometry(0.12, 0.5, 0.12), 0xff3d7f);
-          var bladeAngle = bladeIndex * Math.PI / 2;
-          blade.position.set(Math.cos(bladeAngle) * 1.7, 1.5, Math.sin(bladeAngle) * 1.7);
-        });
-      } else if (level.visual === "archive") {
-        /* 旧世界档案：三块错位叠放的刻板与一枚暗淡灯芯。 */
-        var slabBottom = structure(new THREE.BoxGeometry(1.9, 0.22, 0.9), 0xd9a85c);
-        slabBottom.position.y = 0.4;
-        var slabMiddle = structure(new THREE.BoxGeometry(1.6, 0.22, 0.8), 0xb9874a);
-        slabMiddle.position.set(0.12, 0.62, -0.06);
-        slabMiddle.rotation.y = 0.18;
-        var slabTop = structure(new THREE.BoxGeometry(1.3, 0.22, 0.7), 0xf5e3b8);
-        slabTop.position.set(-0.08, 0.84, 0.08);
-        slabTop.rotation.y = -0.12;
-        var archiveLamp = structure(new THREE.OctahedronGeometry(0.2), 0xffe9a8);
-        archiveLamp.position.y = 1.35;
+      /* 兜底图元：按地标类型给一枚带环的图腾（T05 起三大区域都有程序化建筑，这些分支只在区域模块缺席时出现）。 */
+      var fallbackCore = structure(new THREE.OctahedronGeometry(0.7), level.visual === "plague" ? 0x7dff6a : level.visual === "hunter" ? 0xff9eb8 : level.visual === "archive" ? 0xf5e3b8 : 0xffffff);
+      fallbackCore.position.y = 1.3;
+      var fallbackRing = structure(new THREE.TorusGeometry(1.2, 0.08, 8, 32));
+      fallbackRing.position.y = 1.3;
+      fallbackRing.rotation.x = Math.PI / 3;
+      var fallbackSpires = level.visual === "tower" ? 4 : level.visual === "plague" ? 3 : 0;
+      for (var spireIndex = 0; spireIndex < fallbackSpires; spireIndex += 1) {
+        var spireAngle = spireIndex * Math.PI * 2 / fallbackSpires;
+        structure(new THREE.BoxGeometry(0.2, 0.5 + spireIndex * 0.1, 0.2), color).position.set(Math.cos(spireAngle) * 0.95, 1.2 + (spireIndex % 2) * 0.3, Math.sin(spireAngle) * 0.95);
       }
       /* 地标包围盒（组局部坐标）= 岛面顶盘 + 顶盘之上的建筑：轮廓环、标签锚点与徽记位置都由它派生。 */
       var hullBox = new THREE.Box3();
@@ -1020,7 +946,8 @@
       var item = buildProceduralLandmark(level);
       if (!item) item = buildIsland(level, 2.15, 2.8 + index * 0.2);
       item.phase = index * 0.9;
-      /* 旧世界档案在全部主线完成前完全隐藏（迷雾遮蔽由后续地形票实现）：不为它另建第二套场景。 */
+      /* 旧世界档案在全部主线完成前完全隐藏：不为它另建第二套场景。石碑所在处的迷雾穹罩由暗潮深渊区域模块产出，
+         解锁后挂载时迷雾散去、全息铭文淡入（区域与地标的 update 驱动，减少动态效果下直接呈现终态）。 */
       item.group.visible = level.kind !== "archive" || archiveUnlocked;
       item.group.position.set(level.scene.x, 0, level.scene.z);
       scene.add(item.group);
@@ -1035,12 +962,13 @@
       landmarks.push(item);
     });
     var islands = landmarks;
-    /* 区域地貌：曙光港区与系统中枢各自由区域模块产出，每帧依次 update，环境光遮蔽时各自隐藏雾层与特效。 */
-    var regions = regionModules.map(function (module) { return module.build(THREE, { tier: tier }); });
+    /* 区域地貌：三大区域各自由区域模块产出，每帧依次 update，环境光遮蔽时各自隐藏雾层与特效。
+       渲染档位、减少动态效果与档案解锁状态一并交给区域：暗潮深渊据此决定迷雾穹罩是静止笼罩、散开还是直接散尽。 */
+    var regions = regionModules.map(function (module) { return module.build(THREE, { tier: tier, reduced: reduced, archiveUnlocked: archiveUnlocked }); });
     regions.forEach(function (entry) { scene.add(entry.group); });
 
-    /* 主线路径：自港区东端沿系统中枢基座南侧的甲板引向暗潮深渊的后续地标（港区内部由发光道路承担连接）。
-       系统中枢的地标各有基座，路径若穿过建筑会割裂画面，改走基座南侧的甲板面。 */
+    /* 主线路径：自港区东端沿系统中枢基座南侧的甲板，经暗潮深渊西北的坍塌坡道下到坑底，沿断裂的道路经过疫区、通到反应堆脚下
+       （港区内部由发光道路承担连接；系统中枢的地标各有基座，路径若穿过建筑会割裂画面，改走基座南侧的甲板面）。 */
     var routePoints = [
       new THREE.Vector3(10.6, 0.35, 0.1),
       new THREE.Vector3(12.8, -0.45, 5.6),
@@ -1048,11 +976,15 @@
       new THREE.Vector3(0.5, -0.45, 7.0),
       new THREE.Vector3(-7.5, -0.45, 7.2),
       new THREE.Vector3(-13.8, -0.45, 7.3),
-      new THREE.Vector3(-14.8, 0.2, 10.5)
-    ].concat(["plague-zone", "hunter-core"].map(function (levelId) {
-      var point = window.ZhiyuCampaign.get(levelId).scene;
-      return new THREE.Vector3(point.x, 0.35, point.z);
-    }));
+      new THREE.Vector3(-14.8, 0.2, 10.5),
+      new THREE.Vector3(-16.0, -1.55, 12.0),
+      new THREE.Vector3(-16.1, -1.78, 13.4),
+      new THREE.Vector3(-15.5, -1.78, 16.6),
+      new THREE.Vector3(-12.0, -1.78, 18.15),
+      new THREE.Vector3(-9.6, -1.78, 18.05),
+      new THREE.Vector3(-7.2, -1.78, 17.55),
+      new THREE.Vector3(-5.5, -1.78, 17.0)
+    ];
     var route = new THREE.CatmullRomCurve3(routePoints);
     scene.add(new THREE.Mesh(
       new THREE.TubeGeometry(route, 64, 0.07, 5, false),
@@ -1071,7 +1003,7 @@
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.setSize(width, height);
     composer.addPass(new api.RenderPass(scene, camera));
-    var bloomPass = new api.UnrealBloomPass(new THREE.Vector2(width, height), 0.2, 0.25, 1.2);
+    var bloomPass = new api.UnrealBloomPass(new THREE.Vector2(width, height), 0.2, 0.25, 50);
     composer.addPass(bloomPass);
     var saoPass = null;
     if (tier !== "low") {

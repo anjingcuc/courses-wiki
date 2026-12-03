@@ -169,4 +169,5 @@ extra_javascript:
   - javascripts/aissop-lowpoly.js
   - javascripts/aissop-region-dawn.js
   - javascripts/aissop-region-system.js
+  - javascripts/aissop-region-abyss.js
   - javascripts/aissop-game.js

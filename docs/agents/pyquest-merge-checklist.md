@@ -195,20 +195,22 @@ uv run mkdocs build && uv run pytest tests/pyquest -m pyquest --browser chromium
 - 不要手改 `uv.lock`（§2.6）。
 - 不要在合并里把 `three.min.js` 的删除「顺手接受」——我方地图与对象空间都靠它（§2.7）。
 
-## 6. v2 性能实测（#84 A3，GDD §6 预算）
+## 6. v2 性能实测（#84 A3，GDD §6 预算；t37 真实透视相机后复测）
 
 机位：1920×1080 视口、高配档（`?pq-tier=high`）、`everything_done_archive` 夹具、手绘材质与云层到位后；每机位等镜头与地区光色落定、fps 窗口（0.5 s）刷新后读 `PyQuestMap3D.state()`。
 机器：本机 headless Chromium（**软件光栅化**，无 GPU）——`fps` 只记录不断言，不代表集成显卡；其余口径与 `test_11 / test_28 / test_33` 的预算断言一致。复现：`uv run pytest tests/pyquest/test_34_v2_acceptance.py -k perf -s`，JSON 落 `test-results/perf/v2-perf.json`。
+
+> **t37 复测（相机改为真实透视，Spec c1）**：渲染预算不变——draw call **24**、贴图 **5.70 MB**（13 张）、pixelRatio 1、阴影贴图 2048，四个机位数字与下表相同；新增首屏时间见下。魔导塔机位改为落在塔的邻居节点 W09（透视下近端放大，落在 W11 时塔身出画）。
 
 | 机位 | draw call（< 300） | 贴图显存（≤ 6 MB） | pixelRatio | 画布 | 阴影贴图 | 道具 | 鸟 | 地区光色 | 记录 fps |
 |---|---|---|---|---|---|---|---|---|---|
 | 细节 · 营地（W01） | **24** | **5.70 MB**（13 张：7 张手绘材质 + 云层 512×256 + 渐变 / 法线缓冲等） | 1 | 1600×900（舞台 1600×900 CSS px，DPR 1） | 2048 | 445（共享 350 + 地标 8 + 底垫 16 + 桥 3 + …） | 26（高配档） | camp | 10 |
 | 总览 | 24 | 5.70 MB | 1 | 1600×900 | 2048 | 445 | 26 | neutral | 10 |
-| 细节 · 魔导塔（W11） | 24 | 5.70 MB | 1 | 1600×900 | 2048 | 445 | 26 | spire | 10 |
+| 细节 · 魔导塔（W09） | 24 | 5.70 MB | 1 | 1600×900 | 2048 | 445 | 26 | spire | 10 |
 | 细节 · 龙巢（W14） | 24 | 5.70 MB | 1 | 1600×900 | 2048 | 445 | 26 | lair | 10 |
 
-- **结论**：draw call 24 ≪ 300、贴图 5.70 MB ≤ 6 MB，四个机位数字相同——道具全部走实例化 / 合批（共享 350 件 + 8 地标 + 16 底垫 + 3 桥 + 接触阴影 / 光池 / 粒子 / 鸟各一批），换机位不增减批次；pixelRatio 1 是因为舞台 CSS 尺寸就是 1600×900、设备 DPR = 1（高配档上限 1.5 在 DPR 2 的屏幕上才生效）。
-- **fps 10 的解释**：软件光栅化下 1600×900 的卡通光照 + 阴影 + 描边后处理只能跑到 ~10 fps，这是 CI 机器的下限，不是 GDD「集成显卡 1080p 60fps」的测量；真正的集成显卡数字需要在有 GPU 的机器上用 `PyQuestMap3D.state().fps` 现场读（同一命令、不加 `?pq-tier=high` 也行）。
+- **首屏时间（GDD §6「首屏 < 3 s」，t37 新增记录，`state().firstFrameMs` = 导航开始 → 第一帧地形）**：本机本地静态服务、软件光栅化——导航开始 → 第一帧地形 **1610 ms**（含测试自己的重载与等网络空闲）；回主菜单再「继续游戏」→ 第一帧地形 **726 ms**（玩家点开地图到看见大陆的等待，更接近真实首屏；three.min.js 已在缓存里，这段是场景构建——高度图、道具合批、贴图上传——加首帧的阴影贴图）。只记录不断言：本地开发环境，不代表用户的加载时间；真机验收时在同一位置读 `PyQuestMap3D.state().firstFrameMs`。
+- **fps 的口径**：软件光栅化下 1600×900 的卡通光照 + 阴影 + 描边后处理只能跑到 ~10 fps——**软件光栅下 fps 只记录不断言；集成显卡 1080p 60 fps 由用户在真机上验收**（`PyQuestMap3D.state().fps` 现场读，不加 `?pq-tier=high` 即可）。
 - 低配档（390px 或 GPU 等级低）：`test_33` 已钉 pixelRatio 1、云层 256×128、无鸟；本文不重复。
 
 ## 7. v2 收口记录（#84）
@@ -261,3 +263,16 @@ uv run mkdocs build && uv run pytest tests/pyquest -m pyquest --browser chromium
 | `uv run python sync-week-map.py --check` | OK：5 类消费点与 week-map.json 一致，无漂移 |
 | `uv run python linkcheck.py` | 5375 条链接引用，3 条既有误报（reveal notes-server ×2、innovation-report/ 为 CI 生成目录） |
 | `uv run pytest tests/pyquest -q`（全量，390 条） | **389 通过 + 1 跳过**（Pyodide 在线用例，CDN 不可达），49 分 42 秒——提交后 `git merge feature/python-game`（已是最新）→ 重新 build → 全量重跑的那一次。此前一轮在隔壁会话同时活动、机器不静默时有 1 条失败 + 1 条 teardown 错误（`test_18_rift` 的 `native-base64.css` 本地静态服务连接被重置、`test_29` 重置后立刻读令牌透明度读到过渡中途态），两条单独复跑均通过（19 s）且最终全量重跑全绿——是负载瞬态，不是产品缺陷 |
+
+### 7.7 t37 两轴复审修复（2026-12-03，分支 `feature/python-game-t37`）
+
+Spec（c1 真实透视相机 / a1 SVG 降级按实现改写 / a3 点击节点先飞后开面板 / a4 字体预算 / c2 性能口径）与 Standards（硬 2 & 3 token、死代码、死资产、文案）两类共九项，提交序列：`23d4c3d`（map3d 透视相机 / 取景 / 雪帽 / 菲涅尔）→ `25560f6`（map.js 节点投影 / 先飞后面板 / SVG 浮雕打磨）→ `592677d`（删除 continent.webp 与 make_base_map.py）→ `a7d46d4`（死代码与重复代码）→ `141a2ff`（RAG 语料措辞 + 禁用文案 lint）→ `02b9522`（token）→ 本提交（文档 + 拼图 + 加载器 VER 23）。
+
+| 检查 | 结果 |
+|---|---|
+| `uv run mkdocs build` | 零 ERROR（WARNING 为既有 LFS 指针 / 旧链接） |
+| `git merge feature/python-game` | Already up to date（集成分支自 6a4d93d 未动）→ 重新 build → 全量重跑 |
+| `uv run pytest tests/pyquest -q`（全量，395 条） | **393 通过 + 2 跳过**（两条都因 cdn.jsdelivr.net 不可达：Pyodide 在线用例与 pyv2 运行场换肤），55 分 49 秒（软件光栅、本机） |
+| `git diff --cached --name-only --diff-filter=D` | 只有 `docs/pyquest/assets/map/continent.webp`、`scripts/pyquest/make_base_map.py`（有意删除） |
+
+与工单不同的做法（已核实原因）：魔导塔的「淡青半透明圆盘」不是精灵而是孤峰峰顶的雪帽（全大陆唯一高过 335–355 固定雪线的地形，经魔导塔冷色光色染成圆盘）——修法是雪改为北境山脊雪原（雪线随纬度抬到 430、叠噪声），孤峰无雪，`test_11` 按地标周围窗口采样淡青色族 ≤ 1%（修复前 14.6%）；`native-objects.js` 的 WebGL 探测与 `MAX_PIXEL_RATIO` 保留（前者避免无 WebGL 时白下载 600 KB，后者是在用的像素比上限），只删了重复的 three.min.js 注入兜底；`map3d.js` 的 `setBaseTexture / resetBaseTexture` 垫片随底图一起删除（唯一调用方 art.js 已删）。

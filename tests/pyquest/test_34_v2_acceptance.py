@@ -393,10 +393,27 @@ def test_perf_measurements_at_1080p_high_tier_stay_within_gdd_budget(pyquest_pag
     assert report["detail"]["light"] == "camp"
     page.get_by_role("button", name="总览", exact=True).click()
     sample("overview")
-    sample("spire", "w11")
+    sample("spire", "w09")  # 真实透视下近端放大：落在 W11 时塔身出画，改落塔的邻居 W09
     assert report["spire"]["light"] == "spire"
     sample("lair", "w14")
     assert report["lair"]["light"] == "lair"
+
+    # 首屏时间（GDD §6「首屏 < 3 s」，合并清单 §6 记录）：本机 headless Chromium、本地静态服务——
+    # (a) 导航开始 → 第一帧地形（state().firstFrameMs，performance.now() 原点 = 导航开始，含测试自己的重载 / 等网络空闲）；
+    # (b) 回主菜单再「继续游戏」→ 第一帧地形（玩家点开地图到看见大陆的等待，更接近真实首屏）。
+    # 只记录不断言：机器与网络都是本地开发环境，不代表用户的加载时间。
+    s_first = page.evaluate("PyQuestMap3D.state().firstFrameMs")
+    page.evaluate("PyQuestGame.active.showMenu()")
+    page.wait_for_function("PyQuestMap3D.active === false")
+    t_click = page.evaluate("performance.now()")
+    menu(page, "继续游戏").click()
+    page.wait_for_function("PyQuestMap3D.active === true && PyQuestMap3D.state().firstFrameMs !== null")
+    first_frame = page.evaluate("PyQuestMap3D.state().firstFrameMs")
+    report["firstScreen"] = {
+        "navigationStartToFirstTerrainFrameMs": s_first,
+        "continueClickToFirstTerrainFrameMs": round(first_frame - t_click),
+        "note": "local headless Chromium on software raster; recorded only (GDD §6 首屏 < 3 s 待真机验收)",
+    }
     (PERF / "v2-perf.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     print("\nperf:", json.dumps(report, ensure_ascii=False))
 
@@ -533,14 +550,19 @@ def test_a11y_sweep_over_every_v2_screen(pyquest_page: Page, pyquest_url: str, w
 # ---------------------------------------------------------------- A5：禁用文案扫描（v2 资产与原生演示）
 
 
+# 禁用文案（AGENTS.md「内容原则」：课程安排由教师线下口述）：test_20 的三条 + t37 补的四条——原生演示的语料曾照搬原件的
+# 课堂检测 / 抽问方式（native-rag.js 语料块 #2）。「答辩」单独出现是合法的课程话题（答辩三问 / 项目答辩），只禁「答辩提问」这一考核方式短语
+FORBIDDEN_V2 = FORBIDDEN + ("纸面小测", "抽查", "答辩提问", "评分")
+
+
 def test_no_grading_policy_wording_in_v2_assets_and_native_demos() -> None:
     """v2 新增的资产清单（docs/pyquest/assets/**）、原生演示脚本与样式、动效 / 地图渲染模块、挂载页与构建产物都不出现
-    「成绩构成 / 评分比例 / 考核方式」（AGENTS.md「内容原则」：课程安排由教师线下口述）。"""
+    「成绩构成 / 评分比例 / 考核方式」，也不出现「纸面小测 / 抽查 / 答辩提问 / 评分」这类课堂检测与抽问方式的措辞。"""
     paths = [p for p in (ROOT / "docs/pyquest").rglob("*") if p.is_file() and p.suffix in {".json", ".md", ".html", ".svg", ".js", ".css", ".txt"}]
     paths += list((ROOT / "docs/javascripts/pyquest").glob("*.js")) + list((ROOT / "docs/stylesheets/pyquest").glob("*.css"))
     paths += [ROOT / "docs/javascripts/pyquest-loader.js", ROOT / "docs/pyquest.md"]
     paths += [p for p in (SITE / "pyquest").rglob("*") if p.is_file() and p.suffix in {".html", ".json", ".svg", ".js", ".css", ".xml", ".txt"}]
-    hits = [f"{path.relative_to(ROOT)}: {word}" for path in paths for word in FORBIDDEN if word in path.read_text(encoding="utf-8", errors="replace")]
+    hits = [f"{path.relative_to(ROOT)}: {word}" for path in paths for word in FORBIDDEN_V2 if word in path.read_text(encoding="utf-8", errors="replace")]
     assert not hits, "\n".join(hits)
 
 

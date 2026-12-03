@@ -71,6 +71,7 @@ PROBE = r"""
     return list;
   };
   P.register = (ctx) => { P.contexts.push(ctx); idOf(ctx.destination); };
+  const moduleBuffers = new WeakSet(); // 只统计模块经 createBuffer 生成的噪声缓冲，不含渲染结果
   for (const name of ["AudioContext", "webkitAudioContext"]) {
     const Native = window[name];
     if (!Native) continue;
@@ -80,11 +81,12 @@ PROBE = r"""
   }
   for (const C of [window.AudioContext, window.webkitAudioContext, window.OfflineAudioContext, window.webkitOfflineAudioContext]) {
     if (!C) continue;
-    for (const method of ["createOscillator", "createBufferSource", "createGain", "createBiquadFilter", "createDynamicsCompressor"]) {
+    for (const method of ["createOscillator", "createBufferSource", "createGain", "createBiquadFilter", "createDynamicsCompressor", "createBuffer"]) {
       const original = C.prototype[method];
       C.prototype[method] = function (...args) {
         const node = original.apply(this, args);
         if (method === "createOscillator" || method === "createBufferSource") P.count += 1;
+        else if (method === "createBuffer") moduleBuffers.add(node);
         idOf(node);
         return node;
       };
@@ -132,7 +134,7 @@ PROBE = r"""
   const getChannelData = AB.getChannelData;
   AB.getChannelData = function (i) {
     const data = getChannelData.call(this, i);
-    P.buffers.push(data);
+    if (moduleBuffers.has(this)) P.buffers.push(data);
     return data;
   };
   const AN = AudioNode.prototype;

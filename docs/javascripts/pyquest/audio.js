@@ -341,7 +341,7 @@
       if (onBeat && (beat === 0 || beat === 2)) kick(bus.perc, t);              // 第 1、3 拍
       if (onBeat && (beat === 1 || beat === 3)) woodblock(bus.perc, t);         // 第 2、4 拍
       if (onBeat && (beat === 0 || beat === 2)) bassNote(bus.bass, t, chord(bar).root, beat === 0 ? 1 : 0.8);
-      if (e === 0) padChord(bus.pad, t, chord(bar).tones, 0.06, 1200);          // 每小节换一次和弦
+      if (e === 0) padChord(bus.pad, t, chord(bar).tones, 0.09, 1200);          // 每小节换一次和弦
       for (var i = 0; i < MELODY.length; i++) {
         var n = MELODY[i];
         if (n.e !== loop) continue;
@@ -595,21 +595,27 @@
       gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(0.07, now + 1.5);
       lp.connect(gain); gain.connect(out);
       var voices = [], lastBar = null;
+      function barAt(t) { return Math.floor(Math.max(0, clock.eighthAt(t + 0.02)) / 8); }
+      function retune(t, bar, glide) {
+        chord(bar).tones.forEach(function (f, i) {
+          [voices[i * 2], voices[i * 2 + 1]].forEach(function (osc) {
+            if (glide) osc.frequency.setTargetAtTime(f * 2, t, 0.08); else osc.frequency.setValueAtTime(f * 2, t);
+          });
+        });
+      }
       for (var i = 0; i < 6; i++) {
         var osc = ctx.createOscillator(); osc.type = i % 2 === 0 ? "triangle" : "sawtooth"; osc.detune.value = i % 2 === 0 ? -4 : 4;
-        osc.connect(lp); osc.start(now); voices.push(osc);
+        osc.connect(lp); voices.push(osc);
       }
+      if (clock) { lastBar = barAt(now); retune(now, lastBar, false); } // 起声前就对准当前小节的和弦
+      voices.forEach(function (osc) { osc.start(now); });
       return {
         sources: voices,
         tick: function (t, c) {
           if (!c) return;
-          var bar = Math.floor(Math.max(0, c.eighthAt(t + 0.02)) / 8);
+          var bar = barAt(t);
           if (bar === lastBar) return;
-          var tones = chord(bar).tones, first = lastBar === null;
-          voices.forEach(function (osc, i) {
-            var f = tones[Math.floor(i / 2)] * 2;
-            if (first) osc.frequency.setValueAtTime(f, t); else osc.frequency.setTargetAtTime(f, t, 0.08);
-          });
+          retune(t, bar, true);
           lastBar = bar;
         },
       };

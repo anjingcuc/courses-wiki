@@ -60,6 +60,8 @@ def test_local_2_5d_map_and_webgl_fallback_fit_desktop_viewports(game_page: Page
 
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})
+        # 投影贴附在尺寸变化后的下一帧由 ResizeObserver 重算；等一帧再核对，否则读到的是上一视口的位置。
+        game_page.wait_for_timeout(600)
         # 标签由三维投影贴在建筑上方：完整露出且可点击，而不是钉在某个网格百分比上。
         assert_projected_label_is_operable(game_page, "terminal-rift", f"{width}×{height}")
 

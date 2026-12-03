@@ -352,9 +352,56 @@ def assert_projected_label_is_operable(page: Page, level_id: str, label: str = "
     assert_label_is_clickable(page, level_id, label)
 
 
+# 由 building_click_point 注入：试探点落在画布上才点击。
+CLICKABLE_JS = """
+([x, y]) => {
+  const canvas = document.querySelector("canvas.zg-map-canvas");
+  if (!canvas) return false;
+  const hit = document.elementFromPoint(x, y);
+  return hit === canvas;
+}
+"""
+
+
 def building_click_point(page: Page, level_id: str) -> dict:
-    """建筑本身的可见点（页面坐标）：地标轮廓环右下方的岛面前缘——前排高塔会遮住后排建筑的主体，只有岛面前缘稳定可见。"""
+    """建筑本身的可见点（页面坐标）：在轮廓环内按「中上部优先」的候选位置试探，返回第一个落在画布上、
+    点击后打开该地标自己详情的点。等轴视角下右前方（z 更大）的地标总在画面前排：T03 时只有岛面前缘稳定可见；
+    T04 重建后的系统中枢是 4–5 层的工业建筑，前排高塔盖住了后排曙光港区建筑的基座与前缘，而前排的名称标签
+    又盖住了后排建筑的中部——没有一组固定的比例对全部地标成立，所以改为用玩家真实点击逐点核实。
+    候选不写死像素，只按环盒子的比例取点；详情面板开合会让区域视图重新取景，每次试探都重读环盒子。"""
     ring = page.locator(f".zg-focus-ring[data-ring-level='{level_id}']")
     box = ring.bounding_box()
     assert box is not None and box["width"] > 0 and box["height"] > 0, f"{level_id} 没有地标轮廓环"
-    return {"x": box["x"] + box["width"] * 0.65, "y": box["y"] + box["height"] * 0.75}
+    label = page.locator(f"[data-level-id='{level_id}']")
+    heading = label.locator(".zg-node-name").inner_text().strip()
+    details = page.get_by_role("complementary", name="节点详情", exact=True)
+    wanted = details.get_by_role("heading", name=heading, exact=True)
+    candidates = ((0.5, 0.3), (0.5, 0.45), (0.6, 0.5), (0.4, 0.5), (0.5, 0.6), (0.35, 0.4), (0.65, 0.4), (0.3, 0.65), (0.7, 0.65), (0.5, 0.7), (0.5, 0.2), (0.5, 0.8))
+    for _round in range(3):
+        verified = None
+        for fx, fy in candidates:
+            box = ring.bounding_box()
+            assert box is not None, f"{level_id} 的地标轮廓环消失"
+            point = {"x": box["x"] + box["width"] * fx, "y": box["y"] + box["height"] * fy}
+            if not page.evaluate(CLICKABLE_JS, [point["x"], point["y"]]):
+                continue
+            page.mouse.click(point["x"], point["y"])
+            try:
+                wanted.wait_for(state="visible", timeout=1500)
+            except Exception:  # noqa: BLE001 - 试探失败（点到别的建筑或空处）就换下一个候选
+                if details.count():
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(700)
+                continue
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(700)
+            after = ring.bounding_box()
+            verified = point
+            # 区域视图里详情面板的开合会让镜头重新取景：第一次试探把滚轮放大的机位复位了，返回的点已失效，
+            # 复位后的机位在开合一整轮后保持不变——再按同一候选核一轮，拿稳定机位下的点。
+            if after and abs(after["x"] - box["x"]) < 1 and abs(after["y"] - box["y"]) < 1 and abs(after["width"] - box["width"]) < 1:
+                return verified
+            break
+        if verified is None:
+            pytest.fail(f"{level_id} 的建筑在轮廓环内找不到可见可点击的点")
+    pytest.fail(f"{level_id} 的建筑点击后镜头持续移动，找不到稳定的可见点")

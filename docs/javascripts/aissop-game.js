@@ -790,6 +790,8 @@
     var tier = /swiftshader|llvmpipe|software|mesa offscreen/i.test(rendererName) ? "low" : "high";
     canvas.setAttribute("data-render-tier", tier);
     var Dawn = window.ZhiyuRegionDawn || null;
+    /* T04：系统中枢（含支线自动化工坊）由 aissop-region-system.js 程序化建模，与曙光港区共用 aissop-lowpoly.js。 */
+    var System = window.ZhiyuRegionSystem || null;
 
     var scene = new THREE.Scene();
     var fogColor = Dawn ? Dawn.fogColor : 0x071022;
@@ -851,8 +853,16 @@
     var reduced = !!(this.state && this.state.settings && this.state.settings.reducedMotion) || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var archiveUnlocked = this.isArchiveUnlocked();
 
-    /* ---------- 地标：曙光港区四座由区域模块程序化建模，其余暂保持 T02 图元形态（由雾层淡出，见区域模块） ---------- */
+    /* ---------- 地标：曙光港区与系统中枢（含支线自动化工坊）由区域模块程序化建模，暗潮深渊暂保持 T02 图元形态 ---------- */
     var landmarks = [];
+    var regionModules = [Dawn, System].filter(Boolean);
+    function buildProceduralLandmark(level) {
+      for (var index = 0; index < regionModules.length; index += 1) {
+        var module = regionModules[index];
+        if (module.landmarkIds.indexOf(level.id) >= 0) return module.buildLandmark(THREE, level);
+      }
+      return null;
+    }
     function buildIsland(level, radius, rockHeight) {
       var group = new THREE.Group();
       var color = level.scene.color;
@@ -864,7 +874,7 @@
       rock.position.y = -rockHeight / 2;
       rock.castShadow = true;
       group.add(rock);
-      /* 未重建区域（系统中枢、暗潮深渊）暂保持图元形态：颜色向雾色靠拢并压暗，再由区域模块的雾层罩住，避免与港区风格冲突。 */
+      /* 未重建区域（暗潮深渊）暂保持图元形态：颜色向雾色靠拢并压暗，再由区域模块的雾层罩住，避免与港区风格冲突。 */
       var fogTint = new THREE.Color(fogColor);
       var top = new THREE.Mesh(
         new THREE.CylinderGeometry(radius * 0.96, radius, 0.3, 7),
@@ -1007,27 +1017,39 @@
     var frameShift = new THREE.Vector3();
     window.ZhiyuCampaign.nodeOrder.forEach(function (levelId, index) {
       var level = window.ZhiyuCampaign.get(levelId);
-      var item = Dawn && Dawn.landmarkIds.indexOf(levelId) >= 0 ? Dawn.buildLandmark(THREE, level) : null;
+      var item = buildProceduralLandmark(level);
       if (!item) item = buildIsland(level, 2.15, 2.8 + index * 0.2);
       item.phase = index * 0.9;
       /* 旧世界档案在全部主线完成前完全隐藏（迷雾遮蔽由后续地形票实现）：不为它另建第二套场景。 */
       item.group.visible = level.kind !== "archive" || archiveUnlocked;
       item.group.position.set(level.scene.x, 0, level.scene.z);
       scene.add(item.group);
-      /* 取景用的静止包围盒：浮岛漂浮只改 position.y，取景按静止姿态算，运镜回总览时标签落在同一位置。 */
+      /* 取景用的静止包围盒（地标局部坐标）：浮岛漂浮只改 position.y，取景按静止姿态算，运镜回总览时标签落在同一位置。
+         程序化地标的取景盒由区域模块按建筑本体给出（不含光柱、烟羽等特效，已是局部坐标）；图元地标按整组算后平移回局部。 */
       item.group.updateMatrixWorld(true);
-      item.frameBox = new THREE.Box3().setFromObject(item.group);
-      frameShift.set(-level.scene.x, 0, -level.scene.z);
-      item.frameBox.translate(frameShift);
+      if (!item.frameBox) {
+        item.frameBox = new THREE.Box3().setFromObject(item.group);
+        frameShift.set(-level.scene.x, 0, -level.scene.z);
+        item.frameBox.translate(frameShift);
+      }
       landmarks.push(item);
     });
     var islands = landmarks;
-    var region = Dawn ? Dawn.build(THREE, { tier: tier }) : null;
-    if (region) scene.add(region.group);
+    /* 区域地貌：曙光港区与系统中枢各自由区域模块产出，每帧依次 update，环境光遮蔽时各自隐藏雾层与特效。 */
+    var regions = regionModules.map(function (module) { return module.build(THREE, { tier: tier }); });
+    regions.forEach(function (entry) { scene.add(entry.group); });
 
-    /* 主线路径：自港区东端引向系统中枢与暗潮深渊的后续地标（港区内部由发光道路承担连接）。 */
-    var routeIds = ["pipeline-foundry", "mirror-isle", "boot-gate", "process-tower", "plague-zone", "hunter-core"];
-    var routePoints = [new THREE.Vector3(10.6, 0.35, 0.1)].concat(routeIds.map(function (levelId) {
+    /* 主线路径：自港区东端沿系统中枢基座南侧的甲板引向暗潮深渊的后续地标（港区内部由发光道路承担连接）。
+       系统中枢的地标各有基座，路径若穿过建筑会割裂画面，改走基座南侧的甲板面。 */
+    var routePoints = [
+      new THREE.Vector3(10.6, 0.35, 0.1),
+      new THREE.Vector3(12.8, -0.45, 5.6),
+      new THREE.Vector3(7.0, -0.45, 6.9),
+      new THREE.Vector3(0.5, -0.45, 7.0),
+      new THREE.Vector3(-7.5, -0.45, 7.2),
+      new THREE.Vector3(-13.8, -0.45, 7.3),
+      new THREE.Vector3(-14.8, 0.2, 10.5)
+    ].concat(["plague-zone", "hunter-core"].map(function (levelId) {
       var point = window.ZhiyuCampaign.get(levelId).scene;
       return new THREE.Vector3(point.x, 0.35, point.z);
     }));
@@ -1057,8 +1079,10 @@
       saoPass.kernelRadius = 6;
       saoPass.minDistance = 0.002;
       saoPass.maxDistance = 0.06;
-      /* 环境光遮蔽只按不透明几何计算：雾层、光柱、广告牌与粒子在深度/法线 pass 中临时隐藏。 */
-      var saoExclude = region ? region.aoExclude : [];
+      /* 环境光遮蔽只按不透明几何计算：雾层、光柱、广告牌、粒子与地标特效（全息屏、火星、推进器喷焰）在深度/法线 pass 中临时隐藏。 */
+      var saoExclude = [];
+      regions.forEach(function (entry) { saoExclude = saoExclude.concat(entry.aoExclude); });
+      landmarks.forEach(function (item) { if (item.aoExclude) saoExclude = saoExclude.concat(item.aoExclude); });
       var saoRender = saoPass.render.bind(saoPass);
       saoPass.render = function (rendererArg, writeBuffer, readBuffer, deltaTime, maskActive) {
         saoExclude.forEach(function (object) { object.visible = false; });
@@ -1354,8 +1378,8 @@
       anchorWorld.set(item.level.scene.x, item.hullBox.max.y + LABEL_ANCHOR_GAP, item.level.scene.z);
       return projectToScreen(anchorWorld, target);
     }
-    /* 地标轮廓环：岛面与建筑包围盒八角投影的凸包；可见（选中、聚焦或引导高亮）时每帧重算以跟随浮岛漂移，
-        不可见时只在形状首次需要时算一次，留作公开的投影结果。 */
+    /* 地标轮廓环：岛面与建筑包围盒八角投影的凸包；可见（选中、聚焦或引导高亮）时每帧重算以跟随镜头与浮岛漂移，
+        不可见时同样重算并只在形状变化时写 DOM，留作公开的投影结果。 */
     function updateRing(item) {
       var selected = item.label.classList.contains("is-selected");
       var focused = item.label.matches(":focus-visible");
@@ -1363,7 +1387,7 @@
       setRingState(item.ring, "is-selected", selected);
       setRingState(item.ring, "is-focused", focused);
       setRingState(item.ring, "is-tutorial", tutorial);
-      if (!(selected || focused || tutorial) && item.ringPoints) return;
+      /* 每帧跟随镜头重算（公开的投影结果在任何视图下都是当前值），只在形状变化时写 DOM；可见性由类名控制。 */
       var points = [];
       for (var bit = 0; bit < 8; bit += 1) {
         hullCorner.set(
@@ -1390,6 +1414,8 @@
         mesh.material.color.copy(mesh.userData.baseColor).multiplyScalar(tone);
         mesh.material.emissiveIntensity = glow * (item.glowScale || 1);
       });
+      /* 地标自带的进度反馈（如自动化工坊开放后机械臂启动、灯光变色）：由区域模块提供，与标签状态同步。 */
+      if (item.applyState) item.applyState(state);
       if (item.ring.getAttribute("data-state") !== state) item.ring.setAttribute("data-state", state);
       var wanted = Object.keys(BUILDING_BADGES).filter(function (key) { return item.label.querySelector(BUILDING_BADGES[key]); });
       var key = wanted.join(",");
@@ -1622,13 +1648,14 @@
         return true;
       });
     }
-    /* 运镜、区域动态物、浮岛漂浮与镜头冲击只在动画循环中推进；减少动态效果时保持单帧静态渲染，状态反馈照常呈现。 */
+    /* 运镜、区域动态物、地标自身的动态件、浮岛漂浮与镜头冲击只在动画循环中推进；减少动态效果时保持单帧静态渲染，状态反馈照常呈现。 */
     function animate(now) {
       landmarks.forEach(function (item) {
         item.badgeMeshes.forEach(function (mesh) { mesh.rotation.y = now * 0.002; });
       });
       if (reduced) {
-        if (region) region.update(0);
+        regions.forEach(function (entry) { entry.update(0); });
+        landmarks.forEach(function (item) { if (item.update) item.update(0); });
         return;
       }
       if (fly) {
@@ -1643,7 +1670,8 @@
           applyView(Math.sin(progress * Math.PI) * FLY_BUMP);
         }
       }
-      if (region) region.update(now);
+      regions.forEach(function (entry) { entry.update(now); });
+      landmarks.forEach(function (item) { if (item.update) item.update(now); });
       islands.forEach(function (item) {
         if (item.floating) item.group.position.y = Math.sin(now * 0.0007 + item.phase) * 0.08;
       });
@@ -1754,7 +1782,7 @@
             camera.position.set(cameraBase.x, cameraBase.y, cameraBase.z);
             shake = null;
           }
-          if (region) region.update(0);
+          regions.forEach(function (entry) { entry.update(0); });
         } else {
           startLoop();
         }
@@ -1791,10 +1819,10 @@
       });
       bursts = [];
       extras.forEach(unregister);
-      if (region) {
-        scene.remove(region.group);
-        region.dispose();
-      }
+      regions.forEach(function (entry) {
+        scene.remove(entry.group);
+        entry.dispose();
+      });
       scene.traverse(function (object) {
         if (object.geometry) object.geometry.dispose();
         if (object.material) {
@@ -1876,6 +1904,8 @@
         host.appendChild(canvas);
         self.startThreeMap(api, host, canvas, context);
       } catch (error) {
+        /* 挂载途中的异常意味着渲染代码有缺陷：留下原因再回退，而不是让「标签没有投影」成为唯一线索。 */
+        console.error("三维地图挂载失败，回退为等距插画：", error);
         host.textContent = "";
         field.querySelector(".zg-region-bar").remove();
         self.renderSvgMap(host);
@@ -2742,8 +2772,11 @@
     actions.appendChild(button("返回主菜单", "", function () { self.showMenu(); }));
     topbar.appendChild(actions);
     screen.appendChild(topbar);
-    /* 地图上的 Esc 只收起节点详情并把焦点交还给该节点；没有详情时不做任何事。 */
-    this.setEscape(function () {
+    /* 地图上的 Esc 只收起节点详情并把焦点交还给该节点；没有详情时不做任何事。
+       Esc 处理器是一次性的，而玩家会反复打开、收起详情：每次执行后重新登记，直到离开地图
+       （情报站、试炼等界面进入时会用自己的处理器覆盖）。 */
+    var closeDetails = function () {
+      self.setEscape(closeDetails);
       var details = self.stage.querySelector(".zg-node-detail");
       if (!details) return;
       var levelId = self.levelId;
@@ -2754,7 +2787,8 @@
       });
       var node = self.stage.querySelector("[data-level-id='" + levelId + "']");
       if (node) node.focus();
-    });
+    };
+    this.setEscape(closeDetails);
     screen.appendChild(element("h2", "zg-map-title", "曙光港区 · 系统中枢 · 暗潮深渊"));
     screen.appendChild(element("p", "zg-map-caption", "沿十处主线节点恢复城市信号；管线铸厂旁的自动化工坊为独立支线，全部主线完成后开放旧世界档案。"));
     if (notice) {

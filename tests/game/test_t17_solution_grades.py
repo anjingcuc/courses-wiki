@@ -12,6 +12,7 @@ import pytest
 from test_t01_expedition import answer_key, current_question, open_game
 from test_t02_economy import read_archive
 from test_t04_rift import (
+    assert_remaining_matches_deadline,
     completed_normal_archive,
     enter_terminal_rift_setup,
     import_archive_and_continue,
@@ -172,7 +173,10 @@ def test_rift_solution_cards_use_grades_and_grade_three_locates_intel_without_pa
     open_terminal_details(game_page)
     game_page.get_by_role("button", name="继续裂隙模式", exact=True).click()
     expect(timer).to_be_visible()
-    assert remaining_before - remaining_seconds(timer) == 5
+    # install() 的时钟随真实时间继续走：多步 UI 操作期间的流逝无法从测试侧精确得知，故不拿两次显示值相减，
+    # 而是对照档案里的 deadline 核对显示的剩余量；快进的 5 秒必然已经走掉。
+    assert remaining_before - remaining_seconds(timer) >= 5, "定位情报期间绝对倒计时应至少走掉快进的 5 秒"
+    assert_remaining_matches_deadline(game_page, timer, deadline)
     after = read_archive(game_page)["levels"]["terminal-rift"]["rift"]["draft"]
     assert after["deadline"] == deadline
     assert len(after["hiddenOptions"][after["questionOrder"][1]]) == 2

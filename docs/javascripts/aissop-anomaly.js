@@ -142,7 +142,8 @@
     return node;
   }
 
-  /* 地图入口挂在异常所属节点上：三维模式下由投影层贴到浮岛之下（data-project-*），SVG 降级与窄屏沿用节点下方的网格位置。 */
+  /* 地图入口挂在异常所属节点上：三维模式下由投影层贴到浮岛之下（data-project-*），等距插画降级贴在剪影底部的落脚锚点，
+     窄屏沿用节点下方的网格位置。 */
   function appendMapEntry(game) {
     var active = game.state && game.state.anomaly && game.state.anomaly.active;
     var field = game.stage.querySelector(".zg-map-field");
@@ -154,8 +155,15 @@
     var anchor = field.querySelector("[data-level-id='" + active.levelId + "']");
     if (anchor) {
       anchor.parentNode.insertBefore(node, anchor.nextSibling);
-      node.style.left = window.ZhiyuCampaign.get(active.levelId).position.left + "%";
-      node.style.top = "calc(" + window.ZhiyuCampaign.get(active.levelId).position.top + "% + 124px)";
+      var art = field.classList.contains("is-illustrated") ? window.ZhiyuMapIllustration : null;
+      var foot = art && art.anchors[active.levelId] ? art.anchors[active.levelId].foot : null;
+      if (foot) {
+        node.style.left = (foot[0] / art.viewBox.width * 100) + "%";
+        node.style.top = (foot[1] / art.viewBox.height * 100) + "%";
+      } else {
+        node.style.left = window.ZhiyuCampaign.get(active.levelId).position.left + "%";
+        node.style.top = "calc(" + window.ZhiyuCampaign.get(active.levelId).position.top + "% + 124px)";
+      }
     } else {
       field.appendChild(node);
     }

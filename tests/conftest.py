@@ -325,6 +325,24 @@ def assert_label_is_clickable(page: Page, level_id: str, label: str = "") -> Non
     ), f"{level_id}（{label}）的标签中心被其它元素盖住"
 
 
+def wait_for_labels_settled(page: Page, gap_ms: int = 150, timeout: int = 8000) -> None:
+    """等镜头运镜结束再操作地图：相隔 gap_ms 两次读到的全部地标标签与异常入口盒子一致。
+    返回地图后的点击若抢在运镜途中，元素会在两帧之间移动（Playwright 判为不稳定），还可能被尚未落位的投影入口截住；
+    高负载下整套用例并行时尤其容易撞上。只改变等待时机，不放宽任何断言。"""
+    page.wait_for_function(
+        """(gap) => new Promise((resolve) => {
+            const read = () => Array.from(document.querySelectorAll('.zg-map-field .zg-node, .zg-map-field .zg-anomaly-entry'), (node) => {
+              const r = node.getBoundingClientRect();
+              return [r.x, r.y, r.width, r.height].map((value) => value.toFixed(1)).join(',');
+            }).join(';');
+            const first = read();
+            setTimeout(() => resolve(first.length > 0 && first === read()), gap);
+        })""",
+        arg=gap_ms,
+        timeout=timeout,
+    )
+
+
 def assert_detail_panel_does_not_cover(page: Page, level_id: str, label: str = "") -> None:
     """节点详情面板不得盖住被选中地标自己的名称标签。"""
     node_box = page.locator(f"[data-level-id='{level_id}']").bounding_box()

@@ -183,8 +183,8 @@
   background: transparent !important;
   box-shadow: none !important;
 }
+/* 悬停只提亮：投影模式下彩蛋的位置来自 transform（--project-x/y），悬停不能把它清掉。 */
 .zg-root .zg-stardust:hover {
-  transform: none;
   filter: brightness(1.5);
 }
 .zg-stardust-cluster {

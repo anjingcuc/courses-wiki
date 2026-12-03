@@ -13,6 +13,7 @@ from test_t02_economy import read_archive, write_archive
 from test_t14_achievements import card as achievement_card
 from test_t04_rift import (
     answer_current_rift,
+    assert_remaining_matches_deadline,
     completed_normal_archive,
     enter_terminal_rift_setup,
     import_archive_and_continue,
@@ -157,9 +158,11 @@ def test_rift_offers_clue_and_solution_cards_marks_assisted_and_leaves_mainline_
     assert current_question(game_page) == first_question
 
     # 道具使用不暂停绝对倒计时：推进 5 秒后剩余时间相应减少，截止时间原样不变。
+    # install() 的时钟随真实时间继续走，显示按秒向上取整且每 250ms 刷新：拿显示值对照 deadline 核对，而不是两次显示值相减。
     remaining_before = remaining_seconds(timer)
     game_page.clock.run_for(5_000)
-    assert remaining_before - remaining_seconds(timer) == 5
+    assert remaining_before - remaining_seconds(timer) >= 5, "快进的 5 秒应已从倒计时里走掉"
+    assert_remaining_matches_deadline(game_page, timer, deadline)
     assert read_archive(game_page)["levels"]["terminal-rift"]["rift"]["draft"]["deadline"] == deadline
 
     answer_current_rift(game_page, answer_key())

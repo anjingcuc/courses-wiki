@@ -22,6 +22,18 @@ def remaining_seconds(timer: Locator) -> int:
     return int(match.group(1)) * 60 + int(match.group(2))
 
 
+def assert_remaining_matches_deadline(page: Page, timer: Locator, deadline: int) -> None:
+    """对照档案里的绝对截止时间核对「剩余 MM:SS」。
+
+    clock.install() 不暂停时钟：多步 UI 操作期间真实时间照常流逝，从测试侧无法精确得知两次读数之间过了几秒，
+    所以不拿两次显示值相减，而是拿显示值对照 deadline 算出的真实剩余量。显示按秒向上取整、每 250ms 刷新一次，
+    先读显示再读时钟（读数时刻不早于最近一次刷新），显示值应落在真实剩余量之上且不到 1.5 秒。"""
+    shown = remaining_seconds(timer)
+    now = page.evaluate("Date.now()")
+    gap = shown - (deadline - now) / 1000
+    assert 0 <= gap < 1.5, f"显示的剩余 {shown}s 与按截止时间算出的剩余 {(deadline - now) / 1000:.1f}s 不符"
+
+
 def open_fresh_map(page: Page, game_url: str) -> None:
     open_game(page, game_url)
     page.get_by_role("button", name="开始游戏", exact=True).click()

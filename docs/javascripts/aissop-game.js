@@ -2853,6 +2853,7 @@
   if (window.ZhiyuAchievements) window.ZhiyuAchievements.install(Game);
   if (window.ZhiyuTutorial) window.ZhiyuTutorial.install(Game);
   if (window.ZhiyuAudio && typeof window.ZhiyuAudio.install === "function") window.ZhiyuAudio.install(Game);
+  if (window.ZhiyuFeedback) window.ZhiyuFeedback.install(Game);
   sealHooks();
 
   function boot() {

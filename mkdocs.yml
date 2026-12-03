@@ -149,6 +149,7 @@ extra_css:
   - stylesheets/aissop-anomaly.css
   - stylesheets/aissop-achievements.css
   - stylesheets/aissop-intel.css
+  - stylesheets/aissop-ui.css
 
 extra_javascript:
   - javascripts/pyv2-loader.js
@@ -169,6 +170,7 @@ extra_javascript:
   - javascripts/aissop-achievements.js
   - javascripts/aissop-tutorial.js
   - javascripts/aissop-audio.js
+  - javascripts/aissop-feedback.js
   - javascripts/aissop-lowpoly.js
   - javascripts/aissop-region-dawn.js
   - javascripts/aissop-region-system.js

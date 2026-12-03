@@ -14,7 +14,7 @@
  *   每次视口变化与 PyQuestMap3D 的每一帧（Map.syncNodes，俯角缓动 / 指针视差）都重摆；data-pq-view 不变：
  *   仍是地面平面的卷动 / 缩放契约，视图中心 = 相机焦点。
  *   当前视口写在 section.pq-map[data-pq-view="x,y,scale"]。
- *   SVG 浮雕降级（#69，WebGL 不可用 / 动效减弱时玩家看到的就是这张图）：buildContinentSvg 画羊皮纸浮雕——
+ *   SVG 浮雕降级（#69，仅 WebGL 不可用时玩家看到的就是这张图；动效减弱改为静态 3D，见 map3d.js）：buildContinentSvg 画羊皮纸浮雕——
  *   分层 g[data-pq-relief=sea|land|cliff|hills|forest|river|road|props|vignette]，地区地标 g[data-pq-prop=<region>]，
  *   山体 data-pq-face="lit|shade"、崖面 data-pq-face="cliff"、雪帽 [data-pq-snow]、木桥 [data-pq-bridge]、
  *   脚印串 [data-pq-trail]；不用 SVG 滤镜（低端机），阴影与高光直接画。

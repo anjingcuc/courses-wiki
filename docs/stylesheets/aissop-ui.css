@@ -123,7 +123,9 @@
 /* ---------- 描边按钮：1px 霓虹描边代替实心色块 ----------
    高 36–40px（主按钮 44px），7px 切角；悬停描边发亮并有扫描线（::after 伪元素动画），按下约 120ms 的位移。
    clip-path 会裁掉 outline 与外侧阴影，所以键盘焦点环改画在内侧（金色 inset 描边），仍然清晰可见。 */
-.zg-root button {
+/* 切角玻璃按钮：排除地图上的投影地标标签（.zg-node）——它们由 aissop-game.css 的 is-projected 规则
+   以 position:absolute + transform 贴在建筑上方，若在这里被改成 relative 会整体下移一个标签高度。 */
+.zg-root button:not(.zg-node) {
   --zg-btn-chamfer: 7px;
   --zg-btn-fill: linear-gradient(180deg, rgba(12, 28, 52, 0.6), rgba(6, 14, 30, 0.5));
   --zg-btn-edge: rgba(84, 244, 255, 0.5);
@@ -175,7 +177,8 @@
   transform: translateY(1px) scale(0.985);
   box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.6), inset 0 0 26px rgba(84, 244, 255, 0.28);
 }
-.zg-root button:focus-visible {
+/* 地标标签的焦点由建筑轮廓上的 .zg-focus-ring 表达（aissop-game.css），标签自身不加内阴影环。 */
+.zg-root button:focus-visible:not(.zg-node) {
   outline: none;
   border-color: var(--zg-gold);
   box-shadow: inset 0 0 0 2px var(--zg-gold);

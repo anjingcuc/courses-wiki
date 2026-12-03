@@ -110,21 +110,44 @@
     return link;
   }
 
+  var RED_STYLE = /\bstyle\s*=\s*["']?[^"'>]*\bcolor\s*:\s*(?:red\b|#f00\b|#ff0000\b)/i;
+  var RED_ATTRIBUTE = /\bcolor\s*=\s*["']?(?:red|#f00|#ff0000)["']?/i;
+  var WARN_OPEN = "\uE000";
+  var WARN_CLOSE = "\uE001";
+
+  function isRedElement(node) {
+    /* 原稿唯一的内联颜色是红色（16 处）；只有红色被映射为警示色，其它颜色属性一律丢弃。 */
+    return RED_STYLE.test(node.getAttribute("style") || "") || RED_ATTRIBUTE.test("color=" + (node.getAttribute("color") || ""));
+  }
+
   function inlineNodes(text) {
     /* 情报正文是原章节资料的唯一事实源（规格 §4 / US14）：只还原 reveal 讲稿里 \$ 的转义，绝不做任何词汇改写；
        §1 的措辞禁令只约束游戏界面与操作文案，不约束原始正文。 */
     text = text.replace(/\\\$/g, "$");
-    text = text.replace(/<(?:b|strong)\b[^>]*>([\s\S]*?)<\/(?:b|strong)>/gi, "**$1**");
+    /* 原稿唯一的内联颜色是红色：映射为警示橙红的 mark.zg-intel-warn（哨兵用私用区字符，正文里不会出现），
+       文字逐字不变；无颜色的 <b> 仍是加粗；其它颜色属性不放行。 */
+    text = text.replace(/<(b|strong|span|font)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, function (whole, tag, attributes, inner) {
+      var bold = /^(?:b|strong)$/i.test(tag);
+      if (RED_STYLE.test(attributes) || RED_ATTRIBUTE.test("color=" + attributes)) {
+        return WARN_OPEN + (bold ? "**" + inner + "**" : inner) + WARN_CLOSE;
+      }
+      return bold ? "**" + inner + "**" : inner;
+    });
     /* reveal 讲稿里的 <p>/<span>/<div>/<font> 只是排版容器：去掉标签只留文字，样式属性不进入界面。 */
     text = text.replace(/<\/?(?:p|span|div|font)\b[^>]*>/gi, "").replace(/&nbsp;/gi, " ");
     var container = document.createDocumentFragment();
-    var pattern = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|<br\s*\/?>|<sup\b[^>]*>[^<]*<\/sup>|<https?:\/\/[^>\s]+>)/gi;
+    var pattern = /(\uE000[\s\S]*?\uE001|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|<br\s*\/?>|<sup\b[^>]*>[^<]*<\/sup>|<https?:\/\/[^>\s]+>)/gi;
     var cursor = 0;
     var match;
     while ((match = pattern.exec(text))) {
       if (match.index > cursor) container.appendChild(document.createTextNode(text.slice(cursor, match.index)));
       var token = match[0];
-      if (/^<br/i.test(token)) {
+      if (token.charAt(0) === WARN_OPEN) {
+        var mark = document.createElement("mark");
+        mark.className = "zg-intel-warn";
+        mark.appendChild(inlineNodes(token.slice(1, -1)));
+        container.appendChild(mark);
+      } else if (/^<br/i.test(token)) {
         container.appendChild(document.createElement("br"));
       } else if (/^<sup/i.test(token)) {
         var sup = document.createElement("sup");
@@ -184,6 +207,80 @@
     return /^(#{1,6})\s+/.test(line) || /^```/.test(line) || /^!\[[^\]]*\]\([^)]+\)/.test(line) || /^[-*]\s+/.test(line) || /^\d+\.\s+/.test(line) || isTableStart(lines, index);
   }
 
+  function highlightCode(code) {
+    /* 语法高亮只发生在渲染层：带语言标注的代码块交给本地 Prism 精简版（aissop-highlight.js）着色，
+       token 只包裹原有文字，代码文本逐字不变；组件缺席时保持纯文本。 */
+    if (window.ZhiyuHighlight) window.ZhiyuHighlight.highlight(code);
+  }
+
+  /* 深底截图判定（ADR-0003 §12）：图片加载后缩到 24×24 做稀疏面积采样，透明像素按纸面（白）合成；
+     “大部分面积是暗的，且外侧两格边带也是暗的”才算深底截图，结果写在 figure 的公开 data-tone 上。
+     不用四角法：带浅色任务栏 / 标题栏的 CMD 截图四角不一，浅灰底、顶部深蓝条的 BIOS 界面又会四角全暗；
+     面积法单独用会把白边距的深色照片拼图判成深底，边带条件把它排除。两步缩放近似面积平均。
+     canvas 被跨域图片污染等异常时按浅底处理，只失去显示器边框，图片照常显示。 */
+  var TONE_GRID = 24;
+  var TONE_DARK_LUMINANCE = 0.35;
+  var TONE_DARK_FRACTION = 0.6;
+  var TONE_BAND = 2;
+
+  function relativeLuminance(red, green, blue) {
+    function channel(value) {
+      var ratio = value / 255;
+      return ratio <= 0.03928 ? ratio / 12.92 : Math.pow((ratio + 0.055) / 1.055, 2.4);
+    }
+    return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
+  }
+
+  function imageTone(image) {
+    try {
+      var width = image.naturalWidth;
+      var height = image.naturalHeight;
+      if (!width || !height) return "light";
+      var middle = document.createElement("canvas");
+      middle.width = Math.min(192, width);
+      middle.height = Math.max(1, Math.round(middle.width * height / width));
+      var middleContext = middle.getContext("2d");
+      middleContext.imageSmoothingEnabled = true;
+      middleContext.imageSmoothingQuality = "high";
+      middleContext.drawImage(image, 0, 0, middle.width, middle.height);
+      var canvas = document.createElement("canvas");
+      canvas.width = TONE_GRID;
+      canvas.height = TONE_GRID;
+      var context = canvas.getContext("2d", { willReadFrequently: true });
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, TONE_GRID, TONE_GRID);
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+      context.drawImage(middle, 0, 0, TONE_GRID, TONE_GRID);
+      var data = context.getImageData(0, 0, TONE_GRID, TONE_GRID).data;
+      var dark = 0;
+      var bandDark = 0;
+      var band = 0;
+      for (var y = 0; y < TONE_GRID; y += 1) {
+        for (var x = 0; x < TONE_GRID; x += 1) {
+          var offset = (y * TONE_GRID + x) * 4;
+          var isDark = relativeLuminance(data[offset], data[offset + 1], data[offset + 2]) < TONE_DARK_LUMINANCE;
+          if (isDark) dark += 1;
+          if (x < TONE_BAND || x >= TONE_GRID - TONE_BAND || y < TONE_BAND || y >= TONE_GRID - TONE_BAND) {
+            band += 1;
+            if (isDark) bandDark += 1;
+          }
+        }
+      }
+      return dark >= TONE_GRID * TONE_GRID * TONE_DARK_FRACTION && bandDark >= band * TONE_DARK_FRACTION ? "dark" : "light";
+    } catch (error) {
+      return "light";
+    }
+  }
+
+  function toneFigure(figure, image) {
+    function classify() {
+      figure.setAttribute("data-tone", imageTone(image));
+    }
+    if (image.complete && image.naturalWidth) classify();
+    else image.addEventListener("load", classify, { once: true });
+  }
+
   function parseBlocks(source) {
     var lines = source.replace(/\r/g, "").split("\n");
     var blocks = [];
@@ -216,6 +313,7 @@
         if (language) code.className = "language-" + language.replace(/[^a-z0-9_-]/gi, "");
         code.textContent = codeLines.join("\n");
         pre.appendChild(code);
+        highlightCode(code);
         blocks.push(pre);
         continue;
       }
@@ -264,7 +362,6 @@
         var src = resourceUrl(image[2].trim(), false);
         if (src) {
           var img = document.createElement("img");
-          img.src = src;
           img.alt = image[1];
           img.loading = "lazy";
           img.addEventListener("error", function () {
@@ -276,6 +373,8 @@
             missing.textContent = "信号缺失 · 当前资源不可用";
             if (failedFigure) failedFigure.appendChild(missing);
           });
+          toneFigure(figure, img);
+          img.src = src;
           figure.appendChild(img);
         } else {
           var unavailable = document.createElement("div");
@@ -369,6 +468,16 @@
         return;
       }
       if (tag === "img") return;
+      if (isRedElement(child)) {
+        /* 行动须知来自章节 HTML：同样的规则——只有红色映射为警示色，其余样式属性不进入界面。 */
+        var mark = document.createElement("mark");
+        mark.className = "zg-intel-warn";
+        var inner = /^(?:b|strong)$/i.test(tag) ? document.createElement("strong") : mark;
+        appendSafeHtmlInline(inner, child, probeAttachment);
+        if (inner !== mark) mark.appendChild(inner);
+        target.appendChild(mark);
+        return;
+      }
       var allowed = { strong: "strong", b: "strong", em: "em", i: "em", code: "code", small: "small", sup: "sup", sub: "sub" };
       var inline = document.createElement(allowed[tag] || "span");
       appendSafeHtmlInline(inline, child, probeAttachment);
@@ -443,6 +552,7 @@
         if (language) code.className = "language-" + language[1];
         code.textContent = (sourceCode || child).textContent.replace(/^\n|\n$/g, "");
         pre.appendChild(code);
+        highlightCode(code);
         blocks.push(pre);
       } else if (/^(?:ul|ol)$/.test(tag)) {
         blocks.push(safeHtmlList(child, probeAttachment));

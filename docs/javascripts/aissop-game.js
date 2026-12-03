@@ -2119,7 +2119,11 @@
       screen.appendChild(rewardNotice);
     }
     var article = element("article", "zg-intel-card");
-    page.blocks.forEach(function (block) { article.appendChild(block); });
+    page.blocks.forEach(function (block) {
+      /* 行动安全边界属于外壳（规格 §12）：在深色壳层以警示样式突出，不进入浅色纸面。 */
+      if (block.classList && block.classList.contains("zg-intel-safety")) screen.appendChild(block);
+      else article.appendChild(block);
+    });
     screen.appendChild(article);
     var navigation = element("nav", "zg-intel-nav");
     navigation.setAttribute("aria-label", "情报翻页");

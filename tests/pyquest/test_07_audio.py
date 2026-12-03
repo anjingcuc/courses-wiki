@@ -1,4 +1,4 @@
-"""T07 · 音效与设置：Web Audio 合成音效、D 宫五声生成式环境乐、设置里的音效 / 音乐开关。
+"""T07 · 音效与设置：Web Audio 合成音效、100 bpm 的 D 大调五声轻快环境乐、设置里的音效 / 音乐开关。
 
 接缝（seam 1，工单已约定）：只通过 window.PyQuestAudio 的公开接口与玩家可见的
 设置 UI / 冒险档案断言，不碰模块内部。headless Chromium 的自动播放策略可能让
@@ -171,8 +171,9 @@ def test_every_sfx_and_region_layer_runs_cleanly(pyquest_page: Page, pyquest_url
     )
     assert all(delta > 0 for _, delta in silent), f"未合成声源的音效：{[n for n, d in silent if d <= 0]}"
 
-    # 每个地区等到调度器真的建出声源为止（鸟鸣 / 铃音在首个 tick 发声，浪 / 风持续发声），上限 3 s：
-    # 固定 300 ms 在机器高负载下会让首个 tick 落到窗口之外，造成假失败
+    # 每个地区等到调度器真的建出声源为止（鸟鸣 / 铃音 / 海鸥在首个 tick 发声，风 / 浪 / 炭火持续发声），上限 3 s：
+    # 固定 300 ms 在机器高负载下会让首个 tick 落到窗口之外，造成假失败。
+    # 垫底本身也按节拍建声源，所以这里只做「有声音、不抛错」的冒烟计数；按总线精确归属每个地区层的断言在 test_35。
     result = pyquest_page.evaluate(
         """async regions => {
             const A = window.PyQuestAudio; const errors = []; const seen = []; const deltas = [];

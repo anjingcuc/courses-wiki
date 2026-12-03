@@ -8,6 +8,7 @@ import re
 from playwright.sync_api import Locator, Page, expect
 import pytest
 
+from conftest import projected_anchors
 from test_t01_expedition import answer_key, choose_answer
 from test_t02_economy import answer_trial, read_archive
 from test_t04_rift import answer_current_rift, completed_normal_archive, import_archive_and_continue
@@ -172,22 +173,12 @@ def test_map_entry_is_keyboard_operable_and_clear_of_nodes_and_details(
     level_name = {"terminal-rift": "终端裂谷", "zero-gate": "零号城门", "data-repair": "数据维修带", "pipeline-foundry": "管线铸厂", "boot-gate": "引导之门"}[expected_level]
     expect(entry).to_have_accessible_name(f"异常信号 · {KIND_NAMES[0]} · {level_name}")
     # 三维模式下入口由投影贴在异常所属浮岛的正下方（data-anchor-x/y）：与该节点标签的锚点同一竖线、位于其之下；
-    # 两个锚点在同一帧读取，镜头冲击期间也不受采样间隔影响。
+    # 两个锚点在同一帧读取，镜头冲击期间也不受采样间隔影响；换算统一走 conftest（含 clientLeft/Top 边框修正）。
     expect(entry).to_have_attribute("data-anchor-x", re.compile(r"^-?\d"))
-    anchors = game_page.evaluate(
-        """
-        (levelId) => {
-          const field = document.querySelector('.zg-map-field');
-          const fb = field.getBoundingClientRect();
-          const scale = fb.width / field.offsetWidth;
-          const anchor = (el) => ({ x: fb.x + Number.parseFloat(el.dataset.anchorX) * scale, y: fb.y + Number.parseFloat(el.dataset.anchorY) * scale });
-          return { entry: anchor(field.querySelector('.zg-anomaly-entry')), node: anchor(field.querySelector(`[data-level-id='${levelId}']`)) };
-        }
-        """,
-        expected_level,
-    )
-    assert abs(anchors["entry"]["x"] - anchors["node"]["x"]) <= 3, "异常入口应投影在异常所属浮岛的竖直轴上"
-    assert anchors["entry"]["y"] > anchors["node"]["y"], "异常入口应贴在浮岛之下，而不是压在名称标签上"
+    anchors = projected_anchors(game_page, {"entry": ".zg-anomaly-entry", "node": f"[data-level-id='{expected_level}']"})
+    assert anchors["entry"] and anchors["node"], "异常入口与所属节点的标签都应有投影锚点"
+    assert abs(anchors["entry"][0] - anchors["node"][0]) <= 3, "异常入口应投影在异常所属浮岛的竖直轴上"
+    assert anchors["entry"][1] > anchors["node"][1], "异常入口应贴在浮岛之下，而不是压在名称标签上"
 
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})

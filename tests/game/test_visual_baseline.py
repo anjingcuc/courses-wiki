@@ -16,7 +16,7 @@ Python 三维演示（objects.html）此前没有任何测试；升级到 ES Mod
 from __future__ import annotations
 
 import pytest
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 
 pytestmark = pytest.mark.game
@@ -51,7 +51,8 @@ def test_game_map_overview_matches_pre_upgrade_baseline(scene_page: Page, game_u
     """游戏地图总览与升级前基线在容差内一致。"""
     page = scene_page
     page.emulate_media(reduced_motion="reduce")
-    # 一份已完成首次引导的冒险档案：进入地图即总览，不被引导条覆盖。
+    # 一份已完成首次引导的冒险档案：进入地图不被引导条覆盖。进入时镜头聚焦下一可玩地标（规格 #61 §5），
+    # 这里核对的是总览取景：点「地图总览」回到总览再采集（减少动态效果下即时切换），基线图像继续守住总览。
     page.add_init_script(
         """
         try {
@@ -66,6 +67,8 @@ def test_game_map_overview_matches_pre_upgrade_baseline(scene_page: Page, game_u
     page.get_by_role("button", name="继续远征", exact=True).click()
     canvas = page.get_by_role("img", name="浮空大陆立体地图", exact=True)
     canvas.wait_for(state="visible")
+    page.get_by_role("button", name="地图总览", exact=True).click()
+    expect(page.locator(".zg-map-field")).to_have_attribute("data-view", "overview")
     page.evaluate("document.fonts.ready")
     # Three.js 首帧在 loadThree().then 内同步绘制；再等两帧确保合成器拿到已绘制的画布。
     page.evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")

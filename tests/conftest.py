@@ -280,27 +280,60 @@ def landmark_geometry(page: Page, level_id: str) -> dict:
     return projected_geometry(page, page.locator(f"[data-level-id='{level_id}']"))
 
 
+# 锚点换算的唯一实现：data-anchor-x/y 相对地图区域的内容边缘（与画布原点相同），而 getBoundingClientRect 从边框盒起算，
+# 故要加上 clientLeft/Top；游戏界面可能整体缩放（地图区域的 CSS 尺寸 ≠ 布局尺寸），按宽度比例换算。
+# 测试里凡是把锚点换成页面坐标都经由这里（projected_geometry / projected_anchors），不要再手写第四种变体。
+PROJECTED_ANCHOR_JS = """
+(node) => {
+  const field = node.closest(".zg-map-field");
+  if (!field) return null;
+  const fieldBox = field.getBoundingClientRect();
+  const scale = fieldBox.width / field.offsetWidth;
+  const anchorX = Number.parseFloat(node.dataset.anchorX);
+  const anchorY = Number.parseFloat(node.dataset.anchorY);
+  return Number.isFinite(anchorX) && Number.isFinite(anchorY)
+    ? { x: fieldBox.x + (field.clientLeft + anchorX) * scale, y: fieldBox.y + (field.clientTop + anchorY) * scale }
+    : null;
+}
+"""
+
+PROJECTED_GEOMETRY_JS = (
+    """
+(node) => {
+  const box = node.getBoundingClientRect();
+  return { label: { x: box.x, y: box.y, width: box.width, height: box.height }, anchor: (%s)(node) };
+}
+"""
+    % PROJECTED_ANCHOR_JS.strip()
+)
+
+PROJECTED_ANCHORS_JS = (
+    """
+(selectors) => {
+  const anchorOf = (%s);
+  const out = {};
+  for (const [key, selector] of Object.entries(selectors)) {
+    const node = document.querySelector(selector);
+    const anchor = node && anchorOf(node);
+    out[key] = anchor ? [anchor.x, anchor.y] : null;
+  }
+  return out;
+}
+"""
+    % PROJECTED_ANCHOR_JS.strip()
+)
+
+
 def projected_geometry(page: Page, locator) -> dict:
     """任意贴附元素（地标标签、异常入口、星尘彩蛋）的投影结果：元素盒子与 data-anchor 锚点的页面坐标。
-    锚点相对地图区域的内容边缘（与画布原点相同），而 getBoundingClientRect 从边框盒起算，故要加上 clientLeft/Top。"""
-    return locator.evaluate(
-        """
-        node => {
-          const field = node.closest(".zg-map-field");
-          const fieldBox = field.getBoundingClientRect();
-          const scale = fieldBox.width / field.offsetWidth;
-          const box = node.getBoundingClientRect();
-          const anchorX = Number.parseFloat(node.dataset.anchorX);
-          const anchorY = Number.parseFloat(node.dataset.anchorY);
-          return {
-            label: { x: box.x, y: box.y, width: box.width, height: box.height },
-            anchor: Number.isFinite(anchorX) && Number.isFinite(anchorY)
-              ? { x: fieldBox.x + (field.clientLeft + anchorX) * scale, y: fieldBox.y + (field.clientTop + anchorY) * scale }
-              : null,
-          };
-        }
-        """
-    )
+    锚点换算见 PROJECTED_ANCHOR_JS。"""
+    return locator.evaluate(PROJECTED_GEOMETRY_JS)
+
+
+def projected_anchors(page: Page, selectors: dict[str, str]) -> dict:
+    """同一帧读取多个贴附元素的锚点页面坐标（键为传入的名字，值为 [x, y] 或 None）。
+    镜头冲击或运镜进行中比较多个锚点时必须用这个：分两次 evaluate 会落在不同帧，抖动几帧就差出十几像素。"""
+    return page.evaluate(PROJECTED_ANCHORS_JS, selectors)
 
 
 def assert_label_hovers_above_building(page: Page, level_id: str, label: str = "") -> None:

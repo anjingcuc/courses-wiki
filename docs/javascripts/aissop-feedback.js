@@ -127,27 +127,25 @@
 
   /* ---------- 三级：道具掉落（约 1.5s）----------
      结算页的掉落面板多出一层揭示：光柱从天而降、道具悬浮旋转、按品级描边（I 蓝 / II 紫 / III 金 / 固定道具青）。
-     道具名与品级来自掉落结果本身（面板上已有的公开文字），这里只做视觉层；减少动态效果下不创建。 */
-  function revealDrop(game, panel) {
-    if (!panel || panel.querySelector(".zg-drop-item") || reduced(game)) return null;
-    /* 试炼结算的面板：「掉落：<名称> · 已入库存 / 已进入待领取」；异常奖励的面板：「获得道具：<名称>」。 */
-    var text = panel.textContent || "";
-    var itemName = (text.match(/(?:掉落|获得道具)：([^·\s][^·]*?)(?:\s*$|\s*·)/) || [])[1];
-    if (!itemName) return null;
-    itemName = itemName.trim();
-    var grade = (itemName.match(/I{1,3}/) || [])[0] || "";
-    /* 试炼结算面板自带掉落模块的 .zg-drop-outcome；异常奖励面板没有，这里补一个同结构的公开结果行，
-       读屏与测试都能在同一位置拿到道具名与去向。 */
+     揭示层只做视觉：道具对象 drop（aissop-drop.js 结算结果里的 { family, grade, name }）与去向 status
+     （inventory / pending）由结算处直接传入，不从面板文字反推——文案格式怎么改都不影响这里。减少动态效果下不创建。 */
+  var FAMILY_GLYPHS = { solution: "✦", timeChip: "◉", doubleCore: "◈", starboost: "★" };
+  function revealDrop(game, panel, drop, status) {
+    if (!panel || !drop || !drop.name || panel.querySelector(".zg-drop-item") || reduced(game)) return null;
+    var grade = drop.grade || "";
+    /* 异常奖励面板没有掉落模块的 .zg-drop-outcome：这里补一个同结构的公开结果行，读屏与测试都能在同一位置拿到道具名与去向。 */
     if (!panel.querySelector(".zg-drop-outcome")) {
-      var outcomeLine = element("span", "zg-drop-outcome is-inventory", itemName + "已放入库存。");
+      var pending = status === "pending";
+      var outcomeLine = element("span", "zg-drop-outcome is-" + (pending ? "pending" : "inventory"), drop.name + (pending ? "已进入待领取列表。" : "已放入库存。"));
       panel.insertBefore(outcomeLine, panel.firstChild);
     }
     var item = element("div", "zg-drop-item");
     item.setAttribute("data-grade", grade);
+    item.setAttribute("data-family", drop.family || "");
     item.setAttribute("data-feedback", "drop");
     item.appendChild(element("span", "zg-drop-beam"));
-    item.appendChild(element("span", "zg-drop-glyph", itemName.indexOf("解题卡") >= 0 ? "✦" : itemName.indexOf("芯片") >= 0 ? "◉" : itemName.indexOf("核心") >= 0 ? "◈" : itemName.indexOf("加星") >= 0 ? "★" : "✧"));
-    item.appendChild(element("span", "zg-drop-item-name", itemName));
+    item.appendChild(element("span", "zg-drop-glyph", FAMILY_GLYPHS[drop.family] || "✧"));
+    item.appendChild(element("span", "zg-drop-item-name", drop.name));
     panel.appendChild(item);
     panel.classList.add("zg-drop-reveal");
     panel.setAttribute("data-duration", String(DURATIONS.drop));
@@ -249,9 +247,9 @@
     ["showMap", "showShop", "showArchive"].forEach(function (method) {
       Game.after(method, function () { appendHud(this, this.screen.querySelector(".zg-topbar")); });
     });
+    /* 掉落揭示不在这里挂钩：掉落模块建好结算面板时把道具对象直接交给 revealDrop（见 aissop-drop.js）。 */
     Game.after("renderResult", function () {
       revealStars(this);
-      revealDrop(this, this.screen.querySelector(".zg-drop-result"));
     });
     if (window.ZhiyuAchievements) {
       window.ZhiyuHooks.after(window.ZhiyuAchievements, "showHall", function () {

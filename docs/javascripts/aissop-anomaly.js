@@ -562,9 +562,10 @@
     actions.appendChild(button("返回地图", "zg-primary", function () { game.showMap(); }));
     screen.appendChild(actions);
     game.screen.appendChild(screen);
-    /* 道具奖励的揭示层（光柱、悬浮、品质描边）由反馈模块负责；它缺席时奖励文字照常呈现。 */
+    /* 道具奖励的揭示层（光柱、悬浮、品质描边）由反馈模块负责：直接传入结算得到的道具对象与去向；
+       它缺席时奖励文字照常呈现。 */
     if (outcome.reward.type !== "coins" && window.ZhiyuFeedback && window.ZhiyuFeedback.revealDrop) {
-      window.ZhiyuFeedback.revealDrop(game, reward);
+      window.ZhiyuFeedback.revealDrop(game, reward, outcome.reward.item, outcome.reward.status);
     }
     escapeToMap(game, outcome.active);
   }

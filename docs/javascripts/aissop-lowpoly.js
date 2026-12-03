@@ -1,5 +1,6 @@
-/* 《智域守望》低多边形程序化建模工具箱：倒角挤出、车削件、确定性随机、几何合并与顶点色材质。
-   纯几何工具，不接触游戏状态也不建场景；各地标与配角建筑由它拼装，不加载任何外部模型文件。 */
+/* 《智域守望》低多边形程序化建模工具箱：倒角挤出、车削件、确定性随机、几何合并与顶点色材质，
+   以及三大区域共用的装配件（杆件、管线、警示条纹、广告牌、旗、灯泡、雾片）。不接触游戏状态；
+   各地标与配角建筑由它拼装，不加载任何外部模型文件。 */
 (function () {
   "use strict";
 
@@ -457,6 +458,156 @@
     return mesh;
   }
 
+  /* ---------- 区域装配件：三大区域共用的小件 ----------
+     曙光港区、系统中枢与暗潮深渊曾各自复制这些小件，差别只在色板、支架形态与细分数；这里带参数统一提供。
+     host = { group, textures, aoExclude, materials? }：区域交进自己的组、待释放贴图列表、不参与环境光遮蔽的网格列表
+     （以及流体管道的材质列表），装配件只往里登记，不持有区域状态；动态件（广告牌轮播、旗面飘动）返回记录，由区域的 update 驱动。 */
+
+  /* 两点之间的方截面杆件，登记为可直接 addPart 的带色零件。 */
+  function strutPart(THREE, a, b, thickness, color) {
+    var piece = strut(THREE, a, b, thickness);
+    return { geometry: piece.geometry, matrix: piece.matrix, color: color };
+  }
+
+  /* 沿 Catmull-Rom 样条的管子（静态管线与流体管道共用）：points 为 [x, y, z] 数组；默认细管 0.05、24 段。 */
+  function pipe(THREE, points, radius, segments) {
+    var curve = new THREE.CatmullRomCurve3(points.map(function (point) { return new THREE.Vector3(point[0], point[1], point[2]); }), false, "catmullrom", 0.2);
+    return new THREE.TubeGeometry(curve, segments || 24, radius || 0.05, 6, false);
+  }
+
+  /* 流体管道：贴滚动脉冲贴图（style.texture）的发光管；材质登记进 host.materials，区域的 update 推动贴图偏移。
+     style: { color, radius, segments, base, glow, intensity, roughness, texture }。 */
+  function flowPipe(THREE, host, points, style) {
+    var material = new THREE.MeshStandardMaterial({
+      color: style.base, map: style.texture, emissive: new THREE.Color(style.color).multiplyScalar(style.glow), emissiveMap: style.texture,
+      emissiveIntensity: style.intensity, roughness: style.roughness, metalness: 0.3, flatShading: true
+    });
+    var tube = new THREE.Mesh(pipe(THREE, points, style.radius, style.segments), material);
+    tube.castShadow = true;
+    host.group.add(tube);
+    host.materials.push(material);
+    return tube;
+  }
+
+  /* 信号灯泡：update 时由 blink 驱动明暗（color 为 [r, g, b]）。 */
+  function bulb(THREE, color, radius) {
+    var size = radius || 0.07;
+    return new THREE.Mesh(cylinder(THREE, size, size, 0.07, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(color) }));
+  }
+
+  function blink(lamp, color, t, phase) {
+    lamp.material.color.setRGB(color[0], color[1], color[2]);
+    if (Math.sin(t * 2.4 + phase) < 0.2) lamp.material.color.multiplyScalar(0.08);
+  }
+
+  /* 警示条纹：沿 x 从 fromX 到 toX 交替铺深（dark）浅（light）色小块；给了 random 与 coverage 时随机缺段（残破）。 */
+  function hazardStrip(THREE, solid, spec) {
+    for (var x = spec.fromX; x < spec.toX; x += 0.44) {
+      if (spec.random && spec.random() > spec.coverage) continue;
+      solid.add(box(THREE, 0.4, 0.02, 0.12), Math.round((x - spec.fromX) / 0.44) % 2 ? spec.dark : spec.light, x + 0.2, spec.y, spec.z);
+    }
+  }
+
+  /* 贴地的雾片 / 光幕：不写深度、不受雾影响，排除出环境光遮蔽。 */
+  function sheet(THREE, host, texture, color, opacity, w, d, x, y, z) {
+    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: texture, color: color, transparent: true, opacity: opacity, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    mesh.geometry.rotateX(-Math.PI / 2);
+    mesh.position.set(x, y, z);
+    mesh.renderOrder = 2;
+    host.group.add(mesh);
+    host.aoExclude.push(mesh);
+    return mesh;
+  }
+
+  /* 广告牌：画布贴图的加色屏幕 + 切角边框 + 支架。spec: { x, y, z, rotationY, width, height, designs, opacity, frameColor, backdrop,
+     mount }，backdrop 是画布底色（区域色板），mount 为 { kind: "bracket", color, height, roughness, metalness } 或
+     { kind: "posts", color, spread, height, roughness, metalness }。返回动态记录（画面由 drawBillboard 轮播，翻页节奏由区域驱动）。 */
+  function billboard(THREE, host, spec) {
+    var canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 128;
+    var context = canvas.getContext("2d");
+    var texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    host.textures.push(texture);
+    var rotationY = spec.rotationY;
+    var screen = new THREE.Mesh(new THREE.PlaneGeometry(spec.width, spec.height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: spec.opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.6, 1.6) }));
+    screen.rotation.y = rotationY;
+    screen.position.set(spec.x + Math.sin(rotationY) * 0.09, spec.y, spec.z + Math.cos(rotationY) * 0.09);
+    screen.renderOrder = 3;
+    host.group.add(screen);
+    var frame = new THREE.Mesh(beveledBox(THREE, spec.width + 0.12, spec.height + 0.12, 0.06, 0.02), new THREE.MeshStandardMaterial({ color: spec.frameColor, roughness: 0.6, metalness: 0.5 }));
+    frame.rotation.y = rotationY;
+    frame.position.set(spec.x - Math.sin(rotationY) * 0.04, spec.y - (spec.height + 0.12) / 2, spec.z - Math.cos(rotationY) * 0.04);
+    frame.castShadow = true;
+    host.group.add(frame);
+    var mount = spec.mount;
+    var mountMaterial = new THREE.MeshStandardMaterial({ color: mount.color, roughness: mount.roughness, metalness: mount.metalness });
+    var footY = spec.y - spec.height / 2 - mount.height / 2;
+    if (mount.kind === "posts") {
+      /* 双柱：沿牌面横向错开 ±spread，顶端顶住牌底。 */
+      [-mount.spread, mount.spread].forEach(function (offset) {
+        var post = new THREE.Mesh(box(THREE, 0.06, mount.height, 0.06), mountMaterial);
+        post.rotation.y = rotationY;
+        post.position.set(spec.x - Math.sin(rotationY) * 0.05 + Math.cos(rotationY) * offset, footY, spec.z - Math.cos(rotationY) * 0.05 - Math.sin(rotationY) * offset);
+        post.castShadow = true;
+        host.group.add(post);
+      });
+    } else {
+      /* 单托架：牌底正中下方再留 0.3 的间隙。 */
+      var bracket = new THREE.Mesh(box(THREE, 0.06, mount.height, 0.06), mountMaterial);
+      bracket.rotation.y = rotationY;
+      bracket.position.set(spec.x - Math.sin(rotationY) * 0.05, footY - 0.3, spec.z - Math.cos(rotationY) * 0.05);
+      host.group.add(bracket);
+    }
+    host.aoExclude.push(screen);
+    return { screen: screen, context: context, texture: texture, designs: spec.designs, index: -1, next: 0, flip: -1, backdrop: spec.backdrop };
+  }
+
+  var BILLBOARD_FONT = '700 34px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+  var BILLBOARD_SUB_FONT = '500 20px Rajdhani, "Microsoft YaHei", sans-serif';
+  /* 把第 index 幅设计画到广告牌画布上：底色、描边、标题、副标题与扫描线。 */
+  function drawBillboard(board, index) {
+    var context = board.context;
+    var design = board.designs[index];
+    context.clearRect(0, 0, 256, 128);
+    context.fillStyle = board.backdrop;
+    context.fillRect(0, 0, 256, 128);
+    context.strokeStyle = design.color;
+    context.lineWidth = 4;
+    context.strokeRect(6, 6, 244, 116);
+    context.font = BILLBOARD_FONT;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.shadowColor = design.color;
+    context.shadowBlur = 18;
+    context.fillStyle = design.color;
+    context.fillText(design.title, 128, 50);
+    context.shadowBlur = 8;
+    context.font = BILLBOARD_SUB_FONT;
+    context.fillText(design.subtitle, 128, 92);
+    context.shadowBlur = 0;
+    context.fillStyle = "rgba(0, 0, 0, 0.35)";
+    for (var line = 0; line < 128; line += 4) context.fillRect(0, line, 256, 1.5);
+    board.texture.needsUpdate = true;
+  }
+
+  /* 旗：细杆 + 双面旗面（旗面顶点动画由区域的 update 驱动）。spec: { x, y, z, color, poleHeight }，
+     palette: { pole, poleRoughness, poleMetalness, clothRoughness, clothGlow }。返回 { mesh, base }。 */
+  function flag(THREE, host, spec, palette) {
+    var pole = new THREE.Mesh(cylinder(THREE, 0.022, 0.03, spec.poleHeight, 5), new THREE.MeshStandardMaterial({ color: palette.pole, roughness: palette.poleRoughness, metalness: palette.poleMetalness }));
+    pole.position.set(spec.x, spec.y, spec.z);
+    pole.castShadow = true;
+    host.group.add(pole);
+    var geometry = new THREE.PlaneGeometry(0.72, 0.44, 8, 5);
+    geometry.translate(0.36, 0, 0);
+    var cloth = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: spec.color, roughness: palette.clothRoughness, metalness: 0, side: THREE.DoubleSide, emissive: new THREE.Color(spec.color).multiplyScalar(palette.clothGlow) }));
+    cloth.position.set(spec.x, spec.y + spec.poleHeight - 0.26, spec.z);
+    cloth.castShadow = true;
+    host.group.add(cloth);
+    return { mesh: cloth, base: geometry.attributes.position.array.slice() };
+  }
+
   /* 把收集器装成一座地标：合并网格 + 广场 + 状态发光件 → 包围盒 → 与图元地标共用的投影层字段。
      parts: { solid, glow, apron, structures, extra?, fx?, update?, applyState?, aoExclude?, material?, ringRadius?, ringY?, bottom?, floating? }。
      extra 为计入包围盒、不随状态着色的网格或子组（悬浮平台、机械臂的关节层级）；fx 为不计入包围盒、不随状态着色的特效网格
@@ -541,6 +692,16 @@
     addRailing: addRailing,
     addStairs: addStairs,
     stateGlow: stateGlow,
+    strutPart: strutPart,
+    pipe: pipe,
+    flowPipe: flowPipe,
+    bulb: bulb,
+    blink: blink,
+    hazardStrip: hazardStrip,
+    sheet: sheet,
+    billboard: billboard,
+    drawBillboard: drawBillboard,
+    flag: flag,
     finishLandmark: finishLandmark,
     withDefaults: withDefaults
   };

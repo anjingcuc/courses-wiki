@@ -13,11 +13,13 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from conftest import (
+    PROJECTED_ANCHOR_JS,
     assert_detail_panel_does_not_cover,
     assert_label_is_clickable,
     assert_projected_label_is_operable,
     building_click_point,
     landmark_geometry,
+    projected_geometry,
 )
 from test_t09_boot_tower_expansion import seed_completed_mainline
 
@@ -245,28 +247,22 @@ def overlaps(a: dict, b: dict) -> bool:
     )
 
 
-SAMPLE_PROJECTION = """
-(() => {
+# 在页面内逐帧采样（约 120 帧）：每帧同时记下即时锚点与标签实际位置，用来核对视差延迟；锚点换算复用 conftest 的同一段 JS。
+SAMPLE_PROJECTION = f"""
+(() => {{
   window.__samples = [];
-  const sample = () => {
-    const field = document.querySelector('.zg-map-field');
-    const node = field && field.querySelector("[data-level-id='terminal-rift']");
-    if (node && node.dataset.anchorX && field) {
+  const anchorOf = {PROJECTED_ANCHOR_JS.strip()};
+  const sample = () => {{
+    const node = document.querySelector("[data-level-id='terminal-rift']");
+    const anchor = node && anchorOf(node);
+    if (anchor) {{
       const box = node.getBoundingClientRect();
-      const fb = field.getBoundingClientRect();
-      const scale = fb.width / field.offsetWidth;
-      window.__samples.push({
-        t: performance.now(),
-        ax: fb.x + (field.clientLeft + Number.parseFloat(node.dataset.anchorX)) * scale,
-        ay: fb.y + (field.clientTop + Number.parseFloat(node.dataset.anchorY)) * scale,
-        lx: box.x + box.width / 2,
-        ly: box.y + box.height,
-      });
-    }
+      window.__samples.push({{ t: performance.now(), ax: anchor.x, ay: anchor.y, lx: box.x + box.width / 2, ly: box.y + box.height }});
+    }}
     if (window.__samples.length < 120) requestAnimationFrame(sample);
-  };
+  }};
   requestAnimationFrame(sample);
-})();
+}})();
 """
 
 
@@ -313,3 +309,44 @@ def test_labels_follow_a_camera_shake_with_a_parallax_delay(game_page: Page, gam
     gate = game_page.locator("[data-level-id='zero-gate']")
     label_anchor = {"x": float(gate.get_attribute("data-anchor-x")), "y": float(gate.get_attribute("data-anchor-y"))}
     assert abs(anchor_of["x"] - label_anchor["x"]) <= 2 and anchor_of["y"] > label_anchor["y"], "异常入口应投影在同一浮岛的正下方"
+
+
+def assert_hanging_below_island(geometry: dict, moment: str) -> None:
+    """异常入口以 data-project-place="below" 贴附：盒子的顶边中点落在浮岛底部的投影锚点上（允许 3px 取整误差）。"""
+    box, anchor = geometry["label"], geometry["anchor"]
+    assert anchor is not None, f"{moment}：异常入口没有投影锚点"
+    assert abs(box["x"] + box["width"] / 2 - anchor["x"]) <= 3, f"{moment}：异常入口水平偏离浮岛竖轴 {box['x'] + box['width'] / 2:.1f} ≠ {anchor['x']:.1f}"
+    assert abs(box["y"] - anchor["y"]) <= 3, f"{moment}：异常入口没有贴在浮岛之下 {box['y']:.1f} ≠ {anchor['y']:.1f}"
+
+
+def test_anomaly_entry_keeps_its_projected_position_under_hover_and_press(game_page: Page, game_url: str) -> None:
+    """异常信号入口是投影元素：描边按钮重置里的 position / transform 不作用于它——静止、悬停、按压时
+    getComputedStyle 的 position 始终是 absolute、transform 始终是投影矩阵，盒子始终挂在浮岛之下；
+    悬停后按下松开仍进入异常信号（此前悬停会把入口甩回地图左上角并在两处间每帧振荡，鼠标点不中）。"""
+    def spawn_anomaly(archive: dict) -> None:
+        archive["anomaly"] = {
+            "active": {"id": "anm-1-cache", "kind": "cache", "levelId": "zero-gate", "source": "trial", "seed": 7, "reward": {"type": "coins", "amount": 20}},
+            "completed": [], "counter": 1,
+        }
+
+    seed_archive(game_page, game_url, spawn_anomaly)
+    entry = game_page.locator(".zg-anomaly-entry")
+    expect(entry).to_have_attribute("data-anchor-x", re.compile(r"^-?\d"))
+    style = "el => ({ position: getComputedStyle(el).position, transform: getComputedStyle(el).transform })"
+    rest = entry.evaluate(style)
+    assert_hanging_below_island(projected_geometry(game_page, entry), "静止")
+    assert rest["position"] == "absolute", f"静止：异常入口的 position 是 {rest['position']}，投影元素必须保持 absolute"
+    assert rest["transform"] != "none", "静止：异常入口没有投影 transform"
+
+    box = entry.bounding_box()
+    assert box is not None
+    game_page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    game_page.wait_for_function("document.querySelector('.zg-anomaly-entry').matches(':hover')")
+    assert entry.evaluate(style) == rest, "悬停改写了异常入口的 position / transform"
+    assert_hanging_below_island(projected_geometry(game_page, entry), "悬停")
+
+    game_page.mouse.down()
+    assert entry.evaluate(style) == rest, "按压改写了异常入口的 position / transform"
+    assert_hanging_below_island(projected_geometry(game_page, entry), "按压")
+    game_page.mouse.up()
+    expect(game_page.get_by_role("region", name="异常信号", exact=True)).to_be_visible()

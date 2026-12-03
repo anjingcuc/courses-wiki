@@ -123,9 +123,11 @@
 /* ---------- 描边按钮：1px 霓虹描边代替实心色块 ----------
    高 36–40px（主按钮 44px），7px 切角；悬停描边发亮并有扫描线（::after 伪元素动画），按下约 120ms 的位移。
    clip-path 会裁掉 outline 与外侧阴影，所以键盘焦点环改画在内侧（金色 inset 描边），仍然清晰可见。 */
-/* 切角玻璃按钮：排除地图上的投影地标标签（.zg-node）——它们由 aissop-game.css 的 is-projected 规则
-   以 position:absolute + transform 贴在建筑上方，若在这里被改成 relative 会整体下移一个标签高度。 */
-.zg-root button:not(.zg-node) {
+/* 切角玻璃按钮：排除地图上的三个投影元素——地标标签（.zg-node）、异常信号入口（.zg-anomaly-entry）与星尘彩蛋（.zg-stardust）。
+   它们的位置来自 aissop-game.css 的 is-projected 规则（position:absolute + 由 --project-x/y 合成的 transform）或各自样式表；
+   这里的 position: relative 会把异常入口拖离投影锚点（静止时只是碰巧落在内容原点上）。
+   :not() 用选择器列表写法，排除项不抬高特异性（仍是 0,2,1）：区域视图条按下态（.zg-region-button[aria-pressed]，0,3,0）等规则原有的层叠关系不变。 */
+.zg-root button:not(.zg-node, .zg-anomaly-entry, .zg-stardust) {
   --zg-btn-chamfer: 7px;
   --zg-btn-fill: linear-gradient(180deg, rgba(12, 28, 52, 0.6), rgba(6, 14, 30, 0.5));
   --zg-btn-edge: rgba(84, 244, 255, 0.5);
@@ -150,16 +152,18 @@
 .zg-root button::after {
   content: none;
 }
-/* 悬停 / 按压的位移重置不作用于星尘彩蛋：它的位置来自投影 transform（--project-x/y），清掉 transform 会把它甩回地图左上角。 */
-.zg-root button:hover:not(:disabled):not(.zg-node):not(.zg-stardust) {
+/* 悬停 / 按压的位移重置不作用于任何投影元素：它们的位置来自投影 transform（--project-x/y），清掉 transform 会把元素甩回地图左上角——
+   异常入口被甩离指针后失去悬停又弹回，于是每帧在两处之间振荡，鼠标永远点不中。
+   这两条保持链式 :not()（特异性随排除项累加）：改用列表写法会把特异性从 0,5,1 降到 0,4,1，让 .zg-primary:hover（0,5,0）意外胜出。 */
+.zg-root button:hover:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust) {
   --zg-btn-edge: var(--zg-cyan);
   transform: none;
   color: #ffffff;
   background-color: transparent;
   box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.35), inset 0 0 20px rgba(84, 244, 255, 0.16);
 }
-/* 扫描线：悬停时一条横向光带自上而下扫过，约 500ms 一轮；星尘彩蛋是透明圆钮，不参与。 */
-.zg-root button:hover:not(:disabled):not(.zg-stardust)::after {
+/* 扫描线：悬停时一条横向光带自上而下扫过，约 500ms 一轮；星尘彩蛋与异常信号入口是圆钮（各自的样式表给出悬停反馈），不参与。 */
+.zg-root button:hover:not(:disabled):not(.zg-anomaly-entry, .zg-stardust)::after {
   content: "";
   position: absolute;
   left: 0;
@@ -174,7 +178,7 @@
   from { transform: translateY(-100%); }
   to { transform: translateY(260%); }
 }
-.zg-root button:active:not(:disabled):not(.zg-node):not(.zg-stardust) {
+.zg-root button:active:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust) {
   transform: translateY(1px) scale(0.985);
   box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.6), inset 0 0 26px rgba(84, 244, 255, 0.28);
 }
@@ -257,25 +261,10 @@
     linear-gradient(180deg, rgba(255, 211, 106, 0.26), rgba(255, 211, 106, 0.08));
   box-shadow: inset 0 0 14px rgba(255, 211, 106, 0.25);
 }
-/* 星尘彩蛋保持透明圆钮：不切角、不扫描。定位仍由 aissop-achievements.css 给出，但描边按钮重置里的 position: relative
-   特异性更高，会把它拖回文档流；这里以同等特异性把绝对定位要回来（窄屏在下方改回流内）。 */
-.zg-root .zg-stardust {
-  clip-path: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  text-shadow: none;
-}
-.zg-root button.zg-stardust {
-  position: absolute;
-  z-index: 3;
-  left: 65.6%;
-  top: 15%;
-  width: 44px;
-  height: 44px;
-}
 
 /* 窄屏：品牌文字可换行、顶栏整体可换行，操作按钮落到品牌下方而不是溢出视口（390px 下六个按钮仍可点）；
-   首次引导条与星尘彩蛋回到文档流（aissop-game.css / aissop-achievements.css 的窄屏规则特异性低于本文件的桌面规则）。 */
+   首次引导条回到文档流（aissop-game.css 的窄屏规则特异性低于本文件的桌面规则）。
+   星尘彩蛋的定位（桌面绝对定位、窄屏回到文档流）全部由 aissop-achievements.css 给出：它已被排除在描边按钮重置之外，这里不再需要补丁。 */
 @media (max-width: 700px) {
   .zg-root .zg-topbar {
     flex-wrap: wrap;
@@ -290,13 +279,6 @@
     top: auto;
     width: 100%;
     margin: 14px 0 0;
-  }
-  .zg-root button.zg-stardust {
-    position: relative;
-    left: auto;
-    top: auto;
-    width: 100%;
-    height: 56px;
   }
 }
 

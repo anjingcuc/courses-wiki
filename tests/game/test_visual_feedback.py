@@ -283,6 +283,15 @@ def test_trial_result_lights_three_stars_in_sequence_for_about_1800ms(game_page:
     wave = first.first.evaluate("node => getComputedStyle(node, '::after').animationName")
     assert wave == "zg-star-wave", f"点亮的星应带冲击波：{wave}"
     expect(first.first).to_have_css("color", "rgb(255, 211, 106)")
+    expect(stars.locator(".zg-star.is-lit")).to_have_count(3, timeout=4000)
+
+    # 固定机位交付截图取自再次挑战：首通会同时弹出成就庆祝层盖住结算页，重挑战不再解锁成就，升星瞬间清晰可见。
+    game_page.wait_for_timeout(2600)
+    game_page.get_by_role("button", name="再次挑战", exact=True).click()
+    answer_trial(game_page, answer_key(), correct_answers=9)
+    expect(game_page.locator(".zg-celebration")).to_have_count(0)
+    expect(stars).to_have_attribute("data-stars", "3")
+    assert stars.locator(".zg-star.is-lit").count() < 3, "重挑战的三颗星同样应依次点亮"
     game_page.wait_for_timeout(600)
     deliver(game_page, "star-reveal")
     expect(stars.locator(".zg-star.is-lit")).to_have_count(3, timeout=4000)

@@ -150,7 +150,8 @@
 .zg-root button::after {
   content: none;
 }
-.zg-root button:hover:not(:disabled):not(.zg-node) {
+/* 悬停 / 按压的位移重置不作用于星尘彩蛋：它的位置来自投影 transform（--project-x/y），清掉 transform 会把它甩回地图左上角。 */
+.zg-root button:hover:not(:disabled):not(.zg-node):not(.zg-stardust) {
   --zg-btn-edge: var(--zg-cyan);
   transform: none;
   color: #ffffff;
@@ -173,7 +174,7 @@
   from { transform: translateY(-100%); }
   to { transform: translateY(260%); }
 }
-.zg-root button:active:not(:disabled):not(.zg-node) {
+.zg-root button:active:not(:disabled):not(.zg-node):not(.zg-stardust) {
   transform: translateY(1px) scale(0.985);
   box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.6), inset 0 0 26px rgba(84, 244, 255, 0.28);
 }
@@ -256,12 +257,47 @@
     linear-gradient(180deg, rgba(255, 211, 106, 0.26), rgba(255, 211, 106, 0.08));
   box-shadow: inset 0 0 14px rgba(255, 211, 106, 0.25);
 }
-/* 星尘彩蛋保持透明圆钮：不切角、不扫描。 */
+/* 星尘彩蛋保持透明圆钮：不切角、不扫描。定位仍由 aissop-achievements.css 给出，但描边按钮重置里的 position: relative
+   特异性更高，会把它拖回文档流；这里以同等特异性把绝对定位要回来（窄屏在下方改回流内）。 */
 .zg-root .zg-stardust {
   clip-path: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   text-shadow: none;
+}
+.zg-root button.zg-stardust {
+  position: absolute;
+  z-index: 3;
+  left: 65.6%;
+  top: 15%;
+  width: 44px;
+  height: 44px;
+}
+
+/* 窄屏：品牌文字可换行、顶栏整体可换行，操作按钮落到品牌下方而不是溢出视口（390px 下六个按钮仍可点）；
+   首次引导条与星尘彩蛋回到文档流（aissop-game.css / aissop-achievements.css 的窄屏规则特异性低于本文件的桌面规则）。 */
+@media (max-width: 700px) {
+  .zg-root .zg-topbar {
+    flex-wrap: wrap;
+  }
+  .zg-root .zg-brand-small {
+    white-space: normal;
+  }
+  .zg-root .zg-tutorial {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    width: 100%;
+    margin: 14px 0 0;
+  }
+  .zg-root button.zg-stardust {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 100%;
+    height: 56px;
+  }
 }
 
 /* ---------- 顶栏：细带 + 图标 HUD ---------- */

@@ -9,7 +9,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from conftest import assert_detail_panel_does_not_cover, assert_projected_label_is_operable
+from conftest import assert_detail_panel_does_not_cover, assert_projected_label_is_operable, wait_for_labels_settled
 from test_t07_dawn_expansion import (
     choose_wrong_answer,
     complete_with_one_star,
@@ -182,6 +182,8 @@ def test_boot_gate_and_process_tower_trials_merge_original_and_new_questions_the
     game_page.get_by_role("button", name="返回地图", exact=True).click()
     expect(game_page.locator("[data-level-id='boot-gate']")).to_have_attribute("data-state", "completed")
     expect(game_page.locator("[data-level-id='process-tower']")).to_have_attribute("data-state", "available")
+    # 返回地图后镜头仍在运镜、异常信号入口正落位：等标签盒子停稳再点，免得点击抢在两帧之间。
+    wait_for_labels_settled(game_page)
 
     details = game_page.get_by_role("complementary", name="节点详情", exact=True)
     game_page.get_by_role("button", name="引导之门", exact=True).click()

@@ -7,6 +7,16 @@
   var siteRoot = jsRoot ? new URL("../", jsRoot).href : "/courses-wiki/";
   var STORAGE_KEY = "zhiyu-watch:archive:v1";
   var ARCHIVE_VERSION = 1;
+  /* 渲染档位（视觉 T08）：高 / 中 / 低三档只影响阴影、后处理与粒子密度，不改变任何玩法、可交互性与奖励。
+     自动检测仍按渲染器名（软件渲染走低档，否则高档），玩家可在设置里手动覆盖，偏好随冒险档案保存。 */
+  var RENDER_TIERS = ["high", "mid", "low"];
+  var RENDER_TIER_PREFERENCES = ["auto"].concat(RENDER_TIERS);
+  var TIER_FEATURES = {
+    high: { label: "高档", sao: true, shadowSize: 2048, half: false, note: "全部后处理与 2048 阴影贴图" },
+    mid: { label: "中档", sao: false, shadowSize: 1024, half: false, note: "关闭环境光遮蔽，阴影贴图降到 1024" },
+    low: { label: "低档", sao: false, shadowSize: 0, half: true, note: "只留泛光，关闭阴影，粒子与水面细分减半" }
+  };
+  var SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|mesa offscreen/i;
   var activeGame = null;
   var threePromise = null;
 
@@ -73,6 +83,8 @@
     if (shaped && shaped.settings) {
       if (shaped.settings.music !== undefined && typeof shaped.settings.music !== "boolean") shaped.settings.music = false;
       if (shaped.settings.sfx !== undefined && typeof shaped.settings.sfx !== "boolean") shaped.settings.sfx = false;
+      /* 渲染档位偏好不在四选一之内时视为「自动」（删除即回落到检测档位）。 */
+      if (shaped.settings.renderTier !== undefined && RENDER_TIER_PREFERENCES.indexOf(shaped.settings.renderTier) < 0) delete shaped.settings.renderTier;
     }
     if (window.ZhiyuTutorial) window.ZhiyuTutorial.ensureState(shaped);
     /* 荣耀殿堂最后读取已归一化的关卡、裂隙、异常、实验与探索状态；解锁只派生、不改写任何成绩轴。 */
@@ -193,6 +205,9 @@
     require(value.settings && typeof value.settings.reducedMotion === "boolean");
     if (value.settings.music !== undefined) require(typeof value.settings.music === "boolean", "音频设置无效，未修改当前进度。");
     if (value.settings.sfx !== undefined) require(typeof value.settings.sfx === "boolean", "音频设置无效，未修改当前进度。");
+    if (value.settings.renderTier !== undefined) {
+      require(RENDER_TIER_PREFERENCES.indexOf(value.settings.renderTier) >= 0, "渲染档位设置无效，未修改当前进度。");
+    }
     require(Number.isInteger(value.coins) && value.coins >= 0);
     require(Number.isInteger(value.rngState) && value.rngState >= 0 && value.rngState <= 4294967295);
     validateBest(value.best);
@@ -537,18 +552,97 @@
     return row;
   };
 
+  /* 单选组设置行（视觉 T08 的「渲染档位」）：fieldset + legend 给出组名，每个单选的可访问名称就是它的可见文案。 */
+  Game.prototype.settingChoice = function (legend, name, options, current, onChange) {
+    var group = document.createElement("fieldset");
+    group.className = "zg-setting-row zg-setting-choice";
+    group.appendChild(element("legend", "zg-setting-legend", legend));
+    var choices = element("div", "zg-setting-options");
+    options.forEach(function (option) {
+      var item = element("label", "zg-setting-option");
+      var input = document.createElement("input");
+      input.type = "radio";
+      input.name = name;
+      input.value = option.value;
+      input.checked = option.value === current;
+      input.addEventListener("change", function () { if (input.checked) onChange(option.value); });
+      item.appendChild(input);
+      item.appendChild(element("span", "", option.label));
+      choices.appendChild(item);
+    });
+    group.appendChild(choices);
+    return group;
+  };
+
+  /* 渲染档位偏好：未设置或不在四选一之内即「自动」。 */
+  Game.prototype.renderTierPreference = function () {
+    var settings = (this.state && this.state.settings) || {};
+    return settings.renderTier !== undefined && RENDER_TIER_PREFERENCES.indexOf(settings.renderTier) >= 0 ? settings.renderTier : "auto";
+  };
+
+  /* 当前屏幕上的三维地图是否可用；不可用（SVG 等距插画）时档位不生效。 */
+  Game.prototype.mapIsThree = function () {
+    return !!(this.mapFx && this.screen.querySelector(".zg-map-field"));
+  };
+
+  /* 渲染档位变更后重建三维地图（设置对话框留在原处，玩家看着身后的地图切换）：
+     阴影贴图尺寸与粒子密度在建模时决定，无法在运行中切换；当前视图与已打开的节点详情原样恢复。 */
+  Game.prototype.rebuildMapUnderModal = function () {
+    var field = this.screen.querySelector(".zg-map-field");
+    if (!field) return;
+    var view = field.getAttribute("data-view");
+    var openDetail = this.stage.querySelector(".zg-node-detail") ? this.levelId : null;
+    this.pendingRegion = view && view !== "overview" ? view : null;
+    this.pendingRegionInstant = true;
+    this.showMap(undefined, { keepModal: true });
+    if (openDetail) this.showNodeDetails(openDetail);
+    this.modalReturnFocus = this.topbarButton("设置");
+  };
+
+  /* 自动检测：软件渲染（SwiftShader / llvmpipe）走低档；没有三维地图时用一枚一次性探针读渲染器名。 */
+  function softwareRendering() {
+    try {
+      var probe = document.createElement("canvas");
+      var gl = probe.getContext("webgl2") || probe.getContext("webgl");
+      if (!gl) return false;
+      var info = gl.getExtension("WEBGL_debug_renderer_info");
+      var name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || "");
+      var lose = gl.getExtension("WEBGL_lose_context");
+      if (lose) lose.loseContext();
+      return SOFTWARE_RENDERER.test(name);
+    } catch (error) {
+      return false;
+    }
+  }
+
   Game.prototype.showSettings = function (returnTo) {
     var self = this;
     if (returnTo) this.settingsReturn = returnTo;
     var settings = (this.state && this.state.settings) || { reducedMotion: false, music: false, sfx: false };
+    var tierStatus = element("p", "zg-setting-status", "");
+    tierStatus.setAttribute("role", "status");
+    tierStatus.setAttribute("aria-label", "渲染档位状态");
+    function describeTier(preference) {
+      if (!self.mapIsThree() && self.screen.querySelector(".zg-map-field")) {
+        tierStatus.textContent = "WebGL 不可用：地图为等距插画，渲染档位暂不生效。";
+        return;
+      }
+      var tier = preference === "auto" ? (self.mapFx ? self.mapFx.tier : (softwareRendering() ? "low" : "high")) : preference;
+      var features = TIER_FEATURES[tier];
+      tierStatus.textContent = (preference === "auto" ? "自动检测，本机走" : "当前生效") + "：" + features.label + " · " + features.note + "。玩法、可交互性与奖励在三档下完全一致。";
+    }
     var update = function (key, value) {
       if (!self.state) self.state = freshArchive();
       self.state.settings[key] = value;
       self.save();
       self.applySettings();
+      if (key === "renderTier") {
+        describeTier(value);
+        if (self.screen.querySelector(".zg-map-field")) self.rebuildMapUnderModal();
+      }
     };
     var done = button("完成", "zg-primary", function () {
-      if (self.settingsReturn === "map") {
+      if (self.settingsReturn === "map" && self.screen.querySelector(".zg-map-field")) {
         /* 地图未被弹层清空：直接关闭并把焦点交还给顶栏「设置」，不重绘地图、不丢失已打开的节点详情。 */
         self.closeModal();
         return;
@@ -560,6 +654,12 @@
     var dialog = this.modal.querySelector(".zg-dialog");
     var actions = dialog.querySelector(".zg-dialog-actions");
     dialog.insertBefore(this.settingRow("减少动态效果", !!settings.reducedMotion, function (checked) { update("reducedMotion", checked); }), actions);
+    /* 渲染档位：自动 / 高档 / 中档 / 低档；状态行报出当前生效的档位与它开关了什么。 */
+    dialog.insertBefore(this.settingChoice("渲染档位", "zg-render-tier", RENDER_TIER_PREFERENCES.map(function (value) {
+      return { value: value, label: value === "auto" ? "自动" : TIER_FEATURES[value].label };
+    }), this.renderTierPreference(), function (value) { update("renderTier", value); }), actions);
+    dialog.insertBefore(tierStatus, actions);
+    describeTier(this.renderTierPreference());
     /* 音乐只在玩家点击勾选的这一次手势里启动：浏览器自动播放限制不会在页面加载时被触发，被拒绝时也只刷新状态文案。 */
     dialog.insertBefore(this.settingRow("背景音乐（原创合成）", !!settings.music, function (checked) {
       update("music", checked);
@@ -617,95 +717,85 @@
     }
   };
 
-  Game.prototype.renderSvgMap = function (host) {
-    var self = this;
-    var ns = "http://www.w3.org/2000/svg";
-    var svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("viewBox", "0 0 1200 640");
-    svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
-    svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "浮空大陆矢量地图");
-    function shape(tag, attributes) {
-      var node = document.createElementNS(ns, tag);
-      Object.keys(attributes).forEach(function (key) { node.setAttribute(key, attributes[key]); });
-      svg.appendChild(node);
-      return node;
+  /* ---------- 视觉 T08：WebGL 不可用时的等距插画降级 ----------
+     不做简化版三维场景，也不再退回旧平面图：一张手工绘制的 SVG 等距插画（aissop-map-illustration.js，三大区域各一个 <g>，
+     十二处地标各一条剪影路径，一次绘制）。名称标签沿用三维模式的紧凑玻璃标签，底边中点贴在剪影顶部的锚点上
+     （data-anchor-x/y 与投影模式同一含义）；剪影的 data-state / 选中态 / 下一目标态与标签同步，旧世界档案在全通主线前被迷雾封住。
+     面板、标签样式与反馈动效全部复用，只有地图本身退化为静态。 */
+  Game.prototype.renderIllustratedMap = function (host) {
+    var art = window.ZhiyuMapIllustration;
+    if (!art) {
+      host.textContent = "";
+      this.mapCleanup = function () { host.remove(); };
+      return;
     }
-    shape("path", { d: "M0 500 Q260 390 520 500 T1200 430 V640 H0Z", fill: "#091a32" });
-    shape("path", { d: "M0 530 Q300 420 600 530 T1200 480", fill: "none", stroke: "#28759b", "stroke-width": "3" });
-    var routePath = window.ZhiyuCampaign.order.map(function (levelId, index) {
-      var point = window.ZhiyuCampaign.get(levelId).svg;
-      return (index ? "L" : "M") + point.x + " " + point.y;
-    }).join(" ");
-    shape("path", { d: routePath, fill: "none", stroke: "#54f4ff", "stroke-width": "5", "stroke-dasharray": "12 14", opacity: "0.55" });
-    window.ZhiyuCampaign.nodeOrder.forEach(function (levelId) {
-      var level = window.ZhiyuCampaign.get(levelId);
-      if (level.kind === "archive" && !self.isArchiveUnlocked()) return;
-      var x = level.svg.x;
-      var y = level.svg.y;
-      var color = "#" + level.scene.color.toString(16).padStart(6, "0");
-      shape("ellipse", { cx: x, cy: y + 28, rx: 84, ry: 25, fill: color, opacity: "0.58" });
-      shape("path", { d: "M" + (x - 84) + " " + (y + 28) + " L" + x + " " + (y + 112) + " L" + (x + 84) + " " + (y + 28) + "Z", fill: "#101d39" });
-      if (level.visual === "gate") {
-        shape("rect", { x: x - 28, y: y - 24, width: 15, height: 48, rx: 3, fill: color, stroke: "#fff0c4", "stroke-width": 3 });
-        shape("rect", { x: x + 13, y: y - 24, width: 15, height: 48, rx: 3, fill: color, stroke: "#fff0c4", "stroke-width": 3 });
-        shape("rect", { x: x - 32, y: y - 30, width: 64, height: 10, rx: 3, fill: "#ffd36a" });
-      } else if (level.visual === "district") {
-        shape("rect", { x: x - 32, y: y - 10, width: 20, height: 36, fill: color, stroke: "#d5e9ff", "stroke-width": 2 });
-        shape("rect", { x: x - 9, y: y - 32, width: 22, height: 58, fill: color, stroke: "#d5e9ff", "stroke-width": 2 });
-        shape("rect", { x: x + 16, y: y - 20, width: 18, height: 46, fill: color, stroke: "#d5e9ff", "stroke-width": 2 });
-      } else if (level.visual === "repair") {
-        shape("circle", { cx: x, cy: y, r: 29, fill: "none", stroke: color, "stroke-width": 9 });
-        shape("path", { d: "M" + (x - 18) + " " + y + " H" + (x + 18) + " M" + x + " " + (y - 18) + " V" + (y + 18), stroke: "#e9fff8", "stroke-width": 5 });
-      } else if (level.visual === "foundry") {
-        shape("rect", { x: x - 38, y: y - 4, width: 76, height: 34, rx: 5, fill: color, stroke: "#fff0d5", "stroke-width": 2 });
-        shape("rect", { x: x - 28, y: y - 40, width: 13, height: 40, fill: color });
-        shape("rect", { x: x + 9, y: y - 52, width: 15, height: 52, fill: color });
-        shape("path", { d: "M" + (x - 27) + " " + (y + 12) + " H" + (x + 27), stroke: "#6b2432", "stroke-width": 6, "stroke-dasharray": "8 6" });
-      } else if (level.visual === "workshop") {
-        shape("circle", { cx: x, cy: y, r: 32, fill: "none", stroke: color, "stroke-width": 11, "stroke-dasharray": "12 6" });
-        shape("rect", { x: x - 16, y: y - 16, width: 32, height: 32, rx: 7, fill: color, stroke: "#fff0fb", "stroke-width": 2 });
-        shape("path", { d: "M" + (x - 8) + " " + y + " H" + (x + 8) + " M" + x + " " + (y - 8) + " V" + (y + 8), stroke: "#34154b", "stroke-width": 4 });
-      } else if (level.visual === "mirror") {
-        shape("path", { d: "M" + x + " " + (y - 43) + " L" + (x + 34) + " " + y + " L" + x + " " + (y + 43) + " L" + (x - 34) + " " + y + "Z", fill: color, stroke: "#e6fff8", "stroke-width": 3 });
-        shape("path", { d: "M" + (x - 18) + " " + (y + 5) + " L" + x + " " + (y - 25) + " L" + (x + 18) + " " + (y + 5), fill: "none", stroke: "#176773", "stroke-width": 5 });
-      } else if (level.visual === "boot") {
-        shape("ellipse", { cx: x, cy: y + 22, rx: 30, ry: 10, fill: color, stroke: "#f7fbd6", "stroke-width": 2 });
-        shape("path", { d: "M" + (x - 22) + " " + (y + 22) + " V" + (y - 18) + " A22 22 0 0 1 " + (x + 22) + " " + (y - 18) + " V" + (y + 22), fill: "none", stroke: color, "stroke-width": 9 });
-        shape("path", { d: "M" + x + " " + (y - 6) + " L" + (x + 9) + " " + y + " L" + x + " " + (y + 6) + " L" + (x - 9) + " " + y + "Z", fill: "#ffffff", stroke: "#5b6a1f", "stroke-width": 2 });
-      } else if (level.visual === "tower") {
-        shape("rect", { x: x - 26, y: y + 4, width: 52, height: 26, rx: 4, fill: color, stroke: "#ffe3ec", "stroke-width": 2 });
-        shape("rect", { x: x - 17, y: y - 22, width: 34, height: 30, rx: 4, fill: "#6d7cff", stroke: "#dfe3ff", "stroke-width": 2 });
-        shape("rect", { x: x - 10, y: y - 40, width: 20, height: 20, rx: 3, fill: color, stroke: "#ffe3ec", "stroke-width": 2 });
-        shape("path", { d: "M" + x + " " + (y - 54) + " L" + (x + 7) + " " + (y - 40) + " H" + (x - 7) + "Z", fill: "#ffffff" });
-        shape("rect", { x: x - 36, y: y - 10, width: 9, height: 9, fill: "#ff6f9f" });
-        shape("rect", { x: x + 27, y: y - 2, width: 9, height: 9, fill: "#ff6f9f" });
-      } else if (level.visual === "plague") {
-        /* 暗潮疫区：隔离环包住三枚孢子囊，原创造型而非现成生物危害标志。 */
-        shape("circle", { cx: x, cy: y, r: 38, fill: "none", stroke: "#d6ffb0", "stroke-width": 4, "stroke-dasharray": "10 7" });
-        shape("circle", { cx: x, cy: y, r: 22, fill: color, stroke: "#1d3a12", "stroke-width": 2 });
-        shape("circle", { cx: x - 20, cy: y + 14, r: 12, fill: color, stroke: "#1d3a12", "stroke-width": 2 });
-        shape("circle", { cx: x + 20, cy: y + 14, r: 12, fill: color, stroke: "#1d3a12", "stroke-width": 2 });
-        shape("circle", { cx: x, cy: y - 4, r: 5, fill: "#3d1a6e" });
-      } else if (level.visual === "hunter") {
-        /* 猎手核心：三层同心准星环与中央菱形核心。 */
-        shape("circle", { cx: x, cy: y, r: 40, fill: "none", stroke: color, "stroke-width": 3, "stroke-dasharray": "18 10" });
-        shape("circle", { cx: x, cy: y, r: 26, fill: "none", stroke: color, "stroke-width": 7 });
-        shape("path", { d: "M" + x + " " + (y - 50) + " V" + (y - 30) + " M" + x + " " + (y + 30) + " V" + (y + 50) + " M" + (x - 50) + " " + y + " H" + (x - 30) + " M" + (x + 30) + " " + y + " H" + (x + 50), stroke: color, "stroke-width": 6 });
-        shape("path", { d: "M" + x + " " + (y - 20) + " L" + (x + 20) + " " + y + " L" + x + " " + (y + 20) + " L" + (x - 20) + " " + y + "Z", fill: "#ffffff", stroke: "#7a0f3f", "stroke-width": 3 });
-      } else if (level.visual === "archive") {
-        /* 旧世界档案：三块错位叠放的旧刻板与一枚暗淡灯芯。 */
-        shape("rect", { x: x - 34, y: y + 6, width: 68, height: 14, rx: 2, fill: color, stroke: "#3b2a12", "stroke-width": 2 });
-        shape("rect", { x: x - 30, y: y - 10, width: 60, height: 14, rx: 2, fill: color, stroke: "#3b2a12", "stroke-width": 2 });
-        shape("rect", { x: x - 24, y: y - 26, width: 48, height: 14, rx: 2, fill: "#f5e3b8", stroke: "#3b2a12", "stroke-width": 2 });
-        shape("circle", { cx: x, cy: y - 40, r: 6, fill: "#ffe9a8" });
-      } else {
-        shape("circle", { cx: x, cy: y, r: 17, fill: color, stroke: "#dfffff", "stroke-width": 3 });
-        shape("path", { d: "M" + x + " " + (y - 46) + " L" + (x - 22) + " " + (y + 24) + " L" + (x + 22) + " " + (y + 24) + "Z", fill: color, opacity: "0.7" });
-      }
+    var field = host.parentNode;
+    host.innerHTML = art.markup; /* 随站点发布的静态插画，不含任何玩家输入 */
+    var svg = host.firstChild;
+    var viewBox = art.viewBox;
+    function percent(point, size) {
+      return (point / size * 100) + "%";
+    }
+    var labels = [];
+    field.querySelectorAll(".zg-node").forEach(function (node) {
+      var anchor = art.anchors[node.getAttribute("data-level-id")];
+      if (!anchor) return;
+      node.style.left = percent(anchor.label[0], viewBox.width);
+      node.style.top = percent(anchor.label[1], viewBox.height);
+      node.setAttribute("data-anchor-x", String(anchor.label[0]));
+      node.setAttribute("data-anchor-y", String(anchor.label[1]));
+      labels.push(node);
     });
-    host.appendChild(svg);
-    this.mapCleanup = function () { host.remove(); };
+    function silhouette(levelId) {
+      return svg.querySelector(".zg-iso-landmark[data-landmark='" + levelId + "']");
+    }
+    var unlocked = this.isArchiveUnlocked();
+    svg.setAttribute("data-archive-sealed", unlocked ? "false" : "true");
+    var archiveSilhouette = silhouette("old-world-archive");
+    if (archiveSilhouette) archiveSilhouette.classList.toggle("is-sealed", !unlocked);
+    function syncStates() {
+      labels.forEach(function (node) {
+        var path = silhouette(node.getAttribute("data-level-id"));
+        if (!path) return;
+        var state = node.getAttribute("data-state") || "";
+        if (path.getAttribute("data-state") !== state) path.setAttribute("data-state", state);
+        ["is-selected", "is-next", "is-tutorial-target"].forEach(function (name) {
+          if (path.classList.contains(name) !== node.classList.contains(name)) path.classList.toggle(name, node.classList.contains(name));
+        });
+      });
+    }
+    syncStates();
+    var observer = new MutationObserver(syncStates);
+    labels.forEach(function (node) { observer.observe(node, { attributes: true, attributeFilter: ["class", "data-state"] }); });
+    /* 键盘焦点环画在剪影轮廓上，与三维模式的轮廓环同一语义。 */
+    function syncFocus() {
+      var active = document.activeElement;
+      labels.forEach(function (node) {
+        var path = silhouette(node.getAttribute("data-level-id"));
+        if (!path) return;
+        var focused = active === node;
+        if (path.classList.contains("is-focused") !== focused) path.classList.toggle("is-focused", focused);
+      });
+    }
+    field.addEventListener("focusin", syncFocus);
+    field.addEventListener("focusout", syncFocus);
+    /* 窄屏下插画作为一幅完整的小图（meet）排在标签列表上方；桌面端地图区域与 viewBox 同比例，按 slice 逐像素对位。 */
+    function fit() {
+      var narrow = host.clientWidth && host.clientWidth / Math.max(host.clientHeight, 1) < 1.6;
+      svg.setAttribute("preserveAspectRatio", narrow ? "xMidYMid meet" : "xMidYMid slice");
+    }
+    fit();
+    var resizeObserver = new ResizeObserver(fit);
+    resizeObserver.observe(host);
+    field.classList.add("is-illustrated");
+    this.mapCleanup = function () {
+      observer.disconnect();
+      resizeObserver.disconnect();
+      field.removeEventListener("focusin", syncFocus);
+      field.removeEventListener("focusout", syncFocus);
+      field.classList.remove("is-illustrated");
+      host.remove();
+    };
   };
 
   /* ---------- 视觉 T02：节点由三维投影驱动 ----------
@@ -778,17 +868,26 @@
     var renderer = new THREE.WebGLRenderer({ canvas: canvas, context: context, antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height, false);
-    renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap; /* r185：PCFSoftShadowMap 已并入 PCFShadowMap（软 PCF），旧值已弃用 */
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
-    /* 渲染档位：软件渲染（SwiftShader / llvmpipe）走低档——阴影贴图减半、不做环境光遮蔽、粒子与水面细分减半；
-       档位写在画布的 data-render-tier 上，三档的玩法与可交互性完全一致（档位设置入口留给 T08）。 */
+    /* 渲染档位（视觉 T08）：自动检测按渲染器名——软件渲染（SwiftShader / llvmpipe）走低档，否则高档；
+       玩家在设置里选了高 / 中 / 低 则以其选择为准。高档全部后处理与 2048 阴影；中档关环境光遮蔽、阴影降到 1024；
+       低档只留泛光、关阴影、粒子与水面细分减半。档位与三档各自开关的效果作为公开结果写在画布的 data-render-* 上，
+       三档的玩法与可交互性完全一致。 */
     var gl = renderer.getContext();
     var debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
     var rendererName = String(debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || "");
-    var tier = /swiftshader|llvmpipe|software|mesa offscreen/i.test(rendererName) ? "low" : "high";
+    var preference = this.renderTierPreference();
+    var tier = preference === "auto" ? (SOFTWARE_RENDERER.test(rendererName) ? "low" : "high") : preference;
+    var features = TIER_FEATURES[tier];
     canvas.setAttribute("data-render-tier", tier);
+    canvas.setAttribute("data-render-preference", preference);
+    canvas.setAttribute("data-render-sao", features.sao ? "on" : "off");
+    canvas.setAttribute("data-render-shadows", features.shadowSize ? String(features.shadowSize) : "off");
+    canvas.setAttribute("data-render-particles", features.half ? "half" : "full");
+    /* 低档关闭阴影：在首帧之前设定，材质直接按无阴影编译，不需要运行期重编。 */
+    renderer.shadowMap.enabled = features.shadowSize > 0;
     var Dawn = window.ZhiyuRegionDawn || null;
     /* T04：系统中枢（含支线自动化工坊）由 aissop-region-system.js 程序化建模，与曙光港区共用 aissop-lowpoly.js。 */
     var System = window.ZhiyuRegionSystem || null;
@@ -815,7 +914,7 @@
     var keyLight = new THREE.DirectionalLight(0xffe2b8, 1.5);
     keyLight.position.set(14, 18, -8);
     keyLight.castShadow = true;
-    var shadowSize = tier === "low" ? 1024 : 2048;
+    var shadowSize = features.shadowSize || 1024;
     keyLight.shadow.mapSize.set(shadowSize, shadowSize);
     keyLight.shadow.camera.left = -32;
     keyLight.shadow.camera.right = 32;
@@ -1012,7 +1111,7 @@
     var bloomPass = new api.UnrealBloomPass(new THREE.Vector2(width, height), 0.2, 0.25, 50);
     composer.addPass(bloomPass);
     var saoPass = null;
-    if (tier !== "low") {
+    if (features.sao) {
       saoPass = new api.SAOPass(scene, camera);
       saoPass.kernelRadius = 6;
       saoPass.minDistance = 0.002;
@@ -1688,12 +1787,13 @@
     play();
 
     /* 地图特效句柄：设置面板切换偏好时实时生效；镜头冲击与粒子爆发尊重减少动态效果。
-       showRegion 切换总览/区域视图；setPost 是后处理与阴影的运行时开关（渲染档位设置入口留给 T08）。 */
+       showRegion 切换总览/区域视图（instant 为真时直接切换，用于重建地图后恢复原视图）；tier 是当前生效的渲染档位；
+       setPost 是后处理与阴影的运行时开关。 */
     this.mapFx = {
       tier: tier,
-      showRegion: function (id) {
+      showRegion: function (id, instant) {
         if (disposed) return;
-        setView(id ? "region" : "overview", id || null);
+        setView(id ? "region" : "overview", id || null, { instant: !!instant });
       },
       setPost: function (settings) {
         var next = settings || {};
@@ -1739,8 +1839,9 @@
       else self.mapFx.burst(entry);
     });
     if (this.pendingRegion !== undefined) {
-      this.mapFx.showRegion(this.pendingRegion);
+      this.mapFx.showRegion(this.pendingRegion, this.pendingRegionInstant);
       this.pendingRegion = undefined;
+      this.pendingRegionInstant = false;
     }
 
     this.mapCleanup = function () {
@@ -1828,7 +1929,7 @@
       context = null;
     }
     if (!context) {
-      this.renderSvgMap(host);
+      this.renderIllustratedMap(host);
       this.pendingMapFx = [];
       return;
     }
@@ -1846,13 +1947,13 @@
         console.error("三维地图挂载失败，回退为等距插画：", error);
         host.textContent = "";
         field.querySelector(".zg-region-bar").remove();
-        self.renderSvgMap(host);
+        self.renderIllustratedMap(host);
       }
       field.classList.remove("zg-map-pending");
     }).catch(function () {
       if (token !== self.mapToken || !host.isConnected) return;
       host.textContent = "";
-      self.renderSvgMap(host);
+      self.renderIllustratedMap(host);
       field.classList.remove("zg-map-pending");
     });
   };
@@ -2689,8 +2790,9 @@
     if (window.ZhiyuLabs) window.ZhiyuLabs.showHub(this);
   };
 
-  Game.prototype.showMap = function (notice) {
-    this.closeModal(false);
+  Game.prototype.showMap = function (notice, options) {
+    /* 渲染档位变更时地图在设置对话框下方重建：对话框（及其焦点返还）保持不动。 */
+    if (!(options && options.keepModal)) this.closeModal(false);
     if (!this.state) {
       this.state = freshArchive();
       this.save();

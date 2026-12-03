@@ -493,8 +493,10 @@ body.zg-active .md-content__inner {
   .zg-map-field.is-projected [data-projected][data-project-place="below"] {
     transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, 0);
   }
-  /* 投影标签收窄到建筑上方的空隙：放不下相邻两列的间距就会被邻居盖住；完成后的补星记录收成单行，不往上顶到后排。 */
-  .zg-map-field.is-projected .zg-node {
+  /* 投影标签收窄到建筑上方的空隙：放不下相邻两列的间距就会被邻居盖住；完成后的补星记录收成单行，不往上顶到后排。
+     等距插画降级（T08）复用同一套紧凑标签：底边中点贴在剪影顶部的锚点上（left/top 由锚点换算为百分比）。 */
+  .zg-map-field.is-projected .zg-node,
+  .zg-map-field.is-illustrated .zg-node {
     width: 140px;
     min-height: 44px !important;
     grid-template-columns: 28px 1fr;
@@ -502,24 +504,34 @@ body.zg-active .md-content__inner {
     padding: 6px 8px;
     transition: box-shadow 140ms ease, border-color 140ms ease, filter 140ms ease;
   }
+  .zg-map-field.is-illustrated .zg-node {
+    transform: translate(-50%, -100%);
+  }
   .zg-map-field.is-projected .zg-node:hover {
     transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, -100%) translateY(-2px);
   }
-  .zg-map-field.is-projected .zg-node .zg-node-marker {
+  .zg-map-field.is-illustrated .zg-node:hover {
+    transform: translate(-50%, -100%) translateY(-2px);
+  }
+  .zg-map-field.is-projected .zg-node .zg-node-marker,
+  .zg-map-field.is-illustrated .zg-node .zg-node-marker {
     width: 28px;
     height: 28px;
     font-size: 11px;
   }
-  .zg-map-field.is-projected .zg-node-name {
+  .zg-map-field.is-projected .zg-node-name,
+  .zg-map-field.is-illustrated .zg-node-name {
     font-size: 16px;
     line-height: 1.2;
   }
-  .zg-map-field.is-projected .zg-node-state {
+  .zg-map-field.is-projected .zg-node-state,
+  .zg-map-field.is-illustrated .zg-node-state {
     font-size: 10px;
     line-height: 1.1;
     letter-spacing: 0.08em;
   }
-  .zg-map-field.is-projected .zg-starboost-node-record {
+  .zg-map-field.is-projected .zg-starboost-node-record,
+  .zg-map-field.is-illustrated .zg-starboost-node-record {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -528,32 +540,94 @@ body.zg-active .md-content__inner {
     padding-top: 3px;
   }
   .zg-map-field.is-projected .zg-starboost-node-stars,
-  .zg-map-field.is-projected .zg-starboost-node-badges {
+  .zg-map-field.is-projected .zg-starboost-node-badges,
+  .zg-map-field.is-illustrated .zg-starboost-node-stars,
+  .zg-map-field.is-illustrated .zg-starboost-node-badges {
     font-size: 9px;
     line-height: 1.1;
     white-space: nowrap;
   }
-  .zg-map-field.is-projected .zg-starboost-node-badges {
+  .zg-map-field.is-projected .zg-starboost-node-badges,
+  .zg-map-field.is-illustrated .zg-starboost-node-badges {
     gap: 3px;
   }
-  .zg-map-field.is-projected .zg-starboost-node-badges > span {
+  .zg-map-field.is-projected .zg-starboost-node-badges > span,
+  .zg-map-field.is-illustrated .zg-starboost-node-badges > span {
     padding: 0 4px;
     font-size: 9px;
   }
-  .zg-map-field.is-projected .zg-rift-node-badge {
+  .zg-map-field.is-projected .zg-rift-node-badge,
+  .zg-map-field.is-illustrated .zg-rift-node-badge {
     right: 6px;
     top: -8px;
     font-size: 10px;
   }
-  /* 焦点环与选中环都画在建筑轮廓上，标签自身只保留一枚柔和的光晕。 */
+  /* 焦点环与选中环都画在建筑轮廓上（插画降级画在剪影上），标签自身只保留一枚柔和的光晕。 */
   .zg-map-field.is-projected .zg-node.is-selected,
-  .zg-map-field.is-projected .zg-node.is-tutorial-target {
+  .zg-map-field.is-projected .zg-node.is-tutorial-target,
+  .zg-map-field.is-illustrated .zg-node.is-selected,
+  .zg-map-field.is-illustrated .zg-node.is-tutorial-target {
     outline: none;
     animation: none;
   }
-  .zg-map-field.is-projected .zg-node:focus-visible {
+  .zg-map-field.is-projected .zg-node:focus-visible,
+  .zg-map-field.is-illustrated .zg-node:focus-visible {
     outline: none;
     box-shadow: 0 0 0 3px var(--zg-gold), 0 0 34px color-mix(in srgb, var(--node-accent) 38%, transparent);
+  }
+}
+/* ---------- 视觉 T08：等距插画降级 ----------
+   WebGL 不可用时的地图：三大区域各一个 <g>、十二处地标各一条剪影路径（aissop-map-illustration.js）。
+   剪影按区域取描边色，锁定时淡出并改为虚线，下一目标脉动，选中 / 引导 / 键盘焦点画在剪影轮廓上；
+   旧世界档案在全通主线前被迷雾封住，解封后迷雾散尽。 */
+.zg-iso-region[data-region="dawn"] { --iso-edge: #54f4ff; --iso-sil: #0b2438; }
+.zg-iso-region[data-region="system"] { --iso-edge: #8fa8ff; --iso-sil: #0d1330; }
+.zg-iso-region[data-region="abyss"] { --iso-edge: #ff3d7f; --iso-sil: #200a1c; }
+.zg-iso-landmark {
+  fill: var(--iso-sil);
+  stroke: var(--iso-edge);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--iso-edge) 45%, transparent));
+  transition: filter 200ms ease, opacity 200ms ease, stroke-width 200ms ease;
+}
+.zg-iso-landmark[data-state="locked"] {
+  opacity: 0.6;
+  stroke-dasharray: 5 4;
+  filter: none;
+}
+.zg-iso-landmark[data-state="completed"] {
+  opacity: 0.85;
+}
+.zg-iso-landmark.is-next {
+  animation: zg-iso-pulse 2.2s ease-in-out infinite;
+}
+.zg-iso-landmark.is-selected,
+.zg-iso-landmark.is-tutorial-target,
+.zg-iso-landmark.is-focused {
+  stroke: #ffffff;
+  stroke-width: 2.5;
+}
+.zg-iso-landmark.is-focused {
+  stroke: var(--zg-gold);
+}
+@keyframes zg-iso-pulse {
+  0%, 100% { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--iso-edge) 35%, transparent)); }
+  50% { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--iso-edge) 85%, transparent)); }
+}
+.zg-render-host svg[data-archive-sealed="true"] .zg-iso-landmark.is-sealed {
+  opacity: 0.4;
+  filter: none;
+}
+.zg-render-host svg[data-archive-sealed="false"] .zg-iso-fog {
+  display: none;
+}
+@media (max-width: 700px) {
+  .zg-map-field.is-illustrated .zg-render-host {
+    position: relative;
+    inset: auto;
+    height: 220px;
+    border-radius: 16px;
   }
 }
 /* ---------- 视觉 T03：区域视图条 ----------
@@ -1249,6 +1323,14 @@ body.zg-active .md-content__inner {
     padding: 24px 18px;
     align-content: center;
   }
+  /* 窄屏没有镜头可运：区域视图条并入标签列表的流（排在最前），不再浮在首个节点上方把它盖住。 */
+  .zg-map-field .zg-region-bar {
+    position: relative;
+    top: auto;
+    right: auto;
+    order: -1;
+    margin-bottom: 4px;
+  }
   .zg-node {
     position: relative;
     left: auto !important;
@@ -1426,6 +1508,59 @@ body.zg-active .md-content__inner {
 }
 .zg-dialog > .zg-setting-row {
   margin-top: 14px;
+}
+/* 视觉 T08：设置里的单选组（渲染档位）——沿用设置行的切角玻璃小卡片，图例在左、四个单选在右，
+   状态行说明当前生效的档位与它开关了什么。 */
+.zg-dialog > fieldset.zg-setting-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 18px;
+  min-width: 0;
+  margin: 14px 0 0;
+  padding: 12px 16px;
+  cursor: default;
+}
+.zg-setting-legend {
+  float: none;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  color: #f2fdff;
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.zg-setting-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.zg-setting-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.zg-setting-choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--zg-cyan);
+}
+.zg-setting-status {
+  margin: 10px 2px 0;
+  color: #adc0d7;
+  font-size: 14px;
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .zg-dialog > fieldset.zg-setting-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .zg-setting-legend {
+    white-space: normal;
+  }
 }
 @media (max-width: 700px) {
   .zg-tutorial {

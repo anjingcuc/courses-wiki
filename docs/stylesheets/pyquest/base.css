@@ -72,9 +72,14 @@ body.pq-active .md-content__inner.md-typeset {
   --pq-danger: #b23a3a;
   --pq-danger-bright: #ffb0a8;
   --pq-rift-purple: #6b3fa0;
+  /* 人肉 ReAct 对话里「助手」角色的紫（lab-new.css）：比裂隙紫更亮一档，两者刻意区分；violet-ink 是它在羊皮纸上的 AA 文字档 */
+  --pq-violet: #7c3aed;
+  --pq-violet-ink: #6d28d9;
   --pq-map-sea: #2a7494;
   --pq-code-bg: #1f1a14;
   --pq-frame-dark: #1a1410;
+  /* 地平线色（map3d.js 的 HORIZON 同值）：3D 场景首帧上传前的视口底色，与雾色 / 穹顶地平线一致，避免闪白 */
+  --pq-horizon: #bfe0ea;
   /* 文字用的派生色：地区强调色在羊皮纸上压暗（accent-ink）、在木 / 钢面上提亮（accent-bright）。
    * 注意自定义属性的计算值在本块就已替换 var()：设置 --pq-accent 的元素要在自己身上重算这两个派生色
    * （chrome.css 的 .pq-root [style*="--pq-accent"]），这里的值只是根默认（金）的派生结果 */
@@ -219,7 +224,7 @@ body.pq-active .pq-root :where(h1, h2, h3, p, dl, dt, dd, nav, section) {
   height: 34px;
   padding: 0;
   cursor: pointer;
-  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+  transition: transform var(--pq-dur-press) ease, background-color var(--pq-dur-press) ease, border-color var(--pq-dur-press) ease, box-shadow var(--pq-dur-press) ease;
 }
 .pq-icon-btn svg {
   width: 20px;
@@ -360,7 +365,7 @@ body.pq-active .pq-root :where(h1, h2, h3, p, dl, dt, dd, nav, section) {
   font-weight: 600;
   white-space: nowrap; /* 标签牌不折行（窄屏审计兜底：溢出会在 test_24 的 390px 扫描里暴露） */
   cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+  transition: transform var(--pq-dur-press) ease, box-shadow var(--pq-dur-press) ease, background-color var(--pq-dur-press) ease, color var(--pq-dur-press) ease;
 }
 .pq-btn:hover {
   background-color: var(--pq-parchment-light);

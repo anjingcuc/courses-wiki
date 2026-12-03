@@ -98,6 +98,7 @@
 .pq-root .pq-ip__trail {
   right: auto;
   width: 0;
+  /* 时长例外（原件 interpreter.html 的节拍，照搬不归一动效规范：0.7s / 0.5s 流水线推进、0.45s 令牌弹出、0.3s 悬停；test_24_style_lint 登记） */
   transition: width 0.7s cubic-bezier(0.45, 0, 0.2, 1);
 }
 .pq-root .pq-ip__lane[data-pq-ip-lane="c"] .pq-ip__trail { background: var(--pq-danger); }
@@ -202,7 +203,7 @@
   white-space: nowrap;
   opacity: 0;
   box-shadow: var(--pq-shadow-1);
-  transition: left 0.7s cubic-bezier(0.45, 0, 0.2, 1), opacity 0.4s ease;
+  transition: left 0.7s cubic-bezier(0.45, 0, 0.2, 1), opacity var(--pq-dur-pulse) ease;
 }
 .pq-root .pq-ip__lane[data-pq-ip-lane="py"] .pq-ip__token {
   border-color: var(--pq-river);
@@ -313,7 +314,7 @@
   border-radius: var(--pq-radius-pill);
   border: 1.5px solid var(--pq-ink-soft);
   background: var(--pq-parchment-deep);
-  transition: background 0.25s ease, border-color 0.25s ease;
+  transition: background var(--pq-dur-panel) ease, border-color var(--pq-dur-panel) ease;
 }
 .pq-root .pq-ip__toggle-track::after {
   content: "";
@@ -324,7 +325,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--pq-ink-soft);
-  transition: left 0.25s ease, background 0.25s ease;
+  transition: left var(--pq-dur-panel) ease, background var(--pq-dur-panel) ease;
 }
 .pq-root .pq-ip__toggle[aria-checked="true"] {
   color: var(--pq-ink);

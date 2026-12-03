@@ -54,7 +54,7 @@
   font: inherit;
   font-size: 14px;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background var(--pq-dur-press) ease;
 }
 .pq-root .pq-rag__chip:hover {
   background: var(--pq-white);
@@ -81,7 +81,7 @@
   border-radius: var(--pq-radius-pill);
   border: 1.5px solid var(--pq-ink-soft);
   background: var(--pq-parchment-deep);
-  transition: background 0.25s ease, border-color 0.25s ease;
+  transition: background var(--pq-dur-panel) ease, border-color var(--pq-dur-panel) ease;
 }
 .pq-root .pq-rag__toggle-track::after {
   content: "";
@@ -92,7 +92,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--pq-ink-soft);
-  transition: left 0.25s ease, background 0.25s ease;
+  transition: left var(--pq-dur-panel) ease, background var(--pq-dur-panel) ease;
 }
 .pq-root .pq-rag__toggle[aria-checked="true"] {
   color: var(--pq-ink);
@@ -136,7 +136,7 @@
   border: 1.5px solid var(--pq-gold-line);
   background: color-mix(in srgb, var(--pq-white) 40%, transparent);
   color: var(--pq-ink-soft);
-  transition: border-color 0.35s ease, background 0.35s ease, box-shadow 0.35s ease;
+  transition: border-color var(--pq-dur-screen) ease, background var(--pq-dur-screen) ease, box-shadow var(--pq-dur-screen) ease;
 }
 .pq-root .pq-rag__stage:not(:last-child)::after {
   content: "→";
@@ -169,7 +169,7 @@
   font-size: 12px;
   font-weight: 700;
   line-height: 1;
-  transition: background 0.35s ease;
+  transition: background var(--pq-dur-screen) ease;
 }
 .pq-root .pq-rag__stage-sub {
   font-family: var(--pq-font-mono);

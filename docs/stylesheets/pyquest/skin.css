@@ -14,7 +14,7 @@
   border-radius: 14px;
   border: 1.5px solid var(--pq-gold-line);
   background: var(--pq-parchment);
-  box-shadow: 0 10px 28px rgba(43, 29, 14, 0.18);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--pq-ink) 18%, transparent);
   overflow: hidden;
 }
 .pq-root .pq-skin__bar {
@@ -24,7 +24,7 @@
   min-height: 44px;
   padding: 4px 6px 4px 12px;
   border-bottom: 1px solid var(--pq-gold-line);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45), transparent), var(--pq-parchment);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--pq-white) 45%, transparent), transparent), var(--pq-parchment);
 }
 .pq-root .pq-skin__accent {
   flex: none;
@@ -33,7 +33,7 @@
   border-radius: 50%;
   border: 1.5px solid var(--pq-ink);
   background: var(--pq-accent, var(--pq-camp));
-  box-shadow: inset -2px -2px 0 rgba(43, 29, 14, 0.18); /* 左上光源的内高光 */
+  box-shadow: inset -2px -2px 0 color-mix(in srgb, var(--pq-ink) 18%, transparent); /* 左上光源的内高光 */
 }
 .pq-root .pq-skin__title {
   flex: 1;

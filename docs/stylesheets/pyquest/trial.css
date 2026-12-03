@@ -49,12 +49,12 @@
   opacity: 0.18;
   filter: grayscale(1);
   transform: scale(0.7);
-  animation: pq-bug-format 0.55s ease-out;
+  animation: pq-bug-format 0.55s ease-out; /* 时长例外（非 GDD §14 动效规范值，test_24_style_lint 登记）：虫子格式化 0.55s、淡入 0.3s、星星弹出 0.5s */
 }
 .pq-bug.is-escaped {
   opacity: 0.3;
   transform: translate(6px, -4px);
-  animation: pq-bug-escape 0.6s ease-in;
+  animation: pq-bug-escape var(--pq-dur-star) ease-in;
 }
 @keyframes pq-bug-format {
   0% { transform: scale(1) rotate(0); opacity: 1; filter: none; }
@@ -128,7 +128,7 @@
   line-height: 1.5;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+  transition: transform var(--pq-dur-press) ease, box-shadow var(--pq-dur-press) ease, background var(--pq-dur-press) ease;
 }
 .pq-trial__option[hidden] {
   display: none;
@@ -361,7 +361,7 @@
   background: color-mix(in srgb, var(--pq-river) 8%, transparent);
 }
 .pq-result__tip.is-in {
-  animation: pq-fade-in 0.4s ease-out;
+  animation: pq-fade-in var(--pq-dur-pulse) ease-out;
 }
 .pq-root .pq-result__tip-title {
   font-size: 13px;

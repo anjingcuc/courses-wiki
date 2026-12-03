@@ -32,8 +32,9 @@ DELIVERED_DIR = SCREENSHOTS / "delivered"
 #   阈值取残差的 ≈2.2 倍，既吸收字体回退等平台差异，又低于最小的人为错标定一个数量级。
 # 画布贴图漏标 sRGB 只让文字变淡，在整幅 MSE 里仅 +3，抓不住；由测试里的两条局部断言兜底。
 # 基线来源：objects-1366x768 仍是三维库升级前（r149）采集；map-1366x768 在视觉 T02 重定——地标标签改为
-# 三维投影贴附、取景与行距按投影重排后画面必然变化（相对旧基线 MSE 2740），这是预期的对位变化而非回归，
-# 此后它守住的是「投影布局」本身。
+# 三维投影贴附、取景与行距按投影重排后画面必然变化（相对旧基线 MSE 2740），这是预期的对位变化而非回归；
+# 此后 T03（曙光港区）、T04（系统中枢）、T05（暗潮深渊坑洞与档案石碑，相对 T04 基线 MSE 1163）各随区域重建重定一次，
+# 每次重定它守住的是「当前三大区域的投影布局与地貌」本身；Python 演示基线始终不动。
 BASELINE_MSE_LIMIT = 24.0
 
 # objects.html 的 320 颗星尘与游戏地图的漂浮粒子都由 Math.random() 生成，每次加载不同；
@@ -131,6 +132,9 @@ def game_page(page, request):
     # 放宽到 20 秒只改变等待上限，不放宽任何断言。
     page.set_default_timeout(20_000)
     page.set_default_navigation_timeout(30_000)
+    # expect() 有独立的 5 秒默认超时：套件第一条用例要冷启动整张三维地图（着色器编译 + 首帧，T05 起三区约 4–7 秒），
+    # 与定位器动作一样放宽到 20 秒——只改变等待上限，不放宽任何断言。
+    expect.set_options(timeout=20_000)
     diagnostics: list[str] = []
     page.on("console", lambda message: diagnostics.append(f"console.{message.type}: {message.text}"))
     page.on("pageerror", lambda error: diagnostics.append(f"pageerror: {error}"))

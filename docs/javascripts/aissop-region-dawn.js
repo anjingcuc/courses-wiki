@@ -506,36 +506,9 @@
     water.receiveShadow = true;
     group.add(water);
 
-    /* ---------- 大气：区域色调的低垂雾层与飘浮粒子。
-       雾层只罩住仍是图元形态的暗潮深渊（自 T04 起系统中枢有自己的工业地貌与青绿雾，东端的自动化工坊也不再被罩住）：
-       自 z≈9.5 向南淡入，东西两端淡出到零，不与港区边缘或系统中枢的台地争边界。 ---------- */
-    var mist = LP.canvasTexture(THREE, 256, 128, function (context, width, height) {
-      context.fillStyle = "rgba(255,255,255,0)";
-      context.fillRect(0, 0, width, height);
-      var along = context.createLinearGradient(0, 0, 0, height);
-      along.addColorStop(0, "rgba(255,255,255,0)");
-      along.addColorStop(0.22, "rgba(255,255,255,0.7)");
-      along.addColorStop(1, "rgba(255,255,255,0.85)");
-      context.fillStyle = along;
-      context.fillRect(0, 0, width, height);
-      context.globalCompositeOperation = "destination-in";
-      var across = context.createLinearGradient(0, 0, width, 0);
-      across.addColorStop(0, "rgba(255,255,255,0)");
-      across.addColorStop(0.15, "rgba(255,255,255,1)");
-      across.addColorStop(0.85, "rgba(255,255,255,1)");
-      across.addColorStop(1, "rgba(255,255,255,0)");
-      context.fillStyle = across;
-      context.fillRect(0, 0, width, height);
-    });
-    textures.push(mist);
-    [1.4, 0.5, -0.6].forEach(function (y) {
-      var sheet = new THREE.Mesh(new THREE.PlaneGeometry(30, 11), new THREE.MeshBasicMaterial({ map: mist, color: 0x1c3a5a, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-      sheet.geometry.rotateX(-Math.PI / 2);
-      sheet.position.set(-7, y, 15);
-      sheet.renderOrder = 2;
-      group.add(sheet);
-      aoExclude.push(sheet);
-    });
+    /* ---------- 大气：区域色调的飘浮粒子与低垂云层。
+        T03 曾在此用三层雾罩住仍是图元形态的暗潮深渊；T05 重建深渊后图元岛不复存在，雾罩随之移除——
+        港区南缘与系统中枢的交界由系统中枢自己的北侧雾带承担，这里不再另铺。 ---------- */
     var dot = LP.softDot(THREE);
     textures.push(dot);
     var particleCount = low ? 120 : 240;

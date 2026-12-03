@@ -148,10 +148,13 @@ extra_css:
   - stylesheets/aissop-analysis-labs.css
   - stylesheets/aissop-anomaly.css
   - stylesheets/aissop-achievements.css
+  - stylesheets/aissop-intel.css
 
 extra_javascript:
   - javascripts/pyv2-loader.js
   - javascripts/aissop-campaign.js
+  - javascripts/vendor/prism/prism-aissop.min.js
+  - javascripts/aissop-highlight.js
   - javascripts/aissop-intel.js
   - javascripts/aissop-economy.js
   - javascripts/aissop-rift.js

@@ -28,7 +28,7 @@ body.zg-active .md-content__inner {
   overflow: hidden;
   color: #edf8ff;
   background:
-    radial-gradient(circle at 50% 40%, #16264a 0, #070b1d 52%, #02040b 100%);
+    radial-gradient(circle at 50% 40%, #3a5a8c 0, #2a4470 52%, #1c2c52 100%);
   font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
 }
 .zg-root *,

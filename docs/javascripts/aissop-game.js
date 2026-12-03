@@ -781,7 +781,7 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap; /* r185：PCFSoftShadowMap 已并入 PCFShadowMap（软 PCF），旧值已弃用 */
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.9;
+    renderer.toneMappingExposure = 1.1;
     /* 渲染档位：软件渲染（SwiftShader / llvmpipe）走低档——阴影贴图减半、不做环境光遮蔽、粒子与水面细分减半；
        档位写在画布的 data-render-tier 上，三档的玩法与可交互性完全一致（档位设置入口留给 T08）。 */
     var gl = renderer.getContext();
@@ -796,16 +796,22 @@
     var Abyss = window.ZhiyuRegionAbyss || null;
 
     var scene = new THREE.Scene();
-    var fogColor = Dawn ? Dawn.fogColor : 0x071022;
+    /* 色调基调（ADR-0003）：赛博朋克不等于阴森。雾色同时是天空底色，取有明度的靛蓝而非近黑，
+       密度放宽让远景保留层次而不是沉成黑块；区域各自的局部雾在此基础上叠色。 */
+    var fogColor = Dawn ? Dawn.fogColor : 0x1a2a55;
     scene.background = new THREE.Color(fogColor);
-    scene.fog = new THREE.FogExp2(fogColor, 0.012);
+    scene.fog = new THREE.FogExp2(fogColor, 0.008);
+    /* 画布带 alpha 通道，后处理输出后背景 alpha 可能为 0 而透出页面底色；显式以雾色做不透明清屏，
+       保证天空就是雾色，不随 CSS 层变化。 */
+    renderer.setClearColor(fogColor, 1);
     var aspect = width / height;
     var camera = new THREE.OrthographicCamera(-11 * aspect, 11 * aspect, 11, -11, 0.1, 120);
     camera.position.set(13, 15, 19);
     camera.lookAt(0, 0, 0);
     /* r155 起光照为物理模式：辐照度不再乘 π，管线改为线性空间计算、sRGB 输出；T03 起经 ACES 色调映射与后处理输出，
-       光强按 1366×768 固定机位截图重新标定：暖色主光自右后上方投射阴影，冷色补光照亮朝向镜头的背光面。 */
-    scene.add(new THREE.HemisphereLight(0x9cc0ea, 0x1c2032, 0.4));
+       光强按 1366×768 固定机位截图重新标定：暖色主光自右后上方投射阴影，冷色补光照亮朝向镜头的背光面。
+       半球光的地面色与强度决定背光面与阴影区的明度：取深蓝灰而非近黑，阴影里仍能看清材质。 */
+    scene.add(new THREE.HemisphereLight(0xb8d4f0, 0x3a4470, 0.85));
     var keyLight = new THREE.DirectionalLight(0xffe2b8, 1.5);
     keyLight.position.set(14, 18, -8);
     keyLight.castShadow = true;

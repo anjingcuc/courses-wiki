@@ -38,7 +38,8 @@
   };
   /* 高度：平台甲板 -0.6（架在水上，桩柱落到水下）；地标基座 0；检修栈桥 1.9。 */
   var T = { deck: -0.6, pad: 0, catwalk: 1.9, water: -3.0, floor: -3.8 };
-  var FOG_COLOR = 0x0c1a1c;
+  /* 雾色同时是天空底色（ADR-0003 色调基调）：取有明度的青绿灰，工业区的天际不是黑烟。 */
+  var FOG_COLOR = 0x2a4a4c;
 
   var mix = LP.mix;
   var faces = LP.faces;

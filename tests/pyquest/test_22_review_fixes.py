@@ -379,7 +379,9 @@ def test_titlebar_logo_has_no_aria_label_on_a_role_less_span() -> None:
 def test_asset_tools_live_under_scripts_and_never_ship() -> None:
     """美术资产生成脚本在 scripts/pyquest/（需要仓库根的脚本按两级向上找），docs/ 下不再有 tools/，构建产物里也没有。"""
     tools = sorted(p.name for p in (ROOT / "scripts/pyquest").glob("*.py"))
-    assert tools == ["export_vector_assets.py", "make_base_map.py", "make_materials.py", "make_sky.py", "render_continent_reference.py", "subset_font.py"]  # #66 加 make_materials.py（手绘材质生成 + 程序化兜底）；#68 加 make_sky.py（手绘云层 + 程序化兜底）
+    # #66 加 make_materials.py（手绘材质生成 + 程序化兜底）；#68 加 make_sky.py（手绘云层 + 程序化兜底）；
+    # 手绘底图退出（#69 起 SVG 降级是程序化矢量浮雕）后裁图工具 make_base_map.py 一并删除
+    assert tools == ["export_vector_assets.py", "make_materials.py", "make_sky.py", "render_continent_reference.py", "subset_font.py"]
     assert not (ROOT / "docs/pyquest/assets/tools").exists()
     assert not (SITE / "pyquest/assets/tools").exists()
     for path in (ROOT / "scripts/pyquest").glob("*.py"):

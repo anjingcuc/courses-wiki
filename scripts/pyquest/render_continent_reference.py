@@ -1,9 +1,9 @@
 """把 map.js 的程序化 SVG 大陆渲染成 2560×4320 的参考栅格（美术资产工具，不被站点加载）。
 
-为什么需要它：GDD §14 要求手绘底图与 SVG 布局「同一坐标」——16 个关卡节点与 8 条地区色带
+为什么需要它：GDD §14 要求美术资产与 SVG 布局「同一坐标」——16 个关卡节点与 8 条地区色带
 都按 campaign.js 的坐标落位。先用真实浏览器把 buildContinentSvg 原样栅格化，得到一张
-坐标精确的参考图；再以它为参考图（image2image）让绘图模型重绘成手绘风，节点坐标就不会漂移。
-模型不可用时，这张参考图本身经 Pillow 后处理即为程序化兜底底图的来源。
+坐标精确的参考图，供后续按地区对位的 AI 资产（image2image）或人工核对节点落点使用。
+（首版手绘底图 continent.webp 及其裁图工具 make_base_map.py 已随 #69 程序化浮雕 / 真实 3D 地形退出。）
 
 用法（仓库根目录）：
     uv run python scripts/pyquest/render_continent_reference.py --out <目录>

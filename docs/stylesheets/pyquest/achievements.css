@@ -1,0 +1,312 @@
+/* ============================================================
+ * achievements.css — 荣耀殿堂：称号与汇总 / 分档成就网格（可滚动）/ 领取按钮 /
+ *                     解锁通知 toast / 地图角落的小蟒彩蛋
+ * 所有元素都在 1600×900 逻辑坐标内排版，再由舞台整体缩放；
+ * 窄屏（≤700px）重排为纵向滚动列。规则只挂在 .pq-root 下。
+ * 标题/段落规则带 .pq-root + 元素名，以压过 Material 的 .md-typeset 默认排版。
+ * ============================================================ */
+
+/* ---------- 屏幕 ---------- */
+.pq-hall {
+  padding: 24px 36px 18px;
+  gap: 10px;
+}
+.pq-hall__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+}
+.pq-root p.pq-hall__title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 18px;
+}
+.pq-hall__title-label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--pq-ink-soft);
+}
+.pq-hall__title-value {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--pq-forest);
+}
+.pq-hall__title-value:empty {
+  display: none;
+}
+.pq-root p.pq-hall__summary {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.pq-hall__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.pq-root p.pq-hall__compass-note {
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-hall__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 4px;
+  overflow: auto;
+}
+
+/* ---------- 分档与成就条目 ---------- */
+.pq-hall__group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pq-root h3.pq-hall__group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.pq-hall__group-icon {
+  width: 22px;
+  height: 22px;
+}
+.pq-hall__group-note {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--pq-ink-soft);
+}
+.pq-hall__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pq-hall__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
+}
+.pq-hall__item[data-pq-state="locked"] {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--pq-parchment) 35%, transparent);
+}
+.pq-hall__item[data-pq-state="locked"] > svg {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.pq-hall__item[data-pq-state="locked"] .pq-hall__name {
+  color: var(--pq-ink-soft);
+}
+.pq-hall__item[data-pq-state="unlocked"] {
+  border-color: var(--pq-gold);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pq-gold) 22%, transparent), 0 6px 18px color-mix(in srgb, var(--pq-ink) 8%, transparent);
+}
+.pq-hall__item[data-pq-state="claimed"] {
+  background: color-mix(in srgb, var(--pq-white) 30%, transparent);
+}
+.pq-hall__item > svg.pq-hall__icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}
+.pq-hall__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pq-root h4.pq-hall__name {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.pq-root p.pq-hall__cond {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pq-ink-soft);
+}
+.pq-hall__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13px;
+}
+.pq-hall__progress {
+  font-weight: 700;
+  color: var(--pq-forest);
+  font-variant-numeric: tabular-nums;
+}
+.pq-hall__tag {
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.pq-hall__tag.is-unlocked {
+  color: var(--pq-camp-ink);
+}
+.pq-hall__tag.is-claimed {
+  color: var(--pq-ink-soft);
+}
+.pq-hall__tag.is-hint {
+  color: var(--pq-river-ink);
+}
+.pq-hall__item > .pq-hall__claim {
+  flex: none;
+}
+.pq-hall__compass-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* ---------- 地图角落的小蟒（彩蛋）：低调但可聚焦，3px 金色焦点环来自 .pq-root :focus-visible ---------- */
+.pq-snake-egg {
+  position: absolute;
+  right: 22px;
+  bottom: 20px;
+  z-index: 6;
+  width: 30px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.35;
+  /* 时长例外（非 GDD §14 动效规范值，test_24_style_lint 登记）：小蟒悬停 0.2s、扭动循环 1.6s、通知入场 0.28s */
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.pq-snake-egg:hover,
+.pq-snake-egg:focus-visible {
+  opacity: 1;
+  transform: translateY(-2px);
+}
+.pq-snake-egg[aria-pressed="true"] {
+  opacity: 0.9;
+}
+.pq-snake-egg__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pq-snake-egg[aria-pressed="true"] .pq-snake-egg__svg {
+  animation: pq-snake-egg-wiggle 1.6s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+@keyframes pq-snake-egg-wiggle {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+
+/* ---------- 解锁通知：挂在弹窗宿主里（不随舞台缩放、不随屏幕清空），一次只有一条 ----------
+   卡片本身不吃指针事件：任何屏幕上都不会挡住底下的按钮；只有「知道啦」可点。
+   位置：横向居中、压在标题栏中段（LOGO / 金币在左、设置 / 全屏在右，中段是空的）—— 各屏幕的按钮都在
+   左上（返回 / 工具条）、右侧（任务面板 / 返回）或底部（操作区），顶栏中段是唯一稳定的空位 */
+.pq-notice-host {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: max-content;
+  max-width: min(440px, calc(100% - 32px));
+  pointer-events: none;
+}
+.pq-notice {
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--pq-gold);
+  background: var(--pq-parchment);
+  color: var(--pq-ink);
+  box-shadow: 0 12px 30px color-mix(in srgb, var(--pq-ink) 30%, transparent);
+  animation: pq-notice-in 0.28s ease-out;
+}
+.pq-notice > svg.pq-notice__icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.pq-notice__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pq-root strong.pq-notice__title {
+  font-size: 16px;
+  font-weight: 800;
+}
+.pq-root span.pq-notice__hint {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pq-ink-soft);
+}
+.pq-notice > .pq-notice__close {
+  flex: none;
+  pointer-events: auto;
+}
+@keyframes pq-notice-in {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- 窄屏（≤700px）：纵向滚动列，屏幕随内容增高 ---------- */
+@media (max-width: 700px) {
+  .pq-hall {
+    position: relative;
+    inset: auto;
+    min-height: 100%;
+    padding: 16px;
+  }
+  .pq-hall__body {
+    overflow: visible;
+  }
+  .pq-hall__list {
+    grid-template-columns: 1fr;
+  }
+  .pq-snake-egg {
+    right: 14px;
+    bottom: 14px;
+  }
+  /* 窄屏：通知放屏幕底部。顶部是标题栏 + 换行后的工具条按钮，通知比标题栏宽、压在顶部会盖住屏幕第一行；
+     「横屏体验更佳」提示贴底 10px，通知悬在它上方，「知道啦」不碰任何屏幕的底部操作区之外的内容 */
+  .pq-notice-host {
+    top: auto;
+    bottom: 52px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    transform: none;
+    max-width: none;
+  }
+}

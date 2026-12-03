@@ -1,0 +1,100 @@
+/* ============================================================
+ * map3d.css — Three.js 地图渲染器（map3d.js）：画布铺满地图视口、垫在节点叠层之下；
+ *              WebGL 模式下隐藏 SVG 大陆（节点层是 .pq-map__world 的兄弟，不受影响）。
+ *              拆掉画布（WebGL 不可用回退 / 即时导航）时 is-webgl 类一并移除，SVG 大陆原样回来；动效减弱不拆画布，只冻结动画（map3d.js setReduced）。
+ *              解锁演出（#68，WebGL 与 SVG 地图都有）：节点徽章揭幕 + 节点旁的羊皮纸横幅。
+ * 所有规则挂在 .pq-map 下。
+ * ============================================================ */
+
+.pq-map__canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none; /* 指针事件留给视口（拖拽）与节点（点击）；画布只负责看 */
+}
+
+/* 3D 场景首帧上传前的底色取地平线色（--pq-horizon，与雾色一致，map3d.js 清屏色也读它），避免闪白 */
+.pq-map.is-webgl .pq-map__viewport {
+  background: var(--pq-horizon);
+}
+
+.pq-map.is-webgl .pq-map__world {
+  visibility: hidden;
+}
+
+/* ---------- 解锁演出（map3d.js playCinematic） ----------
+   map3d.js 只给 button.pq-node 加 is-unlocking（不改结构），横幅是 .pq-map__nodes 里的兄弟元素、每帧按节点的同一投影定位；
+   视口飞行落定后 section 再加 is-unlocking，徽章揭幕与横幅动画才开始播（文档时间线在场景挂载冻结期间照走，
+   不能一进图就起播）。动效减弱时 base.css 杀掉全部动画：徽章静止、横幅直接显示（JS 1.6 s 后撤下）。
+   时长例外（非 GDD §14 动效规范值）：pq-unlock-banner 1.6s = 横幅的停留节拍，与 JS 的 1600 ms 撤下同步。 */
+.pq-map.is-unlocking .pq-node.is-unlocking .pq-node__badge {
+  animation: pq-node-unlock var(--pq-dur-fly) cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+@keyframes pq-node-unlock {
+  0% { transform: scale(0.6); filter: drop-shadow(0 0 0 transparent); }
+  40% { transform: scale(1.28); filter: drop-shadow(0 0 14px color-mix(in srgb, var(--pq-gold-bright) 75%, transparent)); }
+  100% { transform: scale(1); filter: drop-shadow(0 6px 4px color-mix(in srgb, var(--pq-ink) 40%, transparent)); }
+}
+.pq-map.is-unlocking .pq-node.is-unlocking .pq-node__medallion-shine {
+  animation: pq-node-shine var(--pq-dur-coin) ease-out 2;
+}
+.pq-map .pq-node.is-unlocking .pq-node__week {
+  color: var(--pq-gold-ink);
+}
+
+.pq-unlock-banner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 2;
+  will-change: transform;
+}
+.pq-unlock-banner__card {
+  position: absolute;
+  left: 46px;
+  top: -74px;
+  transform: translateY(-50%);
+  display: inline-block;
+  padding: 6px 14px;
+  border: 1px solid var(--pq-brass);
+  border-radius: var(--pq-radius-sm) var(--pq-radius-pill) var(--pq-radius-pill) var(--pq-radius-sm);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--pq-white) 55%, transparent) 0%, transparent 42%),
+    linear-gradient(90deg, var(--pq-parchment-deep), var(--pq-parchment-light) 55%, var(--pq-parchment-deep));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--pq-white) 60%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--pq-ink) 18%, transparent),
+    0 6px 14px color-mix(in srgb, var(--pq-ink) 35%, transparent);
+  color: var(--pq-ink);
+  font: 600 14px / 1.3 var(--pq-font-display);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.pq-map.is-unlocking .pq-unlock-banner__card {
+  animation: pq-unlock-banner 1.6s ease-out both;
+}
+.pq-unlock-banner__card::before { /* 左侧的小三角旗尖 */
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 50%;
+  border: 7px solid transparent;
+  border-right-color: var(--pq-parchment-deep);
+  border-left: 0;
+  transform: translateY(-50%);
+}
+@keyframes pq-unlock-banner {
+  0% { opacity: 0.85; transform: translate(8px, -50%) scale(0.96); }
+  12% { opacity: 1; transform: translate(0, -50%) scale(1); }
+  78% { opacity: 1; transform: translate(0, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(0, calc(-50% - 12px)) scale(1); }
+}
+/* 远景（总览 / 进图前半段）：徽章收成小图，横幅贴得近一些 */
+.pq-map.is-far .pq-unlock-banner__card {
+  left: 26px;
+  top: -28px;
+}

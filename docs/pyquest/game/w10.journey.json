@@ -1,0 +1,106 @@
+{
+  "week": "w10",
+  "title": "结构化输出与 RAG 基础",
+  "decks": ["w10.html"],
+  "deckTabs": [],
+  "beats": [
+    {
+      "id": "w10-b01",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "魔导塔的第二层，墙上的符文从文字变成了结构。上周你学会了怎么问，这周要让 AI 的回答能被程序读懂。先翻一次车——json.loads 被 AI 的客套话搞崩；再学 Function Calling 让 AI 当调度员；最后面对大模型的两大顽疾——幻觉与知识截止——用 RAG 把资料递到它手边。"
+    },
+    {
+      "id": "w10-b02",
+      "kind": "code",
+      "title": "开场翻车：AI 的「废话」",
+      "code": "# 让 AI 返回 JSON：\nresp = \"好的，以下是您要的结果：{\\\"action\\\": \\\"weather\\\", \\\"city\\\": \\\"北京\\\"}\"\njson.loads(resp)\n# → json.decoder.JSONDecodeError: Extra data!",
+      "note": "问题：AI 在 JSON 前后加了自然语言客套——人看得懂，程序崩给你看。解法一（JSON Mode）：`response_format={\"type\": \"json_object\"}` 强制输出合法 JSON。注意：prompt 里必须出现 \"json\" 字样，否则 API 直接报错。"
+    },
+    {
+      "id": "w10-b03",
+      "kind": "point",
+      "title": "Function Calling：AI 当调度员",
+      "body": "用户「查北京天气」→ AI 决定：调 get_weather(city=\"北京\") → 你的代码执行函数 → 结果喂回 AI → 自然语言回复。核心观念：AI 不亲自干活——它决定「调什么、用什么参数」，执行永远是你的代码的事。工具声明里的 description 是写给 AI 看的说明书，parameters 用 JSON Schema 描述参数结构。",
+      "code": "tools = [{\n  \"type\": \"function\",\n  \"function\": {\n    \"name\": \"get_weather\",\n    \"description\": \"查询指定城市的实时天气\",   # 写给 AI 看的说明书！\n    \"parameters\": {\"type\": \"object\",\n      \"properties\": {\"city\": {\"type\": \"string\"}},\n      \"required\": [\"city\"]}\n  }\n}]"
+    },
+    {
+      "id": "w10-b04",
+      "kind": "code",
+      "title": "动手：意图识别器（模拟版）",
+      "code": "import json\n\n# Function Calling 模式下，AI 返回的不再是闲聊，而是结构化决策\nraw = '''\n{\"tool_calls\": [\n    {\"name\": \"get_weather\",  \"arguments\": {\"city\": \"北京\"}},\n    {\"name\": \"calculator\",   \"arguments\": {\"expr\": \"25*3.6\"}},\n    {\"name\": \"search\",       \"arguments\": {\"query\": \"Python 发布日程\"}}\n]}\n'''\n\ndecision = json.loads(raw)\nTOOLS = {\"get_weather\": \"查询城市天气\", \"calculator\": \"数学计算\", \"search\": \"联网搜索\"}\n\nfor call in decision[\"tool_calls\"]:\n    name = call[\"name\"]\n    print(f\"  - {name}({call['arguments']}) → {TOOLS.get(name, '未知工具')}\")\n\n# 练习：统计 search 类调用有几个；把所有城市名抽出来",
+      "note": "体会「结构化意图」：有了固定的 tool_calls 结构，统计与抽参都是普通的字典操作。课后练习：统计 search 类调用有几个、把所有城市名抽出来——为后续 Agent 课里「解析工具调用」那一步打底。"
+    },
+    {
+      "id": "w10-b05",
+      "kind": "check",
+      "q": "你设置了 response_format={\"type\": \"json_object\"}，API 却直接报错。最可能的原因是？",
+      "opts": [
+        "temperature 设成了 0",
+        "prompt 里没有出现 \"json\" 字样",
+        "max_tokens 设得太大",
+        "没有开启 stream=True"
+      ],
+      "a": 1,
+      "explain": "JSON Mode 有一条硬性约束：prompt 中必须出现 \"json\" 字样，否则 API 直接报错——它不知道你要的是哪种 JSON。temperature、max_tokens、stream 都不会触发这个错误。"
+    },
+    {
+      "id": "w10-b06",
+      "kind": "point",
+      "title": "大模型的两大顽疾：幻觉与知识截止",
+      "body": "幻觉——问它只有你的课程文档里才有的细节，它会自信地编一个看起来合理的数字；不是它撒谎，是它不知道也不说不知道——生成机制决定了它会「合理地编」。知识截止——训练数据有截止日期，上周的新闻、你的私有文档，它一概不知；微调能解决但太贵太难。RAG 是轻量解法：RAG = 开卷考试。闭卷的大模型背了很多但不一定准；RAG 把相关资料递到它手边：「基于以下资料回答，没有依据就说不知道」。"
+    },
+    {
+      "id": "w10-b07",
+      "kind": "point",
+      "title": "RAG 全链路一图",
+      "body": "文档切分（chunking）→ 向量化（Embedding）→ 语义检索（找最相关的 chunk）→ 拼接 Prompt（资料 + 问题）→ 生成回答（有据可依）。两阶段：离线建库（一次性）+ 在线检索（每次提问）。Embedding 直觉：把每段话标记在「语义地图」上——距离近 = 意思近。语义检索 vs 关键词：「苹果手机」和「iPhone」字面不匹配、语义却相同。"
+    },
+    {
+      "id": "w10-b08",
+      "kind": "demo",
+      "title": "交互模拟：RAG 检索增强生成",
+      "native": "rag-retrieval",
+      "hint": "输入问题、拖动 top-k、关掉右上角 RAG 开关——直接对比「纯大模型幻觉回答」与「有据回答」的差别。课后玩透它，记录一次幻觉对比。"
+    },
+    {
+      "id": "w10-b09",
+      "kind": "playground",
+      "title": "动手：迷你语义检索（Jaccard 版 RAG 检索环节）",
+      "code": "chunks = [\n    {\"id\": 1, \"text\": \"作业 提交 方式 截止时间 平台\"},\n    {\"id\": 2, \"text\": \"允许 AI 协作 答辩 讲思路\"},\n    {\"id\": 3, \"text\": \"期末项目池 知识库助手 智能学伴 数据分析师\"},\n    {\"id\": 4, \"text\": \"RAG 检索增强 向量化 语义检索 切分\"},\n]\n\ndef to_set(t): return set(t.split())\ndef jaccard(a, b):\n    if not a or not b: return 0.0\n    return len(a & b) / len(a | b)\n\ndef retrieve(query, k=2):\n    q = to_set(query)\n    scored = sorted(((jaccard(q, to_set(c[\"text\"])), c) for c in chunks),\n                    key=lambda t: -t[0])\n    return [c for s, c in scored[:k] if s > 0]\n\nfor q in [\"作业 怎么 提交\", \"RAG 是什么\", \"能组队吗\"]:\n    hits = retrieve(q)\n    print(q, \"→\", [c[\"id\"] for c in hits] or \"无命中\")\n\n# 思考：「能组队吗」为什么无命中？（词面零重叠）\n# 这正是 embedding 要解决的问题：把「意思」变成距离",
+      "expect": "作业 怎么 提交 → [1]\nRAG 是什么 → [4]\n能组队吗 → 无命中"
+    },
+    {
+      "id": "w10-b10",
+      "kind": "check",
+      "q": "关于 RAG 的「离线建库」与「在线检索」两个阶段，哪句说法正确？",
+      "opts": [
+        "两个阶段都在每次提问时把全部文档重新向量化一遍",
+        "建库一次性切分并向量化文档；检索在每次提问时只向量化问题、找最相关的 chunk",
+        "检索是离线的，建库是在线的",
+        "两个阶段都只做关键词字面匹配"
+      ],
+      "a": 1,
+      "explain": "两阶段分工是 RAG 能实用的关键：向量化的开销放在离线建库（文档更新才重跑），每次提问只算一次问题向量再去库里找近邻。Jaccard 练习只是字面近似的替身，真正的检索比的是 Embedding 距离。"
+    },
+    {
+      "id": "w10-b11",
+      "kind": "point",
+      "title": "拓展自学：Embedding 向量空间——语义的几何直觉",
+      "body": "正课说「距离近 = 意思近」，凭什么是距离？第一步：把词变成一串数字——每个词（每段话）经 Embedding 模型变成 768 个数字的坐标；模型训练时见过大量文本，用法相近的词坐标也相近，「苹果」和「iPhone」落在同一片区域。语义近邻：向量可以「加减」——国王 − 男人 + 女人 ≈ 女王，语义关系是空间里的方向，类比推理变成了向量加减法。怎么量「近」：余弦相似度 cos θ = (A · B) / (|A| × |B|)，只看方向不看长度；检索 = 把所有 chunk 按与问题的夹角从小到大排序，取 top-k——演示里拖动的 top-k 滑块调的就是这个。课堂不讲，课后自翻。"
+    },
+    {
+      "id": "w10-b12",
+      "kind": "point",
+      "title": "课后练习与下周预告",
+      "body": "课后练习：玩透 RAG 流程模拟，记录一次幻觉对比。下周 W11 RAG 实战与多模态：亲手用 numpy 搭完整的 RAG 问答系统（不用任何框架），再让 AI 看图（Vision）与说话（TTS）。"
+    },
+    {
+      "id": "w10-b13",
+      "kind": "scene",
+      "art": "tower",
+      "caption": "符文在墙上排成一条链：切分、向量化、检索、拼接、生成——每一环都亮了。去试炼里分清 JSON Mode 与 Function Calling、幻觉与知识截止、离线建库与在线检索，答完再上塔顶。"
+    }
+  ],
+  "crossRef": []
+}

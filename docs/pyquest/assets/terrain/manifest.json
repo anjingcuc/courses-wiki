@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "source": "libtv",
+  "generatedAt": "2026-12-02T23:10:28+0800",
+  "size": 1024,
+  "quality": 80,
+  "budgetBytes": 6291456,
+  "totalBytes": 507098,
+  "files": {
+    "grass": {
+      "file": "grass.webp",
+      "bytes": 111414,
+      "source": "libtv",
+      "gpuSize": 512,
+      "tile": 180
+    },
+    "rock": {
+      "file": "rock.webp",
+      "bytes": 54746,
+      "source": "libtv",
+      "gpuSize": 512,
+      "tile": 140
+    },
+    "sand": {
+      "file": "sand.webp",
+      "bytes": 59108,
+      "source": "libtv",
+      "gpuSize": 256,
+      "tile": 120
+    },
+    "snow": {
+      "file": "snow.webp",
+      "bytes": 23322,
+      "source": "libtv",
+      "gpuSize": 256,
+      "tile": 160
+    },
+    "wood": {
+      "file": "wood.webp",
+      "bytes": 75544,
+      "source": "libtv",
+      "gpuSize": 256,
+      "tile": 32
+    },
+    "stone": {
+      "file": "stone.webp",
+      "bytes": 53150,
+      "source": "libtv",
+      "gpuSize": 256,
+      "tile": 32
+    },
+    "water": {
+      "file": "water.webp",
+      "bytes": 129814,
+      "source": "libtv",
+      "gpuSize": 256,
+      "tile": 220
+    }
+  }
+}

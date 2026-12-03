@@ -1,12 +1,13 @@
 """T11 · Three.js 地图渲染器（v2 · 真实 3D 大陆，ADR-0004）：WebGL 可用且未开启动效减弱时，地图在
 HTML 节点叠层之下挂一张 Three.js 画布，画的是有起伏的大陆——高度图地形 + 卡通光照 + 阴影 + 雾；
 相机由 PyQuestMap 的视口 {x, y, scale} 驱动（焦点 = 视图中心落在地形上的点，俯角随缩放在 38°/55° 间插值）。
-投影对地面做了「平移锁定」：地形上任一点在舞台上的位置与 SVG 版的 (wx − x)·scale 公式一致，
-因此 map.js 定位的 DOM 节点正好踩在地形锚点上。WebGL 不可用或动效减弱时落回 SVG。
+相机是真正的透视相机（PerspectiveCamera 35°，Spec c1）：近大远小，DOM 节点每帧由 map.js 经
+PyQuestMap3D.project(anchorAt(wx, wy)) 投影到舞台像素、踩在地形锚点上；data-pq-view 仍是地面平面的
+卷动 / 缩放契约（视图中心 = 焦点）。WebGL 不可用或动效减弱时落回 SVG，节点回到仿射公式 ((wx − x)·scale, (wy − y)·scale)。
 
 接缝（工单已约定）：只通过构建后的 site/ 在真实浏览器里驱动玩家可见的 UI，并以公开的
 window.PyQuestMap3D 接口（active / state / heightAt / anchorAt / project / setLayer / setFlags /
-setSmokePoints / setBaseTexture）与 PyQuestMap 的公开视口读取做断言；不碰模块内部。
+setSmokePoints）与 PyQuestMap 的公开视口读取做断言；不碰模块内部。
 """
 
 from __future__ import annotations
@@ -92,14 +93,22 @@ def wait_camera_settled(page: Page) -> None:
     page.wait_for_timeout(60)  # 最后一帧把状态写出后留一帧给布局稳定
 
 
-def node_boxes(page: Page) -> dict[str, tuple[float, float, float, float]]:
-    return page.evaluate(
-        """selector => Object.fromEntries([...document.querySelectorAll(selector)].map(el => {
-            const r = el.getBoundingClientRect();
-            return [el.getAttribute('data-pq-level'), [r.left, r.top, r.right, r.bottom]];
-        }))""",
-        f"{GAME} .pq-node",
-    )
+# 节点的「脚下点」：细节模式卡片悬在点上方 44px（舞台像素），远景模式收成徽章、中心即脚下点；
+# 全部换算成地图区域（section.pq-map）的逻辑像素——与 PyQuestMap3D.project 的舞台像素同一坐标系
+NODE_FEET_JS = """selector => {
+  const section = document.querySelector(selector), sr = section.getBoundingClientRect();
+  const k = sr.width / section.clientWidth, far = section.classList.contains('is-far');
+  return Object.fromEntries([...section.querySelectorAll('.pq-node')].map(el => {
+    const r = el.getBoundingClientRect();
+    const x = (r.left + r.width / 2 - sr.left) / k;
+    const y = far ? (r.top + r.height / 2 - sr.top) / k : (r.bottom - sr.top) / k + 44;
+    return [el.getAttribute('data-pq-level'), [x, y]];
+  }));
+}"""
+
+
+def node_feet(page: Page) -> dict[str, list[float]]:
+    return page.evaluate(NODE_FEET_JS, f"{GAME} .pq-map")
 
 
 def assert_camera_follows_view(page: Page) -> dict:
@@ -119,9 +128,10 @@ def assert_camera_follows_view(page: Page) -> dict:
 # ---------------------------------------------------------------- WebGL 开：画布、节点对齐、地形锚点
 
 
-def test_webgl_canvas_sits_behind_nodes_and_matches_svg_positions(pyquest_page: Page, pyquest_url: str) -> None:
-    """WebGL 开：画布挂在节点叠层之下（节点可点、画布不吃指针）；同一视口下 16 个 DOM 节点的屏幕位置
-    与 SVG 版相差 ≤ 2px——细节视图与总览视图都比（节点由 map.js 定位，渲染器绝不碰它们）。"""
+def test_webgl_canvas_sits_behind_nodes_and_nodes_follow_the_perspective_camera(pyquest_page: Page, pyquest_url: str) -> None:
+    """WebGL 开：画布挂在节点叠层之下（节点可点、画布不吃指针）；细节与总览两种视图里，16 个 DOM 节点的脚下点
+    与各自地形锚点经透视相机的投影 PyQuestMap3D.project(anchorAt(wx, wy)) 相差 ≤ 3px（节点跟着真实透视走）；
+    同一视口切回 SVG 模式（WebGL 关闭的第二页）时脚下点等于仿射公式 ((wx − x)·scale, (wy − y)·scale)（≤ 2px）。"""
     page = pyquest_page
     enter_map_webgl(page, pyquest_url)
     region = page.get_by_role("region", name="地图", exact=True)
@@ -131,19 +141,35 @@ def test_webgl_canvas_sits_behind_nodes_and_matches_svg_positions(pyquest_page: 
     assert region.locator(".pq-map__viewport").evaluate("el => el.firstElementChild === el.querySelector('canvas')"), "画布是视口的第一个子元素：绘制在 SVG 大陆与节点之下"
     expect(page.locator(f"{GAME} .pq-map")).to_have_class(re.compile(r"\bis-webgl\b"))
 
+    def check_projected(label: str) -> int:
+        # 脚下点与投影在同一次 evaluate 里读（指针停在节点上时视差还在收敛，分两次读会差一帧的相机位移）
+        result = page.evaluate(
+            """selector => { const section = document.querySelector(selector), sr = section.getBoundingClientRect();
+              const k = sr.width / section.clientWidth, far = section.classList.contains('is-far');
+              return [...section.querySelectorAll('.pq-node')].map(el => {
+                const r = el.getBoundingClientRect(), id = el.getAttribute('data-pq-level'), [wx, wy] = PyQuestCampaign.levelById(id).coordinate;
+                const fx = (r.left + r.width / 2 - sr.left) / k, fy = far ? (r.top + r.height / 2 - sr.top) / k : (r.bottom - sr.top) / k + 44;
+                const p = PyQuestMap3D.project(PyQuestMap3D.anchorAt(wx, wy));
+                return { id, dx: fx - p.x, dy: fy - p.y }; }); }""",
+            f"{GAME} .pq-map",
+        )
+        assert len(result) == 16
+        worst = max(max(abs(item["dx"]), abs(item["dy"])) for item in result)
+        assert worst <= 3, f"{label}: 节点脚下点与透视投影偏差 {worst:.2f}px > 3px：{[i for i in result if max(abs(i['dx']), abs(i['dy'])) > 3]}"
+        return len(result)
+
     # 细节视图：前沿 W01 真点击开面板（面板落在画布之上）
     node(page, "w01").click()
     expect(page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog")).to_have_count(0)
-    detail_webgl = node_boxes(page)
+    check_projected("细节视图")
     detail_view = read_view(page)
 
     # 总览：16 个节点都在舞台内，每个节点中心点命中元素就在节点内部（全部可点）
     region.get_by_role("button", name="总览", exact=True).click()
     wait_camera_settled(page)
-    overview_webgl = node_boxes(page)
-    assert len(overview_webgl) == 16
+    assert check_projected("总览") == 16
     hit = page.evaluate(
         """selector => [...document.querySelectorAll(selector)].map(el => {
             const r = el.getBoundingClientRect();
@@ -154,7 +180,8 @@ def test_webgl_canvas_sits_behind_nodes_and_matches_svg_positions(pyquest_page: 
     )
     assert all(hit), f"总览中 16 个节点都必须能接收点击，实际 {hit}"
 
-    # 同一页面、同一视口下再切回 SVG 模式比对位置：用 WebGL 关闭的第二页复现同样的确定性视口
+    # 同一视口下再切回 SVG 模式比对：用 WebGL 关闭的第二页复现同样的确定性视口（data-pq-view 是两种渲染器共用的契约），
+    # 那里的脚下点必须等于地面平面的仿射公式
     svg_page = page.context.new_page()
     svg_page.set_viewport_size({"width": 1366, "height": 768})
     svg_page.add_init_script(NO_WEBGL)
@@ -167,45 +194,50 @@ def test_webgl_canvas_sits_behind_nodes_and_matches_svg_positions(pyquest_page: 
     wait_view_settled(svg_page)
     assert read_view(svg_page) == detail_view, "SVG 版与 WebGL 版进入后的细节视口一致"
     assert svg_page.locator(CANVAS).count() == 0
-    for level, box in detail_webgl.items():
-        other = svg_page.locator(f"{GAME} .pq-node[data-pq-level='{level}']").bounding_box()
-        assert other is not None
-        assert abs(box[0] - other["x"]) <= 2 and abs(box[1] - other["y"]) <= 2, f"{level} 细节视图节点位置偏差 > 2px"
+
+    def check_affine(label: str) -> None:
+        view = read_view(svg_page)
+        result = svg_page.evaluate(
+            """([feet, view]) => PyQuestCampaign.LEVELS.map(level => {
+                const [wx, wy] = level.coordinate;
+                return { id: level.id, dx: feet[level.id][0] - (wx - view[0]) * view[2], dy: feet[level.id][1] - (wy - view[1]) * view[2] };
+            })""",
+            [node_feet(svg_page), view],
+        )
+        for item in result:
+            assert abs(item["dx"]) <= 2 and abs(item["dy"]) <= 2, f"{label} · {item['id']} SVG 节点位置与仿射公式偏差 ({item['dx']:.2f}, {item['dy']:.2f}) px"
+
+    check_affine("细节视图")
     svg_page.get_by_role("button", name="总览", exact=True).click()
     wait_view_settled(svg_page)
-    for level, box in overview_webgl.items():
-        other = svg_page.locator(f"{GAME} .pq-node[data-pq-level='{level}']").bounding_box()
-        assert other is not None
-        assert abs(box[0] - other["x"]) <= 2 and abs(box[1] - other["y"]) <= 2, f"{level} 总览节点位置偏差 > 2px"
+    check_affine("总览")
     svg_page.close()
     assert errors == []
 
 
-def test_terrain_anchors_project_onto_the_dom_node_positions(pyquest_page: Page, pyquest_url: str) -> None:
-    """几何对齐：每个节点脚下地形锚点 anchorAt(wx, wy)（地表上、投影恰好落在该大陆坐标的点）经相机投影后
-    与 map.js 的舞台公式 ((wx − x)·scale, (wy − y)·scale) 相差 ≤ 2px——细节与总览两种俯角都比；
-    锚点高度就是该处地形的高度（heightAt），且在地表之上。"""
+def test_perspective_camera_foreshortens_the_ground_and_keeps_the_focus_centred(pyquest_page: Page, pyquest_url: str) -> None:
+    """真实透视（Spec c1）：projection = 'perspective'；地面上等距的三点（近 → 远）投影到舞台后，近处的间距大于远处
+    （近大远小；正交相机下两者相等）；视图中心的地形锚点仍投影到舞台中心（视图中心 = 焦点）；锚点贴在地表上。
+    细节与总览两种俯角都比。"""
     page = pyquest_page
     enter_map_webgl(page, pyquest_url)
 
     def check(label: str) -> None:
-        view = read_view(page)
         result = page.evaluate(
-            """([view, w, h]) => { const cam = PyQuestMap3D.state().camera; return PyQuestCampaign.LEVELS.map(level => {
-                const [wx, wy] = level.coordinate;
-                const a = PyQuestMap3D.anchorAt(wx, wy);
-                const p = PyQuestMap3D.project(a);
-                return { id: level.id, dx: p.x - (wx - view[0]) * view[2], dy: p.y - (wy - view[1]) * view[2],
-                         height: a.y, ground: PyQuestMap3D.heightAt(wx, wy), surface: PyQuestMap3D.heightAt(a.x, a.z / cam.zScale),
-                         mapY: a.z / cam.zScale, tilt: cam.tilt, zScale: cam.zScale };
-            }); }""",
-            ([view[0], view[1], view[2]], STAGE_W, STAGE_H),
+            """() => { const s = PyQuestMap3D.state(), cam = s.camera, kz = cam.zScale, span = s.canvas.cssHeight / cam.scale / 6;
+                // 地面平面 (y = 0) 上沿南北向等距的三点：焦点南 span（近，靠近相机）/ 焦点 / 焦点北 span（远）；span = 视口大陆高度的 1/6
+                const ground = (wy) => PyQuestMap3D.project({ x: cam.x, y: 0, z: wy * kz });
+                const south = ground(cam.y + span), centre = ground(cam.y), north = ground(cam.y - span);
+                const near = Math.hypot(south.x - centre.x, south.y - centre.y), far = Math.hypot(centre.x - north.x, centre.y - north.y);
+                const a = PyQuestMap3D.anchorAt(cam.x, cam.y), c = PyQuestMap3D.project(a);
+                return { projection: cam.projection, tilt: cam.tilt, near, far, ratio: near / far, centre: [c.x, c.y], stage: [s.canvas.cssWidth, s.canvas.cssHeight],
+                         anchor: [a.y, PyQuestMap3D.heightAt(a.x, a.z / kz)] }; }"""
         )
-        assert len(result) == 16
-        for item in result:
-            assert abs(item["dx"]) <= 2 and abs(item["dy"]) <= 2, f"{label} · {item['id']} 地形锚点投影与节点位置偏差 ({item['dx']:.2f}, {item['dy']:.2f}) px"
-            assert item["height"] == pytest.approx(item["surface"], abs=1.5), f"{label} · {item['id']} 锚点必须贴在地表上 {item}"
-            assert item["height"] > -5, f"{label} · {item['id']} 锚点不得埋在地形里"
+        assert result["projection"] == "perspective", result
+        assert result["ratio"] > 1.15, f"{label}: 地面等距三点投影后近处间距应大于远处（近大远小），实际 {result['ratio']:.3f}"
+        assert result["ratio"] < 3.5, f"{label}: 透视失真过强 {result['ratio']:.3f}"
+        assert abs(result["centre"][0] - result["stage"][0] / 2) <= 1 and abs(result["centre"][1] - result["stage"][1] / 2) <= 1, f"{label}: 视图中心的锚点应投影到舞台中心 {result}"
+        assert result["anchor"][0] == pytest.approx(result["anchor"][1], abs=1.5), f"{label}: 焦点锚点贴在地表上 {result}"
 
     check("细节视图")
     page.get_by_role("button", name="总览", exact=True).click()
@@ -283,7 +315,7 @@ def test_pan_and_overview_move_the_camera_with_the_view_and_tilt_changes(pyquest
     page = pyquest_page
     enter_map_webgl(page, pyquest_url)
     before = assert_camera_follows_view(page)
-    assert before["camera"]["projection"] == "ground-locked" and before["camera"]["fov"] == 35
+    assert before["camera"]["projection"] == "perspective" and before["camera"]["fov"] == 35
     assert before["canvas"]["cssWidth"] == 1600 and before["canvas"]["cssHeight"] == 900
     assert 0 < before["canvas"]["pixelRatio"] <= 1.5
     assert before["canvas"]["width"] == round(1600 * before["canvas"]["pixelRatio"])
@@ -325,7 +357,8 @@ def test_pan_and_overview_move_the_camera_with_the_view_and_tilt_changes(pyquest
 
 def test_fly_to_on_open_and_on_node_focus_moves_the_camera_then_settles(pyquest_page: Page, pyquest_url: str) -> None:
     """进地图：相机从总览角度飞到前沿（state().camera.flying 为 true，落定后 false，俯角到 38°、缩放到细节）；
-    总览中点击已解锁节点：相机先飞到该节点再落定（焦点 = 该节点的大陆坐标）。动效减弱时不建 3D（见下）。"""
+    总览中点击已解锁节点（Spec a3）：相机先飞到该节点（1.2 s，焦点 = 该节点的大陆坐标），飞行落定后面板才打开，
+    Esc 照常关闭并把焦点还给节点。动效减弱时不建 3D（见下）。"""
     page = pyquest_page
     start_game(page, pyquest_url)
     page.wait_for_function("PyQuestMap3D.active === true")
@@ -342,8 +375,10 @@ def test_fly_to_on_open_and_on_node_focus_moves_the_camera_then_settles(pyquest_
 
     page.get_by_role("button", name="总览", exact=True).click()
     wait_camera_settled(page)
-    node(page, "w01").click()  # 总览中点击已解锁节点：退出总览、缩放到该节点、开面板
+    node(page, "w01").click()  # 总览中点击已解锁节点：退出总览、飞到该节点，落定后才开面板
     page.wait_for_function("PyQuestMap3D.state().camera.flying === true")
+    expect(page.get_by_role("dialog")).to_have_count(0), "飞行中还没落定：面板尚未打开"
+    page.wait_for_function("!document.querySelector('[data-pyquest-game] .pq-map').hasAttribute('data-pq-anim')")
     expect(page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)).to_be_visible()
     wait_camera_settled(page)
     page.keyboard.press("Escape")
@@ -352,6 +387,7 @@ def test_fly_to_on_open_and_on_node_focus_moves_the_camera_then_settles(pyquest_
     # W01 离西缘只有 420 单位：视图在 x 方向夹紧（左上角 0），纵向同样在南缘夹紧
     assert final["x"] == pytest.approx(800, abs=1) and 3800 <= final["y"] <= 3960, "焦点落在 W01（西缘 / 南缘夹紧）"
     assert final["scale"] == pytest.approx(1, abs=0.01) and final["tilt"] == pytest.approx(38, abs=0.6)
+    expect(node(page, "w01")).to_be_focused()
 
 
 # ---------------------------------------------------------------- 动效减弱：SVG
@@ -393,45 +429,37 @@ def test_user_reduced_motion_toggle_swaps_canvas_and_svg_in_place(pyquest_page: 
     assert len([u for u in network_log if "three.min.js" in u]) == 1
 
 
-# ---------------------------------------------------------------- 动态层 / 视差 / 底图接口（#52 用）
+# ---------------------------------------------------------------- 动态层 / 视差
 
 
 LAYERS = ("water", "clouds", "particles", "flags", "parallax")
 
 
-def test_layers_toggle_and_base_texture_is_a_documented_no_op(pyquest_page: Page, pyquest_url: str) -> None:
-    """五个动态层默认全开；setLayer 即时开关并跨进图记忆；setBaseTexture 在真实 3D 大陆上是无操作的
-    兼容垫片（resolve false，场景、相机契约与节点都不动，#52 的调用方不受影响）；resetBaseTexture 恒 true；
-    缺省旗帜是 8 面地区旗，setFlags / setSmokePoints 可显式给出锚点。"""
+def test_layers_toggle_and_remember_across_entries(pyquest_page: Page, pyquest_url: str) -> None:
+    """五个动态层默认全开；setLayer 即时开关并跨进图记忆；缺省旗帜是 8 面地区旗，setFlags / setSmokePoints 可显式给出锚点。
+    （真实 3D 大陆没有底图可换：state().baseTexture 恒为 'terrain'，没有 setBaseTexture 接口——手绘底图已随 #69 退出。）"""
     page = pyquest_page
     enter_map_webgl(page, pyquest_url)
     assert all(map3d(page, f"state().layers.{name}") for name in LAYERS), "默认全开"
     assert map3d(page, "state().baseTexture") == "terrain", "底图就是地形本身"
+    assert page.evaluate("typeof PyQuestMap3D.setBaseTexture") == "undefined", "真实 3D 大陆不再有底图接口（死代码已删）"
 
     assert map3d(page, "setLayer('clouds', false)") is True
     assert map3d(page, "setLayer('water', false)") is True
     assert map3d(page, "state().layers.clouds") is False and map3d(page, "state().layers.water") is False
     assert map3d(page, "state().layers.flags") is True
     assert map3d(page, "setLayer('volcano', true)") is False, "未知图层名拒绝"
-
-    # setBaseTexture：兼容垫片——不做任何事、不 reject、节点与相机不动
-    data_url = page.evaluate(
-        """() => { const c = document.createElement('canvas'); c.width = 4; c.height = 6;
-                   const x = c.getContext('2d'); x.fillStyle = '#3aa7b8'; x.fillRect(0, 0, 4, 6); return c.toDataURL(); }"""
-    )
     w01_before = node(page, "w01").bounding_box()
     camera_before = map3d(page, "state().camera")
-    assert page.evaluate("url => PyQuestMap3D.setBaseTexture(url)", data_url) is False
-    assert page.evaluate("() => PyQuestMap3D.setBaseTexture('/courses-wiki/__no_such_map__.png')") is False
     assert map3d(page, "state().baseTexture") == "terrain"
-    assert node(page, "w01").bounding_box() == w01_before
-    assert map3d(page, "state().camera") == camera_before
 
     assert page.evaluate("() => PyQuestMap3D.setFlags([{ x: 100, y: 100 }, { x: 200, y: 200, color: '#f00' }, null])") == 2
     assert page.evaluate("() => PyQuestMap3D.setFlags([])") == 0
     assert page.evaluate("() => PyQuestMap3D.setSmokePoints([[10, 20], [30], null, [50, 60]])") == 2
     assert page.evaluate("PyQuestMap3D.setFlags(null)") == 8, "缺省：8 面地区旗"
     assert page.evaluate("PyQuestMap3D.setSmokePoints(null)") == 3
+    assert node(page, "w01").bounding_box() == w01_before, "旗帜 / 炊烟锚点不影响节点"
+    assert map3d(page, "state().camera") == camera_before
 
     # 图层开关跨进图记忆：回主菜单再进来仍是它
     page.get_by_role("button", name="返回主菜单", exact=True).click()
@@ -442,27 +470,44 @@ def test_layers_toggle_and_base_texture_is_a_documented_no_op(pyquest_page: Page
     assert map3d(page, "state().baseTexture") == "terrain"
     wait_camera_settled(page)
     assert_camera_follows_view(page)
-    assert page.evaluate("() => PyQuestMap3D.resetBaseTexture()") is True
 
 
-def test_pointer_parallax_orbits_the_camera_without_moving_nodes(pyquest_page: Page, pyquest_url: str) -> None:
-    """指针在视口内移动 → 相机绕焦点做 ±3° 的微小偏航 / 俯仰（视差），回到中心归零；
-    焦点与节点位置分毫不动；关掉 parallax 图层后指针不再影响任何东西。"""
+def test_pointer_parallax_orbits_the_camera_and_nodes_follow_the_terrain(pyquest_page: Page, pyquest_url: str) -> None:
+    """指针在视口内移动 → 相机绕焦点做 ±3° 的微小偏航 / 俯仰（视差），回到中心归零；焦点不动；
+    节点每帧跟着透视投影走（与 anchorAt 的投影相差 ≤ 3px，视差中也不脱节）；关掉 parallax 图层后指针不再影响任何东西。"""
     page = pyquest_page
     enter_map_webgl(page, pyquest_url)
-    w01_before = node(page, "w01").bounding_box()
     box = page.locator(f"{GAME} [data-pq-map-viewport]").bounding_box()
     assert box is not None
+    focus = map3d(page, "state().camera")
+
+    def nodes_follow() -> None:
+        # 节点脚下点与投影在同一次 evaluate 里读：视差还在收敛，分两次读会差一帧的相机位移
+        result = page.evaluate(
+            """selector => { const section = document.querySelector(selector), sr = section.getBoundingClientRect();
+              const k = sr.width / section.clientWidth, far = section.classList.contains('is-far');
+              const worst = Math.max(...[...section.querySelectorAll('.pq-node')].map(el => {
+                const r = el.getBoundingClientRect(), id = el.getAttribute('data-pq-level'), [wx, wy] = PyQuestCampaign.levelById(id).coordinate;
+                const fx = (r.left + r.width / 2 - sr.left) / k, fy = far ? (r.top + r.height / 2 - sr.top) / k : (r.bottom - sr.top) / k + 44;
+                const p = PyQuestMap3D.project(PyQuestMap3D.anchorAt(wx, wy));
+                return Math.max(Math.abs(fx - p.x), Math.abs(fy - p.y)); }));
+              const c = PyQuestMap3D.state().camera; return { worst, x: c.x, y: c.y }; }""",
+            f"{GAME} .pq-map",
+        )
+        assert result["worst"] <= 3, f"视差中节点脚下点与透视投影偏差 {result['worst']:.2f}px > 3px"
+        assert result["x"] == focus["x"] and result["y"] == focus["y"], "焦点分毫不动"
+
     # 舞台四角是 20px 圆角：指针位置内缩 12px（仍在圆角内），落在视口内而不是框架上；
     # 视差平滑趋近 ±3°（渐近），阈值取 2.5°
     page.mouse.move(box["x"] + box["width"] - 12, box["y"] + box["height"] - 12)
     page.wait_for_function("Math.abs(PyQuestMap3D.state().camera.parallax.yaw) > 2.5 && Math.abs(PyQuestMap3D.state().camera.parallax.pitch) > 2.5")
-    assert node(page, "w01").bounding_box() == w01_before, "节点由 map.js 定位，视差绝不碰它们"
+    nodes_follow()
     assert_camera_follows_view(page)
     page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
     page.wait_for_function("Math.abs(PyQuestMap3D.state().camera.parallax.yaw) < 0.5 && Math.abs(PyQuestMap3D.state().camera.parallax.pitch) < 0.5")
     page.mouse.move(box["x"] + 12, box["y"] + 12)
     page.wait_for_function("PyQuestMap3D.state().camera.parallax.yaw < -2.5 && PyQuestMap3D.state().camera.parallax.pitch < -2.5")
+    nodes_follow()
 
     page.evaluate("PyQuestMap3D.setLayer('parallax', false)")
     page.mouse.move(box["x"] + box["width"] * 0.9, box["y"] + box["height"] * 0.9)
@@ -566,14 +611,59 @@ def test_perf_budgets_and_checkpoint_screenshots(pyquest_page: Page, pyquest_url
         }
 
     sample("detail")
-    # 第三个检查点：魔导塔山坡（W11，台地高 200）——细节视图里能看到崖壁、阴影与河道
-    page.evaluate("PyQuestMap.focusLevel(PyQuestGame.active, 'w11')")
+    # 第三个检查点：魔导塔（镜头落在塔的邻居节点 W09——真实透视下近端放大，落在 W11 时塔身会出画）——能看到高塔、崖壁、阴影与河道
+    page.evaluate("PyQuestMap.focusLevel(PyQuestGame.active, 'w09')")
     wait_camera_settled(page)
     sample("detail-spire")
     page.get_by_role("button", name="总览", exact=True).click()
     wait_camera_settled(page)
     sample("overview")
     print("\nperf:", report)
+
+
+# ---------------------------------------------------------------- 视觉缺陷回归：魔导塔上不得再有「淡青圆盘」
+
+
+# 在 map3d 渲染循环的同一帧里读回整帧画布像素（requestAnimationFrame 按注册顺序执行：渲染器的回调先跑、这里后跑，
+# 读到的是刚画好的一帧），在给定舞台像素矩形（画布像素比换算、夹在画布内）里数「淡青圆盘」色族：
+# G 明显高于 R 且 B ≈ G（海水的 B 明显高于 G、羊皮纸 / 石座 R 最高，都不算）。透视下画面上缘的地平线（雾色 = 地平线色）
+# 也落在这个色族里，所以只数地标周围的窗口，不数整帧
+PALE_CYAN_SHARE_JS = """([wx, wy, half, minY]) => new Promise(resolve => {
+  const canvas = document.querySelector('[data-pyquest-game] .pq-map canvas.pq-map__canvas');
+  const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+  requestAnimationFrame(() => {
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, k = w / canvas.clientWidth, px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); // OpenGL 原点在左下：窗口按舞台坐标（左上原点）给出，行号翻转
+    const c = PyQuestMap3D.project(PyQuestMap3D.anchorAt(wx, wy));
+    const x0 = Math.max(0, Math.round((c.x - half) * k)), x1 = Math.min(w, Math.round((c.x + half) * k));
+    const y0 = Math.max(minY, Math.round((c.y - half) * k)), y1 = Math.min(h, Math.round((c.y + half) * k)); // 上缘地平线带（雾色，也是淡青）不数
+    let count = 0, total = 0; const sum = [0, 0, 0];
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = ((h - 1 - y) * w + x) * 4, r = px[i], g = px[i + 1], b = px[i + 2]; total++;
+      if (r >= 95 && r <= 200 && g - r >= 30 && Math.abs(b - g) <= 16 && Math.max(r, g, b) <= 245) { count++; sum[0] += r; sum[1] += g; sum[2] += b; }
+    }
+    resolve({ share: count / total * 100, mean: count ? sum.map(v => Math.round(v / count)) : null, window: [x0, y0, x1, y1], size: [w, h] });
+  });
+})"""
+
+
+def test_spire_view_has_no_pale_disc_over_the_landmark(pyquest_page: Page, pyquest_url: str) -> None:
+    """回归（P1-life 截图 life-spire 的视觉缺陷）：魔导塔周围曾有一枚 ~250px 的淡青半透明圆盘盖住地标。它不是精灵，
+    而是孤峰山顶的雪帽——全大陆唯一高过 335–355 固定雪线的地形——经魔导塔冷色光色染成的圆盘。雪改为北境山脊雪原
+    （雪线随纬度抬升、边缘参差），孤峰无雪：地标周围 520×520 舞台像素窗口里淡青色族占比 ≤ 1%（修复前圆盘占整帧 ≈ 2.9%，
+    几乎全部落在这个窗口里）。"""
+    page = pyquest_page
+    page.set_viewport_size({"width": 1920, "height": 1080})
+    enter_map_webgl(page, pyquest_url, "?pq-tier=high")
+    page.evaluate("PyQuestMap.focusLevel(PyQuestGame.active, 'w09')")  # 塔的邻居节点（1780, 1780）：符文高塔在画面左上
+    wait_camera_settled(page)
+    page.wait_for_function("PyQuestMap3D.state().textures.detail && PyQuestMap3D.state().textures.detail.mix >= 1", timeout=20_000)
+    page.wait_for_timeout(300)
+    landmark = page.evaluate("PyQuestMap3D.project(PyQuestMap3D.anchorAt(1420, 1600))")
+    assert 260 < landmark["x"] < 1340 and 260 < landmark["y"] < 640, f"符文高塔应完整落在画面内 {landmark}"
+    result = page.evaluate(PALE_CYAN_SHARE_JS, [1420, 1600, 260, 150])  # 符文高塔地标（LANDMARKS spire）的显示位置；上缘 150px 是地平线带
+    print(f"\nspire pale-cyan share around the landmark: {result['share']:.2f}% mean={result['mean']} window={result['window']}")
+    assert result["share"] <= 1.0, f"魔导塔周围淡青圆盘色族占 {result['share']:.2f}% > 1%：{result}"
 
 
 # ---------------------------------------------------------------- 即时导航：上下文不泄漏

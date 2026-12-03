@@ -15,23 +15,23 @@
  * 坐标契约（与 map.js / campaign.js 共用，不另立一套）
  *   大陆坐标 (wx, wy)：2560×4320，原点左上、y 向下（南）。舞台像素 = ((wx − x)·scale, (wy − y)·scale)。
  *   场景坐标（Three.js，y 向上）：x = wx，y = 高度（0–400，海面 0 以下），z = wy / sin(俯角)。
- *   节点永远由 map.js 定位，本模块绝不改节点；它要保证的是：**地形上「出现在大陆坐标 (wx, wy)
- *   处」的那个表面点，正好投影到 map.js 放节点的舞台像素上**（见下「投影」）。
+ *   节点永远由 map.js 定位，本模块绝不改节点；它负责的是：把「地形上出现在大陆坐标 (wx, wy) 处」的表面点
+ *   （anchorAt）经当前相机投影成舞台像素（project），map.js 每帧拿这个像素摆节点——节点踩在脚下的据点上。
  *
- * 投影：为什么是「地面锁定」而不是纯透视
- *   map.js 用一张平面仿射公式摆节点；任何真正的透视相机都会把地面投成单应（non-affine）映射：
- *   以 FOV 35° 估算，舞台边缘的地形会比仿射位置偏 70–300 px，节点就踩不到脚下的据点。
- *   所以相机是一个 PerspectiveCamera(35°) 的机架——沿视轴的推拉距离由 FOV 反推（dolly）、俯角随缩放
- *   在 38°（细节）/ 55°（总览）间插值、指针绕焦点 ±3° 偏航 / 俯仰——但投影矩阵取「焦点平面上的
- *   正交截面」：沿倾斜视轴的平行投影。再配合场景 z 方向按 1/sin(俯角) 拉伸，地面任意点
- *   (wx, 0, wy·k) 的舞台位置恰好等于 ((wx − x)·s, (wy − y)·s)；高度为 h 的表面点则出现在
- *   (wx, wy − h·cos 俯角)——向北抬高，正是斜俯视的体积感来源。state().camera.projection = 'ground-locked'。
+ * 投影：真实透视（Spec c1，ADR-0004）
+ *   相机是 PerspectiveCamera(35°) 的机架：沿视轴的推拉距离由 FOV 反推（dolly = 舞台半高 / (scale·tan(FOV/2))，
+ *   焦点平面上 1 大陆单位 = scale 舞台像素）、俯角随缩放在 38°（细节）/ 55°（总览）间插值、指针绕焦点 ±3° 偏航 / 俯仰，
+ *   进图 1.2 s 飞行。投影矩阵就是这台相机自己的（不再覆盖成正交截面）：近大远小——画面下缘的地形与道具更大、
+ *   向北收敛，地面上等距的两点在近处的像素间距大于远处。视口 {x, y, scale}（data-pq-view）仍是地面平面的卷动 / 缩放契约：
+ *   视图中心的大陆坐标 = 相机焦点（投影到舞台正中），scale = 焦点平面上的舞台像素 / 大陆单位；map.js 在 WebGL 模式下
+ *   用 project(anchorAt(wx, wy)) 摆节点（每帧，Map.syncNodes），SVG 模式回到仿射公式。
+ *   state().camera.projection = 'perspective'。
  *
  * 公开接口 window.PyQuestMap3D
  *   active                       是否有场景挂在当前地图上
  *   state()                      诊断快照 { active, view, camera: { x, y, scale, tilt, fov, dolly, projection,
- *                                flying, zScale, parallax: { yaw, pitch } }, canvas: { width, height, cssWidth,
- *                                cssHeight, pixelRatio }, paused, frames, fps, drawCalls,
+ *                                aspect, near, far, flying, zScale, parallax: { yaw, pitch } }, canvas: { width, height, cssWidth,
+ *                                cssHeight, pixelRatio }, paused, frames, fps, firstFrameMs（导航开始 → 第一帧地形，毫秒）, drawCalls,
  *                                textures: { count, bytes, detail: { status: 'procedural'|'loading'|'handpainted'|'fallback',
  *                                files, mix }, sky: { status: 'procedural'|'loading'|'painted'|'fallback', size } }
  *                                （bytes = 解码后显存，含 mipmap ×4/3 与云层）,
@@ -43,15 +43,16 @@
  *                                sky: { dome, skyClouds, texture: { status, size }, clouds: { count, offset, drift },
  *                                       shadow: { offset, light, strength } },
  *                                life: { birds: { flocks, count, centers }, fireflies, smoke },
- *                                water: { waves, foam, riverStreaks, bridgeFoam },
+ *                                water: { waves, foam, fresnel, riverStreaks, bridgeFoam },
  *                                unlock: unlock() }；未挂载时 { active: false }
  *   heightAt(wx, wy)             高度图采样（大陆坐标 → 高度，单位 0–400，海上为负）。纯数据，无 WebGL 也可用
  *   anchorAt(wx, wy)             「出现在大陆坐标 (wx, wy) 处」的地形表面点的场景坐标 { x, y, z }（按当前俯角；
  *                                未挂载时按细节俯角）。道具要踩在某个 DOM 节点脚下就用它
- *   project({ x, y, z })         场景坐标 → 舞台像素 { x, y }（当前相机的真实投影矩阵）
+ *   project({ x, y, z })         场景坐标 → 舞台像素 { x, y }（当前透视相机的真实投影；未挂载时 null）——
+ *                                map.js 的节点 / 化身 / 解锁横幅与测试都从这里拿像素
+ *   fitOverview(view) → view    透视总览取景：把仿射总览 { x, y, scale } 沿南北平移 / 微缩到大陆轮廓与 16 个节点徽章
+ *                                都在舞台内（map.js 的 overviewTarget 用；未挂载原样返回）
  *   pin(object, wx, wy) / unpin(object)   把一个 Object3D 钉在大陆坐标上：每帧按当前俯角重算位置
- *   setBaseTexture(url) → Promise<false>   兼容垫片：真实 3D 大陆没有「底图」可换，什么都不做、resolve false
- *   resetBaseTexture() → true   同上，兼容垫片
  *   setLayer(name, on) → bool    开关动态层：'water' | 'clouds' | 'particles' | 'flags' | 'parallax' | 'sky' | 'birds'；
  *                                设置跨进图记忆；未知名字返回 false（'particles' 含炊烟，'flags' 含节点旗，
  *                                'clouds' 含云影，'sky' = 渐变穹顶与地平线上的云）
@@ -75,9 +76,9 @@
  *   （GDD §9），裂隙结算不武装演出。动效减弱：不飞（map.js 瞬时落位），横幅与 is-unlocking 照样出现。
  *
  * 天空 / 云 / 光色 / 生命感（#68，GDD §6）
- *   穹顶：一块锁在相机上的远景渐变背板（地平线色 = 雾色，向上过渡到暖色天顶，dawn-to-dusk）；地面锁定
- *   正交相机永远朝下看，真正的半球会被远裁剪面切掉且只在海平线外露出——而海面在北缘（y → 0）按世界 y
- *   淡出，露出穹顶 = 北方的地平线（凯旋门的「远景海」）。穹顶上的手绘云随视口平移做 4% 的慢视差 + 慢漂移。
+ *   穹顶：一块锁在相机上的远景渐变背板（地平线色 = 雾色，向上过渡到暖色天顶，dawn-to-dusk）。相机朝北俯视
+ *   （俯角 ≥ 38°、垂直 FOV 35°：画面上缘仍在水平线以下 ≥ 20°），看不到真正的地平线——而海面在北缘（y → 0）
+ *   按世界 y 淡出，露出穹顶 = 北方的「远景海」（凯旋门的背景）。穹顶上的手绘云随视口平移做 4% 的慢视差 + 慢漂移。
  *   云层：一张 AI 手绘云图（docs/pyquest/assets/sky/clouds.webp，2048×1024 带 alpha，make_sky.py 生成；缺失时
  *   程序化噪声云兜底，state().sky.texture.status = 'fallback'）铺在 CLOUD_HEIGHT 高度的一整层四边形上，
  *   覆盖视口矩形、自西向东慢漂；与地形不同深度 → 俯角 / 指针视差下的真视差。云影 = 同一张云图沿光线方向
@@ -94,8 +95,8 @@
  *   港口在海平面、要塞踞山脊、魔导塔孤峰（400）、龙巢两道山脊夹峡谷、一条河从东北山中流经港口入海、
  *   16 个节点脚下各有一块台地、节点之间的道路被局部整平。AO / 法线 / 河道 / 海岸距离一并烘焙进两张
  *   RGBA8 DataTexture（≈0.9 MB）。规格以「显示位置」书写：高 h 的地形要显示在 (x, y)，实际放在
- *   (x, y + h·cos 38°)——斜俯视下表面点出现在其大陆坐标以北 h·cos 俯角 处，这样 DOM 节点的视线落点
- *   正好踩在据点的台地上。
+ *   (x, y + h·cos 38°)——参考斜俯视下表面点出现在其大陆坐标以北 h·cos 俯角 处；anchorAt 按同一几何求出
+ *   「显示在该大陆坐标处」的表面点，真实透视下再经相机投影（近处的落点略偏南、远处略偏北），DOM 节点跟着投影走。
  *   #66 放道具：散布的树石按地面坐标站（heightAt）；authoring 的地标 / 小道具按「显示位置」锚定
  *   （anchorHeightAt，细节俯角）——凯旋门才会立在崖顶台地而不是海里。
   *
@@ -135,7 +136,22 @@
   var MAX_PIXEL_RATIO = 1.5;
   var HEIGHT_MIN = -32, HEIGHT_SPAN = 448;     // 高度图 8 位编码：h = r·448 − 32（覆盖海 −24 … 峰 400）
   var SEA_DEPTH = -24;
-  var LIGHT_COLOR = [1.0, 0.94, 0.84], HORIZON = 0xbfe0ea, INK = 0x1f1a17;
+  var LIGHT_COLOR = [1.0, 0.94, 0.84], INK = 0x1f1a17;
+  // 地平线色 = 雾色 / 穹顶地平线 / 首帧前的清屏色：单一来源是 base.css .pq-root 上的 --pq-horizon（map3d.css 的视口底色也用它），
+  // 首次用到时读一次；样式表缺席时退回同值的字面量
+  var HORIZON_FALLBACK = 0xbfe0ea, horizonCache = null;
+  function horizonColor() {
+    if (horizonCache !== null) return horizonCache;
+    var value = HORIZON_FALLBACK;
+    try {
+      var root = document.querySelector(".pq-root");
+      var css = root ? window.getComputedStyle(root).getPropertyValue("--pq-horizon").trim() : "";
+      var m = /^#([0-9a-f]{6})$/i.exec(css);
+      if (m) value = parseInt(m[1], 16);
+    } catch (error) { /* 读不到 token：用兜底值 */ }
+    horizonCache = value;
+    return value;
+  }
   var LAYER_NAMES = ["water", "clouds", "particles", "flags", "parallax", "sky", "birds"];
 
   // 岛形：与 map.js SVG 大陆同一组轮廓点（两半边海岸线一致；map.js 改轮廓时同步这里）
@@ -152,7 +168,7 @@
     fort: [0.9, 0.94, 0.98], spire: [0.86, 1.0, 1.0], lair: [0.78, 0.66, 0.68], triumph: [1.1, 1.04, 0.84],
   };
   // 地区光色（#68，GDD §6：魔导塔偏冷、龙巢偏红、凯旋门金色，其余中性暖）：镜头焦点落在某地区时，
-  // 太阳 / 雾 / 天顶 / 发光在 ~1 s 内过渡到该地区的情绪。sun / fog / sky 是对基础色（LIGHT_COLOR / HORIZON）
+  // 太阳 / 雾 / 天顶 / 发光在 ~1 s 内过渡到该地区的情绪。sun / fog / sky 是对基础色（LIGHT_COLOR / 地平线色 horizonColor）
   // 的乘数；glow = 窗灯 / 火苗 / 熔岩 / 萤火的发光色乘数；dusk 0..1 = 黄昏程度（发光与萤火随之增亮）
   var LIGHT_MOODS = {
     camp: { sun: [1.00, 0.96, 0.88], fog: [1.00, 0.98, 0.96], sky: [1.18, 1.10, 0.98], glow: [1.10, 0.90, 0.70], dusk: 0.6 },
@@ -460,6 +476,57 @@
   }
   function currentTilt() { return current ? current.tilt : TILT_DETAIL; }
 
+  // 大陆坐标 → 节点叠层的舞台像素：场景挂着时取透视投影（与 map.js 摆节点同一口径：脚下点 = anchorAt 的投影），
+  // 否则回地面平面的仿射公式。解锁横幅在两种地图上都用它跟着节点走
+  function stagePixel(game, wx, wy) {
+    if (current) return api.project(anchorAtTilt(wx, wy, current.tilt));
+    var v = Map.view(game);
+    return v ? { x: (wx - v.x) * v.scale, y: (wy - v.y) * v.scale } : null;
+  }
+
+  // 相机位姿：焦点 = 「显示在 (cx, cy) 处」的地形锚点 T；相机从 T 沿视轴（南向上方 (0, sin, cos)，绕焦点偏航 / 俯仰）退 dolly
+  function placeCamera(camera, THREE, cx, cy, tilt, yaw, pitch, dolly) {
+    var a = anchorAtTilt(cx, cy, tilt), T = new THREE.Vector3(a.x, a.y, a.z);
+    var axis = new THREE.Vector3(0, Math.sin(deg(tilt)), Math.cos(deg(tilt)));
+    axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), deg(yaw || 0));
+    axis.applyAxisAngle(new THREE.Vector3(1, 0, 0), deg(pitch || 0));
+    camera.position.copy(T).addScaledVector(axis, dolly);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(T);
+    camera.updateMatrixWorld(true);
+    camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    return axis;
+  }
+
+  // 透视总览取景：仿射总览（整块大陆恰好铺满舞台）在透视下近端放大、远端压缩，南端会出画（W01 的徽章压到下缘外）。
+  // 沿南北向平移焦点，直到大陆轮廓（留 6px）与 16 个节点锚点（留徽章半径 34px）都落在舞台内；两头都装不下才略缩小。
+  // 只用一台草稿相机算投影，不动场景；未挂载时原样返回（SVG 模式用仿射总览）
+  function fitOverview(view, width, height) {
+    var s = current;
+    if (!s) return view;
+    var THREE = s.THREE, out = { x: view.x, y: view.y, scale: view.scale };
+    var scratch = new THREE.PerspectiveCamera(FOV, width / height, 1, 20000), v = new THREE.Vector3();
+    var pts = ISLAND.map(function (c) { return { x: c[0], y: c[1], m: 6 }; })
+      .concat(Campaign.LEVELS.map(function (l) { return { x: l.coordinate[0], y: l.coordinate[1], m: 34 }; }));
+    for (var k = 0; k < 8; k++) {
+      var tilt = tiltForScale(out.scale, out.scale), cx = out.x + width / (2 * out.scale), cy = out.y + height / (2 * out.scale);
+      placeCamera(scratch, THREE, cx, cy, tilt, 0, 0, (height / 2) / (out.scale * Math.tan(deg(FOV) / 2)));
+      var overBottom = 0, overTop = 0, a, py;
+      for (var i = 0; i < pts.length; i++) {
+        a = anchorAtTilt(pts[i].x, pts[i].y, tilt);
+        v.set(a.x, a.y, a.z).project(scratch);
+        py = (1 - v.y) * height / 2;
+        overBottom = Math.max(overBottom, py + pts[i].m - height);
+        overTop = Math.max(overTop, pts[i].m - py);
+      }
+      if (overBottom <= 0 && overTop <= 0) break;
+      if (overBottom > 0 && overTop <= 0) { out.y += overBottom / out.scale * 0.9; continue; } // 南端出画：焦点南移
+      if (overTop > 0 && overBottom <= 0) { out.y -= overTop / out.scale * 0.9; continue; }    // 北端出画：焦点北移
+      out.scale *= 1 - Math.max(overBottom, overTop) / height * 1.1;                           // 两头都出画：缩小
+    }
+    return out;
+  }
+
   function tiltForScale(scale, overviewScale) {
     var t = clamp((1 - scale) / Math.max(1e-6, 1 - overviewScale), 0, 1);
     return TILT_DETAIL + (TILT_OVERVIEW - TILT_DETAIL) * t;
@@ -655,7 +722,12 @@
     "  color = mix(color, mix(vec3(0.90, 0.81, 0.56), texSand, uTexMix), sandMask);",
     "  color = mix(color, mix(vec3(0.54, 0.56, 0.60), texRock, uTexMix), smoothstep(0.30, 0.46, slope));",       // 岩
     "  color = mix(color, mix(vec3(0.63, 0.41, 0.24), texRock * vec3(1.30, 0.85, 0.52), uTexMix), smoothstep(0.42, 0.6, slope) * (1.0 - smoothstep(270.0, 320.0, h)));", // 悬崖立面
-    "  color = mix(color, mix(vec3(0.96, 0.97, 0.98), texSnow, uTexMix), smoothstep(335.0, 355.0, h) * (1.0 - smoothstep(0.35, 0.5, slope)));", // 雪
+    // 雪 = 北境山脊雪原（GDD §6）：雪线随纬度抬升——北部（y → 0）约 295 起雪、到魔导塔纬度（y ≈ 1400）已高于任何山峰，
+    // 孤峰无雪（固定 335–355 雪线时全大陆只有魔导塔峰顶够高：那枚圆滑的雪帽经冷色光色染成一枚盖住地标的淡青圆盘）；
+    // 雪线再叠一层高频噪声抖动（±20 单位），边缘参差
+    "  float snowLine = mix(295.0, 430.0, smoothstep(500.0, 1400.0, pqMap.y));",
+    "  float snowMask = smoothstep(snowLine, snowLine + 25.0, h + (pqNoise(pqMap * 0.035 + 11.0) - 0.5) * 40.0) * (1.0 - smoothstep(0.35, 0.5, slope));",
+    "  color = mix(color, mix(vec3(0.96, 0.97, 0.98), texSnow, uTexMix), snowMask);",
     "  color *= vTint;",                                                                     // 地区光色微调
     // 道路：土黄路面 + 深色路缘 + 橙色脚印点串
     "  float road = 1.0 - smoothstep(15.0, 26.0, vRoad.x);",
@@ -697,11 +769,12 @@
     "#include <common>",
     "#include <fog_pars_vertex>",
     "uniform vec4 uRect; uniform float uKz;",
-    "varying vec2 vMap;",
+    "varying vec2 vMap; varying vec3 vWorld;",
     "void main() {",
     "  vec2 pqMap = uRect.xy + (position.xy + 1.0) * 0.5 * uRect.zw;",
     "  vMap = pqMap;",
-    "  vec4 mvPosition = viewMatrix * vec4(pqMap.x, -0.3, pqMap.y * uKz, 1.0);",
+    "  vWorld = vec3(pqMap.x, -0.3, pqMap.y * uKz);",
+    "  vec4 mvPosition = viewMatrix * vec4(vWorld, 1.0);",
     "  gl_Position = projectionMatrix * mvPosition;",
     "  #include <fog_vertex>",
     "}",
@@ -710,7 +783,7 @@
     "#include <common>",
     "#include <fog_pars_fragment>",
     "uniform sampler2D uField; uniform float uTime; uniform sampler2D uWater; uniform float uTexMix;",
-    "varying vec2 vMap;",
+    "varying vec2 vMap; varying vec3 vWorld;",
     GLSL_NOISE,
     "void main() {",
     "  vec4 f = texture2D(uField, (vMap + " + (GRID.cell / 2).toFixed(1) + ") / vec2(" + FIELD_W.toFixed(1) + ", " + FIELD_H.toFixed(1) + "));",
@@ -724,6 +797,16 @@
     "  color += w * 0.03;",
     "  float sparkle = smoothstep(0.80, 0.95, sin(vMap.x * 0.09 + uTime * 1.6) * sin(vMap.y * 0.08 - uTime * 1.3) * 0.5 + 0.5) * smoothstep(0.35, 0.75, pqNoise(vMap * 0.02 + uTime * 0.05));",
     "  color += sparkle * 0.07;",
+    // 菲涅尔（GDD §6）：掠射角反射——视线越平（朝地平线的远处）天空倒下的光越多，海面亮起来融进地平线色（= 雾色）；
+    // 俯视越陡反射越少。三次方 + 0.7：细节视图上缘 ≈ 19%，焦点处 ≈ 4%，总览（俯角 55°）几乎为零——只在斜视时可见
+    "  vec3 V = normalize(cameraPosition - vWorld);",
+    "  float fresnel = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0) * 0.7;",
+    "#ifdef USE_FOG",
+    "  vec3 skyRef = min(fogColor * 1.08 + 0.04, vec3(1.0));",
+    "#else",
+    "  vec3 skyRef = vec3(0.80, 0.91, 0.95);",
+    "#endif",
+    "  color = mix(color, skyRef, fresnel);",
     // 岸边泡沫：海一侧 0 … edge 的白带（随时间呼吸）+ 更外侧一道细线
     "  float seaDist = -coastDist;",
     "  float edge = 16.0 + 6.0 * sin(uTime * 1.3 + vMap.x * 0.01 + vMap.y * 0.013);",
@@ -809,7 +892,9 @@
 
   // 渐变穹顶（#68）：锁在相机上的远景背板（见文件头「天空」）。梯度按屏幕纵向（对这个相机 = 海拔）：
   // 下方是地平线色（= 雾色，海面在北缘淡出后无缝接上），向上过渡到暖色天顶；地平线带里铺手绘云
-  // （视口平移 × 4% 的慢视差 + 慢漂移）。低配档不画云（uCloudAlpha = 0）
+  // （视口平移 × 4% 的慢视差 + 慢漂移）。真实透视下画面上缘露出的地平线带是 vScreen.y ≈ 0.42–0.77 这一段，
+  // 云图纵向取 (1 − t) × 1.3：横向 u 跨 0.89 张云图、纵向同比例（≈ 1.1 纹素 / 舞台像素），这一带落在云图最下面
+  // 一排云上——整朵的云（略扁，像贴着地平线的远云），不是竖向拉长的切片。低配档不画云（uCloudAlpha = 0）
   var SKY_VERT = "varying vec2 vScreen; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vScreen = gl_Position.xy / gl_Position.w; }";
   var SKY_FRAG = [
     "uniform vec3 uHorizon; uniform vec3 uZenith; uniform sampler2D uSky; uniform float uPainted; uniform float uCloudAlpha;",
@@ -818,7 +903,7 @@
     "void main() {",
     "  float t = clamp((vScreen.y + 1.0) * 0.5, 0.0, 1.0);",
     "  vec3 col = mix(uHorizon, uZenith, pow(smoothstep(0.62, 1.0, t), 1.4));",
-    "  vec2 uv = vec2(vScreen.x * uAspect * 0.5 + uSkyOffset.x, (1.0 - t) * 0.35 + uSkyOffset.y);",
+    "  vec2 uv = vec2(vScreen.x * uAspect * 0.5 + uSkyOffset.x, (1.0 - t) * 1.3 + uSkyOffset.y);",
     "  vec4 tex = texture2D(uSky, uv);",
     "  float band = smoothstep(0.55, 0.95, t) * uPainted * uCloudAlpha;",
     "  col = mix(col, mix(vec3(1.0), tex.rgb, uPainted) * mix(vec3(1.0), uZenith, 0.2), tex.a * band);",
@@ -931,7 +1016,7 @@
     }
     this.pixelRatio = low ? 1 : Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
     renderer.setPixelRatio(this.pixelRatio);
-    renderer.setClearColor(HORIZON, 1);
+    renderer.setClearColor(horizonColor(), 1);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false; // 只在视图 / 俯角变化时重绘阴影贴图
@@ -941,7 +1026,7 @@
     this.shadowSize = low ? 1024 : 2048;
 
     var scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(HORIZON, 1, 2);
+    scene.fog = new THREE.Fog(horizonColor(), 1, 2);
     this.scene = scene;
     this.camera = new THREE.PerspectiveCamera(FOV, STAGE.width / STAGE.height, 1, 10000);
 
@@ -982,6 +1067,7 @@
 
     this.layout();
     this.renderer.render(scene, this.camera);
+    this.firstFrameAt = performance.now(); // 首帧地形：合并清单「首屏时间」从这里读（performance.now() 的原点 = 导航开始）
     section.classList.add("is-webgl");
     current = this;
     this.updateRunning();
@@ -1126,22 +1212,16 @@
     var s = v.scale, tiltRad = deg(this.tilt), sinT = Math.sin(tiltRad), cosT = Math.cos(tiltRad), kz = 1 / sinT;
     var cx = v.x + this.width / (2 * s), cy = v.y + this.height / (2 * s);
     var dolly = (this.height / 2) / (s * Math.tan(deg(FOV) / 2)); // FOV 35° 在焦点平面铺满舞台的推拉距离
-    var anchor = anchorAtTilt(cx, cy, this.tilt);
-    var T = new THREE.Vector3(anchor.x, anchor.y, anchor.z);
-    // 视轴：南向上方（0, sin, cos）绕焦点偏航 ±3°、俯仰 ±3°
-    var axis = new THREE.Vector3(0, sinT, cosT);
-    axis.applyAxisAngle(new THREE.Vector3(0, 1, 0), deg(p.yaw));
-    axis.applyAxisAngle(new THREE.Vector3(1, 0, 0), deg(p.pitch));
-    this.camera.position.copy(T).addScaledVector(axis, dolly);
-    this.camera.up.set(0, 1, 0);
-    this.camera.lookAt(T);
-    this.camera.updateMatrixWorld(true);
-    this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
-    // 地面锁定投影：沿视轴的正交截面，宽度 = 舞台 / scale
+    // 视轴：南向上方 (0, sin, cos)，绕焦点偏航 ±3°、俯仰 ±3°；返回视轴（穹顶背板沿它挂在相机前方）
+    var axis = placeCamera(this.camera, THREE, cx, cy, this.tilt, this.parallax.yaw, this.parallax.pitch, dolly);
+    // 真实透视（Spec c1）：投影矩阵就是 PerspectiveCamera 自己的——焦点平面上 1 大陆单位 = s 舞台像素（dolly 已按 FOV 反推），
+    // 焦点之外近大远小。near 随推拉走（地平面上下缘的落点、云层都可在 dolly/3 以内），far 覆盖到雾的尽头之外
     var hw = this.width / (2 * s), hh = this.height / (2 * s);
     var depthExtent = (this.height / s) * (cosT / sinT);
-    this.camera.projectionMatrix.makeOrthographic(-hw, hw, hh, -hh, dolly * 0.25, dolly + depthExtent * 1.6 + 1200);
-    this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
+    this.camera.aspect = this.width / this.height;
+    this.camera.near = Math.max(1, dolly * 0.1);
+    this.camera.far = dolly + depthExtent * 1.6 + 1200;
+    this.camera.updateProjectionMatrix();
     this.dolly = dolly;
 
     // 共享 uniform：地形 / 海面 / 云 / 接触阴影 / 旗帜 / 道具
@@ -1149,6 +1229,7 @@
     this.shared.uCosTilt.value = cosT;
     this.rect = this.viewRect(v);
     this.shared.uRect.value.set(this.rect.x, this.rect.y, this.rect.w, this.rect.h);
+    if (this.seaRectUniform) this.seaRectUniform.value.set(this.seaRect.x, this.seaRect.y, this.seaRect.w, this.seaRect.h);
     this.scene.fog.near = dolly + depthExtent * 0.1;
     this.scene.fog.far = dolly + depthExtent * 1.2;
 
@@ -1167,11 +1248,13 @@
     if (this.cloudAlpha) this.cloudAlpha.value = layerOn("clouds") ? lerp(0.5, 0.78, farT) : 0;
     if (this.texU) this.texU.uCloudShadowStrength.value = layerOn("clouds") ? CLOUD_SHADOW : 0;
 
-    // 穹顶：锁在相机上的远景背板（深度在焦点之前，永远不被裁掉；深度测试关闭、最先画）
+    // 穹顶：锁在相机上的远景背板（深度在焦点之前，永远不被裁掉；深度测试关闭、最先画）。
+    // 背板挂在相机前方 dolly/2 处：透视下那里的可见范围只有焦点平面的一半（半高 hh/2），缩到 0.65× 才与
+    // 原设计同一露出比例（画面内 vScreen ∈ ±0.77），地平线色 → 天顶色的渐变与云带的位置不变
     if (this.skyDome) {
       this.skyDome.position.copy(this.camera.position).addScaledVector(axis, -dolly * 0.5);
       this.skyDome.quaternion.copy(this.camera.quaternion);
-      this.skyDome.scale.set(hw * 1.3, hh * 1.3, 1);
+      this.skyDome.scale.set(hw * 0.65, hh * 0.65, 1);
     }
     // 平行光阴影相机跟着视图走（阴影分辨率不随缩放变）
     var ext = Math.sqrt(this.rect.w * this.rect.w + (this.rect.h * kz) * (this.rect.h * kz)) / 2;
@@ -1204,7 +1287,7 @@
   };
   Scene.prototype.applyLight = function () {
     var cur = this.mood.current, fog = this.scene.fog.color, sun = this.shared.uSun.value;
-    var H = [((HORIZON >> 16) & 255) / 255, ((HORIZON >> 8) & 255) / 255, (HORIZON & 255) / 255];
+    var HZ = horizonColor(), H = [((HZ >> 16) & 255) / 255, ((HZ >> 8) & 255) / 255, (HZ & 255) / 255];
     fog.setRGB(H[0] * cur.fog[0], H[1] * cur.fog[1], H[2] * cur.fog[2]);
     this.renderer.setClearColor(fog, 1);
     sun.set(LIGHT_COLOR[0] * cur.sun[0], LIGHT_COLOR[1] * cur.sun[1], LIGHT_COLOR[2] * cur.sun[2]);
@@ -1223,11 +1306,29 @@
 
   Scene.prototype.parallaxMoving = function () { var p = this.parallax; return Math.abs(p.tYaw - p.yaw) > 0.01 || Math.abs(p.tPitch - p.pitch) > 0.01; };
 
-  // 网格覆盖的大陆矩形：视图 + 视差余量 + 北侧高山余量（高峰会从视图上缘探进来）
+  // 网格覆盖的大陆矩形：视图 + 视差余量 + 北侧高山余量（高峰会从视图上缘探进来）。
+  // 真实透视下画面上缘比焦点平面看得更远（朝地平线方向）、左右也更宽：四角射线与地面平面的交点把矩形扩到可见的地面。
+  // 两张网格用同一套 (position.xy ∈ −1..1)：地形只铺到岛外一圈（岛外全是海，水下地形会被着色器丢弃），
+  // 海面铺满整个可见范围（松松地夹在世界 ±6000 以内，防无穷大）
   Scene.prototype.viewRect = function (v) {
     var s = v.scale, w = this.width / s, h = this.height / s;
     var mx = 160 + w * 0.08, mn = 360 + h * 0.08, ms = 120 + h * 0.08;
-    return { x: v.x - mx, y: v.y - mn, w: w + 2 * mx, h: h + mn + ms };
+    var x0 = v.x - mx, y0 = v.y - mn, x1 = v.x + w + mx, y1 = v.y + h + ms;
+    var cam = this.camera, sinT = Math.sin(deg(this.tilt));
+    if (cam) {
+      var corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]], d = new this.THREE.Vector3(), i, t;
+      for (i = 0; i < 4; i++) {
+        d.set(corners[i][0], corners[i][1], 0.5).unproject(cam).sub(cam.position);
+        if (d.y >= -1e-6) continue; // 仰视的角不会出现（俯角 > FOV/2），保险起见跳过
+        t = -cam.position.y / d.y;
+        x0 = Math.min(x0, cam.position.x + d.x * t); y0 = Math.min(y0, (cam.position.z + d.z * t) * sinT);
+        x1 = Math.max(x1, cam.position.x + d.x * t); y1 = Math.max(y1, (cam.position.z + d.z * t) * sinT);
+      }
+    }
+    var far = 6000;
+    this.seaRect = { x: Math.max(-far, x0), y: Math.max(-far, y0), w: Math.min(WORLD.width + far, x1) - Math.max(-far, x0), h: Math.min(WORLD.height + far, y1) - Math.max(-far, y0) };
+    var ix0 = -600, iy0 = -120, ix1 = WORLD.width + 600, iy1 = WORLD.height + 200;
+    return { x: Math.max(ix0, x0), y: Math.max(iy0, y0), w: Math.min(ix1, x1) - Math.max(ix0, x0), h: Math.min(iy1, y1) - Math.max(iy0, y0) };
   };
 
   /* ---------- 地形 ---------- */
@@ -1299,8 +1400,10 @@
 
   Scene.prototype.buildSea = function (low) {
     var THREE = this.THREE;
+    // 海面有自己的矩形（uRect 同名、独立 uniform）：铺满透视下整个可见地面，比只铺岛外一圈的地形网格大
     var uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uField: { value: null }, uRect: { value: new THREE.Vector4() }, uKz: { value: 1 }, uTime: { value: 0 } }]);
-    uniforms.uField.value = this.fieldTex; uniforms.uRect = this.shared.uRect; uniforms.uKz = this.shared.uKz; uniforms.uTime = this.shared.uTime;
+    uniforms.uField.value = this.fieldTex; uniforms.uKz = this.shared.uKz; uniforms.uTime = this.shared.uTime;
+    this.seaRectUniform = uniforms.uRect;
     uniforms.uWater = { value: this.whiteTexture || (this.whiteTexture = this.makeWhiteTexture()) }; uniforms.uTexMix = this.texU.uTexMix; // 与地形共用同一个淡入值
     // 海面透明（北缘淡出到穹顶）：透明通道里按 renderOrder 最先画，之后才是接触阴影 / 云 / 炊烟
     this.seaMaterial = new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: SEA_VERT, fragmentShader: SEA_FRAG, fog: true, transparent: true });
@@ -1398,7 +1501,7 @@
     var THREE = this.THREE, sh = this.shared;
     var white = this.whiteTexture || (this.whiteTexture = this.makeWhiteTexture());
     this.skyUniforms = {
-      uHorizon: { value: new THREE.Color(HORIZON) }, uZenith: { value: new THREE.Color(HORIZON) },
+      uHorizon: { value: new THREE.Color(horizonColor()) }, uZenith: { value: new THREE.Color(horizonColor()) },
       uSky: { value: white }, uPainted: sh.uPainted, uCloudAlpha: { value: low ? 0 : 0.8 },
       uSkyOffset: { value: new THREE.Vector2() }, uAspect: { value: STAGE.width / STAGE.height },
     };
@@ -2464,6 +2567,8 @@
     this.fpsTime += dt; this.fpsFrames++;
     if (this.fpsTime >= 0.5) { this.fps = this.fpsFrames / this.fpsTime; this.fpsTime = 0; this.fpsFrames = 0; }
     this.syncView(false, dt, Math.min(1, rawDt));
+    // 相机落定到本帧的位置后，让 map.js 把 DOM 节点 / 化身按透视投影重新摆一次（俯角缓动与指针视差不经过 map.js 的视口动画）
+    if (typeof Map.syncNodes === "function") Map.syncNodes(this.game);
     this.animate(dt);
     this.renderFrame();
     this.frames++;
@@ -2624,8 +2729,8 @@
     // 否则文档时间线在冻结期间照走，揭幕 / 横幅动画会在用户看到之前就播完；检测到冻结就重起一次动画
     var track = function (now) {
       if (!cinematic) return;
-      var c = cinematic, v = Map.view(game), coord = level.coordinate;
-      if (v && section.isConnected) c.banner.style.transform = "translate(" + ((coord[0] - v.x) * v.scale).toFixed(2) + "px," + ((coord[1] - v.y) * v.scale).toFixed(2) + "px)";
+      var c = cinematic, coord = level.coordinate, at = stagePixel(game, coord[0], coord[1]);
+      if (at && section.isConnected) c.banner.style.transform = "translate(" + at.x.toFixed(2) + "px," + at.y.toFixed(2) + "px)";
       if (!section.isConnected) { endCinematic(); return; }
       if (c.lastNow && now - c.lastNow > UNLOCK_FREEZE_MS) {
         if (c.settledAt) { c.settledAt += now - c.lastNow; section.classList.remove("is-unlocking"); void section.offsetWidth; section.classList.add("is-unlocking"); }
@@ -2721,7 +2826,7 @@
   function round3(v) { return Math.round(v * 1000) / 1000; }
   function roundVec(v) { return [round3(v[0]), round3(v[1]), round3(v[2])]; }
   function snapshot() {
-    var s = current, dpr = s.pixelRatio, cur = s.mood.current, tgt = s.mood.target, shared = s.shared, H = [((HORIZON >> 16) & 255) / 255, ((HORIZON >> 8) & 255) / 255, (HORIZON & 255) / 255], i;
+    var s = current, dpr = s.pixelRatio, cur = s.mood.current, tgt = s.mood.target, shared = s.shared, HZ = horizonColor(), H = [((HZ >> 16) & 255) / 255, ((HZ >> 8) & 255) / 255, (HZ & 255) / 255], i;
     var fogAbs = [0, 0, 0], sunAbs = [0, 0, 0];
     for (i = 0; i < 3; i++) { fogAbs[i] = H[i] * cur.fog[i]; sunAbs[i] = LIGHT_COLOR[i] * cur.sun[i]; }
     var cloudOffset = shared.uCloudOffset.value, shadow = shared.uCloudShadow.value, light = s.cloudShadowLight || [0, 0];
@@ -2731,13 +2836,15 @@
       view: s.view ? { x: s.view.x, y: s.view.y, scale: s.view.scale } : null,
       camera: {
         x: s.view ? s.view.x + s.width / (2 * s.view.scale) : 0, y: s.view ? s.view.y + s.height / (2 * s.view.scale) : 0,
-        scale: s.view ? s.view.scale : 1, tilt: s.tilt, fov: FOV, dolly: s.dolly || 0, projection: "ground-locked",
+        scale: s.view ? s.view.scale : 1, tilt: s.tilt, fov: FOV, dolly: s.dolly || 0, projection: "perspective",
+        aspect: s.camera ? round3(s.camera.aspect) : 0, near: s.camera ? Math.round(s.camera.near) : 0, far: s.camera ? Math.round(s.camera.far) : 0,
         flying: s.flying, entryFly: s.entryFly, zScale: shared.uKz.value, parallax: { yaw: s.parallax.yaw, pitch: s.parallax.pitch },
       },
       canvas: { width: s.canvas.width, height: s.canvas.height, cssWidth: s.width, cssHeight: s.height, pixelRatio: dpr },
       paused: s.paused,
       frames: s.frames,
       fps: s.fps,
+      firstFrameMs: s.firstFrameAt === undefined ? null : Math.round(s.firstFrameAt), // 导航开始 → 第一帧地形（performance.now()，毫秒）
       drawCalls: s.drawCalls,
       textures: {
         count: s.textures.length, bytes: s.textureBytesNow(),
@@ -2767,7 +2874,7 @@
         birds: { flocks: birds.length, count: birds.reduce(function (n, f) { return n + f.count; }, 0), centers: s.birdCenters() },
         fireflies: s.fireflies.length, smoke: s.smokeCount || 0,
       },
-      water: { waves: true, foam: true, riverStreaks: true, bridgeFoam: s.bridgeFoam },
+      water: { waves: true, foam: true, fresnel: true, riverStreaks: true, bridgeFoam: s.bridgeFoam },
       unlock: api.unlock(),
     };
   }
@@ -2789,9 +2896,9 @@
       return true;
     },
     unpin: function (object) { var n = pinned.length; pinned = pinned.filter(function (p) { return p.object !== object; }); return pinned.length !== n; },
-    // 兼容垫片：真实 3D 大陆没有底图可换（#52 的 setBaseTexture 调用方不受影响）
-    setBaseTexture: function () { return Promise.resolve(false); },
-    resetBaseTexture: function () { return Promise.resolve(true); },
+    // 透视总览取景（map.js overviewTarget 用）：把仿射总览平移 / 微缩到整块大陆与节点徽章都在舞台内；未挂载原样返回
+    fitOverview: function (view) { return fitOverview(view, current ? current.width : STAGE.width, current ? current.height : STAGE.height); },
+    // 真实 3D 大陆没有底图可换：#52 的 setBaseTexture / resetBaseTexture 垫片已随 continent.webp 一起删除（state().baseTexture 恒为 'terrain'）
     setLayer: function (name, on) {
       if (LAYER_NAMES.indexOf(name) < 0) return false;
       layerToggles[name] = !!on;

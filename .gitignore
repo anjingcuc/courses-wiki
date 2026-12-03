@@ -16,3 +16,8 @@ docs/innovation-report/
 # Browser test diagnostics
 test-results/
 .pytest_cache/
+
+# 固定机位交付截图（SCREENSHOT_RECORD=delivered）：PNG 几乎不可压缩，每票重采都是全新 blob，
+# 曾让仓库涨到 199MB。只给人看、不参与回归，故不入库——需要时本地重采。
+# baseline/ 是回归比对的参照，必须保留在版本库里。
+tests/game/screenshots/delivered/

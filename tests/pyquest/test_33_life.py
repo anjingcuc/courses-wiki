@@ -21,7 +21,7 @@ from playwright.sync_api import Page, expect
 
 from test_08_map import GAME, cleared_level, node, read_view
 from test_09_trial import ARCHIVE_KEY, base_archive, back_to_map, enter_trial, play, settle, start_game as start_game_motion
-from test_11_map3d import CANVAS, INSTRUMENT_WEBGL, enter_map_webgl, map3d, open_game, wait_camera_settled
+from test_11_map3d import CANVAS, INSTRUMENT_WEBGL, enter_map_webgl, map3d, open_game, wait_camera_settled, wait_textures_settled
 
 
 pytestmark = pytest.mark.pyquest
@@ -148,10 +148,13 @@ def test_missing_sky_asset_still_renders_with_procedural_clouds(pyquest_page: Pa
 
 def test_cloud_shadows_drift_with_the_cloud_layer_and_freeze_under_reduced_motion(pyquest_page: Page, pyquest_url: str) -> None:
     """云层自西向东慢速漂移；云影是同一张云图沿光线方向的偏移——两帧之间云层与云影的位移完全相同（影子跟着云走）；
-    开启动效减弱后 3D 场景整体拆掉，不再有任何漂移。"""
+    开启动效减弱后 3D 场景原地转静态（不拆）：天空层（穹顶 + 云层）仍在，云层 / 云影偏移与动画时钟冻结，
+    鸟这种纯动态物不再画。"""
     page = pyquest_page
-    enter_map_webgl(page, pyquest_url)
+    enter_map_webgl(page, pyquest_url, "?pq-tier=high")
+    wait_textures_settled(page)  # 贴图到位前每次加载都会按需重绘一帧：量静态空闲帧数前先等它们落定
     a = map3d(page, "state()")
+    assert a["life"]["birds"]["flocks"] >= 3, "高配档动效模式下有鸟"
     page.wait_for_function(f"PyQuestMap3D.state().time > {a['time'] + 0.7}")
     b = map3d(page, "state()")
     moved = [b["sky"]["clouds"]["offset"][i] - a["sky"]["clouds"]["offset"][i] for i in range(2)]
@@ -162,10 +165,18 @@ def test_cloud_shadows_drift_with_the_cloud_layer_and_freeze_under_reduced_motio
 
     page.locator(f"{GAME} [data-pq-settings]").click()
     page.get_by_role("dialog", name="设置", exact=True).get_by_role("checkbox", name="动效减弱", exact=True).check()
-    page.wait_for_function("PyQuestMap3D.active === false")
-    page.wait_for_timeout(300)
-    assert map3d(page, "state()") == {"active": False}, "动效减弱：没有 3D 场景，云与云影都不再动"
-    expect(page.locator(CANVAS)).to_have_count(0)
+    page.wait_for_function("PyQuestMap3D.state().reduced === true")
+    expect(page.locator(CANVAS)).to_have_count(1)
+    frozen = map3d(page, "state()")
+    assert frozen["active"] is True and frozen["sky"]["dome"] is True and frozen["sky"]["clouds"]["count"] == 1, frozen["sky"]
+    assert frozen["sky"]["clouds"]["drift"] == [0, 0], "静态模式：云层不漂"
+    assert frozen["life"]["birds"] == {"flocks": 0, "count": 0, "centers": []}, "静态模式：没有鸟"
+    page.wait_for_timeout(600)
+    after = map3d(page, "state()")
+    assert after["time"] == frozen["time"], "动效减弱：动画时钟冻结"
+    assert after["sky"]["clouds"]["offset"] == frozen["sky"]["clouds"]["offset"], "动效减弱：云层偏移冻结"
+    assert after["sky"]["shadow"]["offset"] == frozen["sky"]["shadow"]["offset"], "动效减弱：云影偏移冻结"
+    assert after["frames"] == frozen["frames"], "动效减弱：空闲不渲染"
 
 
 # ---------------------------------------------------------------- 地区光色
@@ -307,13 +318,11 @@ def cinematic_seen(page: Page, level: str) -> dict:
 
 
 def test_unlock_cinematic_under_reduced_motion_skips_the_fly_but_still_shows_the_banner(pyquest_page: Page, pyquest_url: str) -> None:
-    """prefers-reduced-motion：没有 3D 画布、没有视口飞行动画（无 data-pq-anim，视图瞬间落在 W02），
-    但节点照样带 is-unlocking、横幅照样出现并在 ~1.6 s 后撤下。"""
+    """prefers-reduced-motion：没有视口飞行动画（无 data-pq-anim，视图瞬间落在 W02），但节点照样带 is-unlocking、
+    横幅照样出现并在 ~1.6 s 后撤下；3D 场景照常挂载、只是静态（state().reduced 为 true，进图没有相机飞行）。"""
     page = pyquest_page
     page.emulate_media(reduced_motion="reduce")
     continue_with_unlock(page, pyquest_url, w01_cleared_archive())
-    section = page.locator(f"{GAME} .pq-map")
-    expect(page.locator(CANVAS)).to_have_count(0)
     seen = cinematic_seen(page, "w02")
     assert seen["anim"] is False, "动效减弱：不飞"
     x, y, _ = read_view(page)
@@ -322,10 +331,16 @@ def test_unlock_cinematic_under_reduced_motion_skips_the_fly_but_still_shows_the
     assert re.search(r"\bis-unlocking\b", seen["btnClass"]) and seen["bannerText"] == "新关卡解锁 · W02" and seen["bannerRole"] == "status", seen
     SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     shot = SCREENSHOTS / "life-unlock-banner-1366x768.png"
-    page.screenshot(path=str(shot))  # 演出留档（SVG 地图、无飞行）：横幅贴在 W02 徽章旁
+    page.screenshot(path=str(shot))  # 演出留档（静态 3D 地图、无飞行）：横幅贴在 W02 徽章旁
     copy_checkpoint(shot)
     page.wait_for_function("!document.querySelector('[data-pq-unlock-banner]')", timeout=5000)
     expect(node(page, "w02")).not_to_have_class(re.compile(r"\bis-unlocking\b"))
+    page.wait_for_function("PyQuestMap3D.active === true", timeout=30_000)  # 软件渲染下场景挂载可能晚几秒
+    camera = map3d(page, "state().camera")
+    assert map3d(page, "state().reduced") is True and camera["flying"] is False and camera["entryFly"] is False, "动效减弱：3D 场景静态挂载，没有进图飞行"
+    assert camera["projection"] == "perspective"
+    x, y, _ = read_view(page)
+    assert abs(x + 800 - W02[0]) <= 2 and abs(y + 450 - W02[1]) <= 2, "3D 场景挂上后视图仍停在 W02"
 
 
 def test_playing_unlock_while_the_map_is_showing_focuses_the_node_in_place(pyquest_page: Page, pyquest_url: str) -> None:

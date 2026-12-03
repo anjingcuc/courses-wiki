@@ -1,13 +1,17 @@
-"""T11 · Three.js 地图渲染器（v2 · 真实 3D 大陆，ADR-0004）：WebGL 可用且未开启动效减弱时，地图在
-HTML 节点叠层之下挂一张 Three.js 画布，画的是有起伏的大陆——高度图地形 + 卡通光照 + 阴影 + 雾；
+"""T11 · Three.js 地图渲染器（v2 · 真实 3D 大陆，ADR-0004）：WebGL 可用时，地图在 HTML 节点叠层之下挂一张
+Three.js 画布，画的是有起伏的大陆——高度图地形 + 卡通光照 + 阴影 + 雾；
 相机由 PyQuestMap 的视口 {x, y, scale} 驱动（焦点 = 视图中心落在地形上的点，俯角随缩放在 38°/55° 间插值）。
 相机是真正的透视相机（PerspectiveCamera 35°，Spec c1）：近大远小，DOM 节点每帧由 map.js 经
 PyQuestMap3D.project(anchorAt(wx, wy)) 投影到舞台像素、踩在地形锚点上；data-pq-view 仍是地面平面的
-卷动 / 缩放契约（视图中心 = 焦点）。WebGL 不可用或动效减弱时落回 SVG，节点回到仿射公式 ((wx − x)·scale, (wy − y)·scale)。
+卷动 / 缩放契约（视图中心 = 焦点）。
+动效减弱（系统偏好 prefers-reduced-motion 或设置开关）去掉的是动效、不是 3D 渲染器：场景照常挂载，但转为
+静态——动画时钟冻结（云 / 水 / 旗 / 炊烟 / 萤火 / 鸟不再动）、没有连续渲染循环（只在视图 / 尺寸 / 贴图 /
+图层变化时按需重绘）、镜头即时落位；state().reduced 为 true，运行中切换开关在原地动画 ↔ 静态，不重建场景。
+只有 WebGL 不可用才落回 SVG 浮雕，节点回到仿射公式 ((wx − x)·scale, (wy − y)·scale)。
 
 接缝（工单已约定）：只通过构建后的 site/ 在真实浏览器里驱动玩家可见的 UI，并以公开的
 window.PyQuestMap3D 接口（active / state / heightAt / anchorAt / project / setLayer / setFlags /
-setSmokePoints）与 PyQuestMap 的公开视口读取做断言；不碰模块内部。
+setSmokePoints / setReduced）与 PyQuestMap 的公开视口读取做断言；不碰模块内部。
 """
 
 from __future__ import annotations
@@ -125,6 +129,54 @@ def assert_camera_follows_view(page: Page) -> dict:
     return state
 
 
+def wait_textures_settled(page: Page) -> None:
+    """等首帧之后异步加载的手绘材质与云图各就各位（静态模式下每张到位都会按需重绘一帧：量「空闲不渲染」前先等它们落定）。"""
+    page.wait_for_function(
+        """() => { const s = PyQuestMap3D.state(), d = s.textures.detail, k = s.sky.texture.status;
+            return d.status !== 'procedural' && d.status !== 'loading' && d.mix >= 1 && k !== 'procedural' && k !== 'loading'; }""",
+        timeout=30_000,
+    )
+
+
+# 节点脚下点与透视投影的偏差：脚下点与投影在同一次 evaluate 里读（指针停在节点上时视差还在收敛，分两次读会差一帧的相机位移）
+PROJECTED_OFFSETS_JS = """selector => { const section = document.querySelector(selector), sr = section.getBoundingClientRect();
+  const k = sr.width / section.clientWidth, far = section.classList.contains('is-far');
+  return [...section.querySelectorAll('.pq-node')].map(el => {
+    const r = el.getBoundingClientRect(), id = el.getAttribute('data-pq-level'), [wx, wy] = PyQuestCampaign.levelById(id).coordinate;
+    const fx = (r.left + r.width / 2 - sr.left) / k, fy = far ? (r.top + r.height / 2 - sr.top) / k : (r.bottom - sr.top) / k + 44;
+    const p = PyQuestMap3D.project(PyQuestMap3D.anchorAt(wx, wy));
+    return { id, dx: fx - p.x, dy: fy - p.y }; }); }"""
+
+
+def assert_nodes_on_projected_anchors(page: Page, label: str) -> int:
+    """16 个 DOM 节点的脚下点与各自地形锚点经透视相机的投影相差 ≤ 3px（节点跟着真实透视走）；返回节点数。"""
+    result = page.evaluate(PROJECTED_OFFSETS_JS, f"{GAME} .pq-map")
+    assert len(result) == 16
+    worst = max(max(abs(item["dx"]), abs(item["dy"])) for item in result)
+    assert worst <= 3, f"{label}: 节点脚下点与透视投影偏差 {worst:.2f}px > 3px：{[i for i in result if max(abs(i['dx']), abs(i['dy'])) > 3]}"
+    return len(result)
+
+
+def assert_idle_frames_are_frozen(page: Page, label: str, ms: int = 600) -> dict:
+    """静态模式的空闲契约：ms 毫秒内帧计数与动画时钟都不变；返回这段开始时的 state()。"""
+    before = map3d(page, "state()")
+    page.wait_for_timeout(ms)
+    after = map3d(page, "state()")
+    assert after["frames"] == before["frames"], f"{label}: 静态模式空闲时不渲染，帧计数 {before['frames']} → {after['frames']}"
+    assert after["time"] == before["time"], f"{label}: 静态模式动画时钟冻结，time {before['time']} → {after['time']}"
+    return before
+
+
+def drag_map(page: Page) -> None:
+    box = page.locator(f"{GAME} [data-pq-map-viewport]").bounding_box()
+    assert box is not None
+    start_x, start_y = box["x"] + box["width"] * 0.12, box["y"] + box["height"] * 0.4
+    page.mouse.move(start_x, start_y)
+    page.mouse.down()
+    page.mouse.move(start_x, start_y + 160, steps=5)
+    page.mouse.up()
+
+
 # ---------------------------------------------------------------- WebGL 开：画布、节点对齐、地形锚点
 
 
@@ -141,35 +193,18 @@ def test_webgl_canvas_sits_behind_nodes_and_nodes_follow_the_perspective_camera(
     assert region.locator(".pq-map__viewport").evaluate("el => el.firstElementChild === el.querySelector('canvas')"), "画布是视口的第一个子元素：绘制在 SVG 大陆与节点之下"
     expect(page.locator(f"{GAME} .pq-map")).to_have_class(re.compile(r"\bis-webgl\b"))
 
-    def check_projected(label: str) -> int:
-        # 脚下点与投影在同一次 evaluate 里读（指针停在节点上时视差还在收敛，分两次读会差一帧的相机位移）
-        result = page.evaluate(
-            """selector => { const section = document.querySelector(selector), sr = section.getBoundingClientRect();
-              const k = sr.width / section.clientWidth, far = section.classList.contains('is-far');
-              return [...section.querySelectorAll('.pq-node')].map(el => {
-                const r = el.getBoundingClientRect(), id = el.getAttribute('data-pq-level'), [wx, wy] = PyQuestCampaign.levelById(id).coordinate;
-                const fx = (r.left + r.width / 2 - sr.left) / k, fy = far ? (r.top + r.height / 2 - sr.top) / k : (r.bottom - sr.top) / k + 44;
-                const p = PyQuestMap3D.project(PyQuestMap3D.anchorAt(wx, wy));
-                return { id, dx: fx - p.x, dy: fy - p.y }; }); }""",
-            f"{GAME} .pq-map",
-        )
-        assert len(result) == 16
-        worst = max(max(abs(item["dx"]), abs(item["dy"])) for item in result)
-        assert worst <= 3, f"{label}: 节点脚下点与透视投影偏差 {worst:.2f}px > 3px：{[i for i in result if max(abs(i['dx']), abs(i['dy'])) > 3]}"
-        return len(result)
-
     # 细节视图：前沿 W01 真点击开面板（面板落在画布之上）
     node(page, "w01").click()
     expect(page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)).to_be_visible()
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog")).to_have_count(0)
-    check_projected("细节视图")
+    assert_nodes_on_projected_anchors(page, "细节视图")
     detail_view = read_view(page)
 
     # 总览：16 个节点都在舞台内，每个节点中心点命中元素就在节点内部（全部可点）
     region.get_by_role("button", name="总览", exact=True).click()
     wait_camera_settled(page)
-    assert check_projected("总览") == 16
+    assert_nodes_on_projected_anchors(page, "总览") == 16
     hit = page.evaluate(
         """selector => [...document.querySelectorAll(selector)].map(el => {
             const r = el.getBoundingClientRect();
@@ -358,7 +393,7 @@ def test_pan_and_overview_move_the_camera_with_the_view_and_tilt_changes(pyquest
 def test_fly_to_on_open_and_on_node_focus_moves_the_camera_then_settles(pyquest_page: Page, pyquest_url: str) -> None:
     """进地图：相机从总览角度飞到前沿（state().camera.flying 为 true，落定后 false，俯角到 38°、缩放到细节）；
     总览中点击已解锁节点（Spec a3）：相机先飞到该节点（1.2 s，焦点 = 该节点的大陆坐标），飞行落定后面板才打开，
-    Esc 照常关闭并把焦点还给节点。动效减弱时不建 3D（见下）。"""
+    Esc 照常关闭并把焦点还给节点。动效减弱时不飞、直接静态落位（见下）。"""
     page = pyquest_page
     start_game(page, pyquest_url)
     page.wait_for_function("PyQuestMap3D.active === true")
@@ -390,43 +425,113 @@ def test_fly_to_on_open_and_on_node_focus_moves_the_camera_then_settles(pyquest_
     expect(node(page, "w01")).to_be_focused()
 
 
-# ---------------------------------------------------------------- 动效减弱：SVG
+# ---------------------------------------------------------------- 动效减弱：静态 3D（去掉的是动效，不是渲染器）
 
 
-def test_system_reduced_motion_keeps_svg_map_and_skips_three(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
-    """prefers-reduced-motion：根本不建画布、不下载 Three.js；SVG 大陆照常总览。"""
+def test_system_reduced_motion_renders_a_static_3d_scene(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
+    """prefers-reduced-motion（系统偏好）：3D 大陆照常挂载——画布在、is-webgl、透视相机、节点仍踩在投影锚点上（≤ 3px），
+    但场景是静态的：state().reduced 为 true，进图没有相机飞行；手绘材质 / 云图到位后空闲 600 ms 帧计数不涨、
+    动画时钟冻结；拖拽与总览各按需重绘（帧计数上涨，相机即时追上视口、节点重新对齐）。Three.js 照常只请求一份。"""
+    page = pyquest_page
+    page.emulate_media(reduced_motion="reduce")
+    start_game(page, pyquest_url)
+    page.wait_for_function("PyQuestMap3D.active === true")
+    expect(page.locator(CANVAS)).to_have_count(1)
+    expect(page.locator(f"{GAME} .pq-map")).to_have_class(re.compile(r"\bis-webgl\b"))
+    state = map3d(page, "state()")
+    assert state["reduced"] is True, state
+    assert state["camera"]["projection"] == "perspective"
+    assert state["camera"]["flying"] is False and state["camera"]["entryFly"] is False, "静态模式：进图没有相机飞行，俯角直接落在细节档"
+    assert state["camera"]["tilt"] == pytest.approx(38, abs=0.6)
+    wait_textures_settled(page)
+    assert_nodes_on_projected_anchors(page, "静态 · 细节视图")
+    idle = assert_idle_frames_are_frozen(page, "静态 · 细节视图")
+
+    drag_map(page)
+    page.wait_for_function(f"PyQuestMap3D.state().frames > {idle['frames']}")
+    dragged = assert_camera_follows_view(page)
+    assert dragged["view"]["y"] < idle["view"]["y"], "向下拖拽：相机随大陆上移"
+    assert_nodes_on_projected_anchors(page, "静态 · 拖拽后")
+
+    page.get_by_role("button", name="总览", exact=True).click()
+    page.wait_for_function(f"PyQuestMap3D.state().frames > {dragged['frames']}")
+    overview = assert_camera_follows_view(page)
+    assert overview["view"]["scale"] == pytest.approx(900 / 4320, abs=0.005)
+    assert overview["camera"]["tilt"] == pytest.approx(55, abs=0.6), "总览俯角即时落在 55°"
+    assert_nodes_on_projected_anchors(page, "静态 · 总览") == 16
+    assert_idle_frames_are_frozen(page, "静态 · 总览")
+    assert len([u for u in network_log if "three.min.js" in u]) == 1
+
+
+def test_webgl_unavailable_under_reduced_motion_still_falls_back_to_svg(pyquest_page: Page, pyquest_url: str) -> None:
+    """SVG 浮雕只给 WebGL 不可用：动效减弱 + WebGL 关闭时没有画布、SVG 大陆照常（高度图仍可查询）。"""
     pyquest_page.emulate_media(reduced_motion="reduce")
+    pyquest_page.add_init_script(NO_WEBGL)
     start_game(pyquest_page, pyquest_url)
     expect(pyquest_page.locator(CONTINENT)).to_be_visible()
     expect(pyquest_page.locator(CANVAS)).to_have_count(0)
     assert map3d(pyquest_page, "active") is False
-    pyquest_page.get_by_role("button", name="总览", exact=True).click()
-    _, _, scale = read_view(pyquest_page)
-    assert scale < 0.5
-    assert [u for u in network_log if "three.min.js" in u] == []
+    assert map3d(pyquest_page, "heightAt(900, 300)") > 0
 
 
-def test_user_reduced_motion_toggle_swaps_canvas_and_svg_in_place(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
-    """在 3D 地图上通过标题栏设置开启动效减弱：画布当场干净拆掉、SVG 大陆回来；
-    关掉动效减弱又在原地挂回 3D——两次都用同一份 Three.js。"""
+def test_user_reduced_motion_toggle_switches_static_and_animated_3d_in_place(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
+    """系统偏好关闭、在 3D 地图上通过标题栏设置开启动效减弱：同一个场景原地切成静态（state().reduced 为 true）——
+    还是同一张画布、没有第二次挂载（WebGL 上下文账本不变）、SVG 大陆不回来；空闲 600 ms 不渲染、节点仍踩在投影锚点上；
+    关掉动效减弱又原地恢复动画（帧计数与动画时钟再次推进）。两次都用同一份 Three.js。"""
     page = pyquest_page
+    page.add_init_script(INSTRUMENT_WEBGL)
     enter_map_webgl(page, pyquest_url)
-    page.locator(f"{GAME} [data-pq-settings]").click()
-    dialog = page.get_by_role("dialog", name="设置", exact=True)
-    switch = dialog.get_by_role("checkbox", name="动效减弱", exact=True)
-    switch.check()
-    page.wait_for_function("PyQuestMap3D.active === false")
-    expect(page.locator(CANVAS)).to_have_count(0)
-    expect(page.locator(CONTINENT)).to_be_visible()
-    expect(page.locator(f"{GAME} .pq-map")).not_to_have_class(re.compile(r"\bis-webgl\b"))
+    wait_textures_settled(page)
+    assert map3d(page, "state().reduced") is False
+    page.evaluate("window.__pqCanvas = document.querySelector('[data-pyquest-game] canvas.pq-map__canvas')")
+    ledger = page.evaluate("window.__pqWebgl")
+    assert ledger["created"] == 2, f"探测 1 + 场景 1：{ledger}"  # 探测用的上下文已归还（lost 1），场景的在
+    f0 = map3d(page, "state().frames")
+    page.wait_for_function(f"PyQuestMap3D.state().frames > {f0 + 2}")
 
-    switch.uncheck()
-    page.wait_for_function("PyQuestMap3D.active === true")
+    page.locator(f"{GAME} [data-pq-settings]").click()
+    switch = page.get_by_role("dialog", name="设置", exact=True).get_by_role("checkbox", name="动效减弱", exact=True)
+    switch.check()
+    page.wait_for_function("PyQuestMap3D.state().reduced === true")
     expect(page.locator(CANVAS)).to_have_count(1)
     expect(page.locator(f"{GAME} .pq-map")).to_have_class(re.compile(r"\bis-webgl\b"))
-    page.keyboard.press("Escape")
+    assert page.evaluate("window.__pqCanvas === document.querySelector('[data-pyquest-game] canvas.pq-map__canvas') && window.__pqCanvas.isConnected"), "原地切换：还是同一张画布"
+    assert page.locator(CONTINENT).evaluate("el => getComputedStyle(el).visibility") == "hidden", "SVG 大陆不回来"
+    wait_textures_settled(page)
+    assert_nodes_on_projected_anchors(page, "开关动效减弱后")
+    idle = assert_idle_frames_are_frozen(page, "动效减弱（设置开关）")
+
+    switch.uncheck()
+    page.wait_for_function("PyQuestMap3D.state().reduced === false")
+    page.wait_for_function(f"PyQuestMap3D.state().frames > {idle['frames']}")
+    page.wait_for_function(f"PyQuestMap3D.state().time > {idle['time'] + 0.3}")
     assert_camera_follows_view(page)
+    page.keyboard.press("Escape")
+    assert page.evaluate("window.__pqWebgl") == ledger, "原地切换不新建、不丢失 WebGL 上下文"
     assert len([u for u in network_log if "three.min.js" in u]) == 1
+
+
+def test_os_reduced_motion_change_at_runtime_flips_static_and_animated_in_place(pyquest_page: Page, pyquest_url: str) -> None:
+    """系统偏好 prefers-reduced-motion 在地图显示期间切换（不重载页面）：场景原地在动画 ↔ 静态之间切换，
+    不拆画布；切回 no-preference 后动画时钟与渲染循环继续。"""
+    page = pyquest_page
+    enter_map_webgl(page, pyquest_url)
+    wait_textures_settled(page)
+    assert map3d(page, "state().reduced") is False
+    page.evaluate("window.__pqCanvas = document.querySelector('[data-pyquest-game] canvas.pq-map__canvas')")
+    wait_camera_settled(page)
+    page.emulate_media(reduced_motion="reduce")
+    page.wait_for_function("PyQuestMap3D.state().reduced === true")
+    expect(page.locator(CANVAS)).to_have_count(1)
+    assert page.evaluate("window.__pqCanvas === document.querySelector('[data-pyquest-game] canvas.pq-map__canvas') && window.__pqCanvas.isConnected")
+    idle = assert_idle_frames_are_frozen(page, "系统偏好切到 reduce")
+
+    page.emulate_media(reduced_motion="no-preference")
+    page.wait_for_function("PyQuestMap3D.state().reduced === false")
+    page.wait_for_function(f"PyQuestMap3D.state().frames > {idle['frames']}")
+    page.wait_for_function(f"PyQuestMap3D.state().time > {idle['time'] + 0.3}")
+    assert page.evaluate("window.__pqCanvas === document.querySelector('[data-pyquest-game] canvas.pq-map__canvas') && window.__pqCanvas.isConnected")
+    assert map3d(page, "active") is True
 
 
 # ---------------------------------------------------------------- 动态层 / 视差

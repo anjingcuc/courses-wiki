@@ -5,12 +5,19 @@
  * 接缝（#66 道具 / #68 后续工单只依赖这里公开的东西）
  * ------------------------------------------------------------
  * 挂载
- *   hooks.after('showMap')：在 map.js 建好 .pq-map 之后运行。WebGL 可用且未开启动效减弱时，
- *   把 <canvas class="pq-map__canvas"> 插到 .pq-map__viewport 的第一个子元素——绘制在
- *   SVG 大陆（.pq-map__world）与节点叠层（.pq-map__nodes）之下；section 加 is-webgl 类
- *   （map3d.css 让 SVG 大陆 visibility:hidden，节点照旧由 map.js 定位）。
- *   任何原因不可用（WebGL 缺失 / 动效减弱 / three 加载失败 / 上下文丢失）→ 什么都不做或
- *   干净地拆掉画布，SVG 大陆留在原地。
+ *   hooks.after('showMap')：在 map.js 建好 .pq-map 之后运行。WebGL 可用就把 <canvas class="pq-map__canvas">
+ *   插到 .pq-map__viewport 的第一个子元素——绘制在 SVG 大陆（.pq-map__world）与节点叠层（.pq-map__nodes）之下；
+ *   section 加 is-webgl 类（map3d.css 让 SVG 大陆 visibility:hidden，节点照旧由 map.js 定位）。
+ *   不可用（WebGL 缺失 / three 加载失败 / 上下文丢失）→ 什么都不做或干净地拆掉画布，SVG 大陆留在原地。
+ *
+ * 动效减弱 = 静态 3D，不是 SVG（GDD §6 / ADR-0004）
+ *   系统偏好 prefers-reduced-motion 或设置里的「动效减弱」开关（Game#applyMotion 维护的根类 pq-reduced-motion）
+ *   只改变场景的动效模式，不换渲染器：PyQuestMap3D.active 照常为 true，state().reduced 为 true。
+ *   静态模式冻结动画时钟（云 / 水 / 河 / 炊烟 / 火苗 / 窗灯 / 光池停在当前姿态，旗面与浮沉道具回到静止姿态），
+ *   不画鸟与萤火，指针视差关闭，地区光色 / 俯角 / 手绘材质淡入全部即时落位；没有连续 requestAnimationFrame 循环：
+ *   挂载画一帧，之后只在视图变化（data-pq-view）/ 尺寸变化 / 贴图到位 / setLayer / setReduced 时按需重绘，
+ *   每次重绘后照旧 Map.syncNodes 让 DOM 节点跟上相机。运行中切换（设置开关 / 系统偏好变化）在原地动画 ↔ 静态，
+ *   不拆场景（setReduced）。镜头移动由 map.js 在动效减弱下即时落位（进图不飞、点节点直接开面板）。
  *
  * 坐标契约（与 map.js / campaign.js 共用，不另立一套）
  *   大陆坐标 (wx, wy)：2560×4320，原点左上、y 向下（南）。舞台像素 = ((wx − x)·scale, (wy − y)·scale)。
@@ -29,9 +36,10 @@
  *
  * 公开接口 window.PyQuestMap3D
  *   active                       是否有场景挂在当前地图上
- *   state()                      诊断快照 { active, view, camera: { x, y, scale, tilt, fov, dolly, projection,
+ *   state()                      诊断快照 { active, reduced（静态模式：动效减弱下场景冻结、按需重绘）, view,
+ *                                camera: { x, y, scale, tilt, fov, dolly, projection,
  *                                aspect, near, far, flying, zScale, parallax: { yaw, pitch } }, canvas: { width, height, cssWidth,
- *                                cssHeight, pixelRatio }, paused, frames, fps, firstFrameMs（导航开始 → 第一帧地形，毫秒）, drawCalls,
+ *                                cssHeight, pixelRatio }, paused, frames（动画帧数；静态模式下空闲不增长）, fps, firstFrameMs（导航开始 → 第一帧地形，毫秒）, drawCalls,
  *                                textures: { count, bytes, detail: { status: 'procedural'|'loading'|'handpainted'|'fallback',
  *                                files, mix }, sky: { status: 'procedural'|'loading'|'painted'|'fallback', size } }
  *                                （bytes = 解码后显存，含 mipmap ×4/3 与云层）,
@@ -55,7 +63,10 @@
  *   pin(object, wx, wy) / unpin(object)   把一个 Object3D 钉在大陆坐标上：每帧按当前俯角重算位置
  *   setLayer(name, on) → bool    开关动态层：'water' | 'clouds' | 'particles' | 'flags' | 'parallax' | 'sky' | 'birds'；
  *                                设置跨进图记忆；未知名字返回 false（'particles' 含炊烟，'flags' 含节点旗，
- *                                'clouds' 含云影，'sky' = 渐变穹顶与地平线上的云）
+ *                                'clouds' 含云影，'sky' = 渐变穹顶与地平线上的云）。静态模式下照旧生效（鸟 / 萤火本就不画），
+ *                                并按需重绘一帧
+ *   setReduced(on) → bool       原地切换动效模式（true = 静态 3D，false = 动画），不拆场景；没有场景时返回 false。
+ *                                设置开关与系统偏好的变化由本模块自己监听（watchMotion），一般不用手调
  *   setFlags([{ x, y, color? }]) 自定义旗帜锚点（世界坐标 = 旗杆脚）；null 回到缺省的 8 面地区旗
  *   setSmokePoints([[x, y], …])  自定义炊烟源；null 回到缺省的 3 处（营地篝火 / 铁匠铺 / 工匠镇民居的烟囱口）
  *   playUnlock(levelId) → bool   解锁演出（#68）：地图正在显示就立刻演出；否则武装下一次进图。
@@ -229,6 +240,12 @@
   var pinned = [];           // pin() 钉住的 Object3D
 
   function layerOn(name) { return layerToggles[name] !== false; }
+  // 动效减弱的判定与 Game#applyMotion / PyQuestMotion.reduced() 同一口径：系统偏好 或 用户开关（无档案时看开局前的临时设置）
+  function motionReduced(game) {
+    if (game.state) return Core.isReducedMotion(game.state);
+    return !!(game.guestSettings && game.guestSettings.reducedMotion) || Core.prefersReducedMotion();
+  }
+  var motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null; // 系统偏好运行中变化时原地切静态 / 动画
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function smoothstep(a, b, v) { var t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
@@ -849,18 +866,20 @@
   ].join("\n");
   var CONTACT_FRAG = "varying vec2 vUv; void main() { float d = length(vUv * 2.0 - 1.0); gl_FragColor = vec4(0.12, 0.10, 0.09, (1.0 - smoothstep(0.3, 1.0, d)) * 0.42); }";
 
+  // 地区旗：旗面沿法线起伏（uTime）；uAnim = 0（静态模式，动效减弱）时位移归零 = 旗面摊平的静止姿态
   var FLAG_VERT = [
     GLSL_ANCHOR,
     "attribute vec3 aColor; attribute float aPhase;",
-    "uniform float uTime;",
+    "uniform float uTime; uniform float uAnim;",
     "varying vec3 vColor; varying float vShade;",
     "void main() {",
     "  vec3 c = pqAnchor(aNode);",
     "  vec3 p = position;",
     "  float u = clamp(p.x / 44.0, 0.0, 1.0);",
-    "  p.y += sin(u * 6.0 - uTime * 5.0 + aPhase) * 3.0 * u;",
-    "  p.x -= (1.0 - cos(u * 6.0 - uTime * 5.0 + aPhase)) * 1.5 * u;",
-    "  vColor = aColor; vShade = 0.86 + 0.14 * cos(u * 6.0 - uTime * 5.0 + aPhase);",
+    "  float wave = u * 6.0 - uTime * 5.0 + aPhase;",
+    "  p.y += sin(wave) * 3.0 * u * uAnim;",
+    "  p.x -= (1.0 - cos(wave)) * 1.5 * u * uAnim;",
+    "  vColor = aColor; vShade = 0.86 + 0.14 * mix(1.0, cos(wave), uAnim);",
     "  gl_Position = projectionMatrix * viewMatrix * vec4(c + vec3(p.x, p.y, p.z * uKz), 1.0);",
     "}",
   ].join("\n");
@@ -925,7 +944,7 @@
     "mvPosition = modelViewMatrix * mvPosition;",
     "gl_Position = projectionMatrix * mvPosition;",
   ].join("\n");
-  var GLSL_INK_PARS = "attribute vec3 aAnchor; attribute vec4 aAnim; uniform float uKz; uniform float uTime; varying float vGlow;\n";
+  var GLSL_INK_PARS = "attribute vec3 aAnchor; attribute vec4 aAnim; uniform float uKz; uniform float uTime; uniform float uAnim; varying float vGlow;\n";
   var INK_FRAG = [
     "uniform sampler2D tInk; uniform vec2 uTexel; uniform float uInkOn;",
     "varying vec2 vUv;",
@@ -950,10 +969,11 @@
     this.THREE = THREE;
     this.probe = probe;
     this.tier = tier;
+    this.reduced = motionReduced(game); // 静态模式（动效减弱）：去掉的是动效，不是渲染器
     this.destroyed = false;
     this.paused = false;
     this.inView = true;
-    this.raf = 0;
+    this.raf = 0;                   // 动效模式 = 连续循环的下一帧；静态模式 = 按需重绘的那一帧（合并同一帧内的多个请求）
     this.frames = 0;
     this.time = 0;
     this.lastTime = 0;
@@ -963,7 +983,7 @@
     this.view = null;
     this.width = 0;
     this.height = 0;
-    this.tilt = TILT_OVERVIEW;      // 进图先从总览俯角开始，再飞到细节俯角
+    this.tilt = TILT_OVERVIEW;      // 进图先从总览俯角开始，再飞到细节俯角（静态模式直接落在目标俯角）
     this.flyTime = 0;               // 进图飞行计时（< FLY_SECONDS 为飞行中）
     this.flying = true;
     this.entryFly = false;          // 诊断：进图飞行（总览俯角 → 细节俯角）确实发生过
@@ -971,13 +991,13 @@
     this.layers = {};
     this.drawCalls = 0;
     this.textureBytes = 0;
-    this.onLoop = this.loop.bind(this);
+    this.onFrame = this.frame.bind(this);
     this.onVisibility = this.updateRunning.bind(this);
     this.onPointerMove = this.pointerMove.bind(this);
     this.onPointerLeave = this.pointerLeave.bind(this);
     this.onContextLost = this.contextLost.bind(this);
-    // 多个材质共享的每帧 uniform
-    this.shared = { uKz: { value: 1 }, uCosTilt: { value: Math.cos(deg(TILT_OVERVIEW)) }, uTime: { value: 0 }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) } };
+    // 多个材质共享的每帧 uniform；uAnim 1 = 动画，0 = 静态（旗面 / 浮沉 / 火苗的位移归零 = 静止姿态）
+    this.shared = { uKz: { value: 1 }, uCosTilt: { value: Math.cos(deg(TILT_OVERVIEW)) }, uTime: { value: 0 }, uAnim: { value: 1 }, uRect: { value: new THREE.Vector4(0, 0, 1, 1) } };
     // #68 生命感：云层偏移 / 云影偏移 / 手绘云到位 / 太阳色（炊烟 / 云顶）/ 发光色（窗灯 / 火苗 / 熔岩）/ 黄昏程度 / 云层矩形
     this.shared.uCloudOffset = { value: new THREE.Vector2() };
     this.shared.uCloudShadow = { value: new THREE.Vector2() };
@@ -1064,8 +1084,13 @@
     // 任何换屏 / 即时导航都会清空屏幕宿主：地图区域脱离文档即拆场景
     this.detach = new MutationObserver(function () { if (self.section.isConnected === false) self.destroy(); });
     this.detach.observe(this.game.screen, { childList: true });
+    // 视图变化（拖拽 / 滚轮 / 总览 / 飞行，map.js 每次 applyView 都写 data-pq-view）→ 按需重绘。
+    // 动效模式的连续循环在跑时这是空操作；静态模式靠它在下一帧追上视口并重摆 DOM 节点（微任务，赶在绘制之前）
+    this.viewObserver = new MutationObserver(function () { self.requestRender(); });
+    this.viewObserver.observe(section, { attributes: true, attributeFilter: ["data-pq-view"] });
 
     this.layout();
+    this.applyLayers(); // 首帧之前就按图层 / 动效模式定好可见性：静态模式第一帧起就没有鸟与萤火
     this.renderer.render(scene, this.camera);
     this.firstFrameAt = performance.now(); // 首帧地形：合并清单「首屏时间」从这里读（performance.now() 的原点 = 导航开始）
     section.classList.add("is-webgl");
@@ -1116,6 +1141,7 @@
         self.textures.push(texture);
         self.applyTexture(name, texture);
         ok++; self.texLoaded = ok; if (ok === 1) self.texTarget = 1; // 第一张到位就开始淡入
+        self.requestRender(); // 静态模式：贴图到位按需重绘（淡入在 animate 里即时落位）
         finish();
       };
       img.onerror = function () { done++; finish(); };
@@ -1156,6 +1182,7 @@
             self.skyUsers.forEach(function (u) { u.uSky.value = texture; });
             self.shared.uPainted.value = 1;
             self.skyStatus = "painted";
+            self.requestRender(); // 静态模式：云图到位按需重绘
           } catch (error) { fail(); }
         };
         img.onerror = fail;
@@ -1186,9 +1213,11 @@
     var changed = !last || last.x !== v.x || last.y !== v.y || last.scale !== v.scale;
     this.view = { x: v.x, y: v.y, scale: v.scale };
 
-    // 俯角：进图 1.2 s 飞行（缓入缓出），之后随缩放目标做指数平滑
+    // 俯角：进图 1.2 s 飞行（缓入缓出），之后随缩放目标做指数平滑；静态模式（动效减弱）直接落在目标俯角，没有飞行
     var target = tiltForScale(v.scale, this.overviewScale || 900 / WORLD.height);
-    if (dt !== undefined) {
+    if (this.reduced) {
+      this.tilt = target; this.flyTime = FLY_SECONDS;
+    } else if (dt !== undefined) {
       if (this.flyTime < FLY_SECONDS) {
         this.flyTime += dt;
         var t = clamp(this.flyTime / FLY_SECONDS, 0, 1);
@@ -1204,8 +1233,9 @@
     this.flying = animating || this.flyTime < FLY_SECONDS || Math.abs(target - this.tilt) > 0.05;
     if (!this.entryFly && this.flyTime < FLY_SECONDS && this.tilt < TILT_OVERVIEW - 8) this.entryFly = true;
 
-    // 指针视差：平滑趋近目标
+    // 指针视差：平滑趋近目标（静态模式关闭：指针不再牵动相机）
     var p = this.parallax, kp = dt ? Math.min(1, dt * 6) : 1;
+    if (this.reduced) { p.tYaw = 0; p.tPitch = 0; }
     p.yaw += (p.tYaw - p.yaw) * kp; p.pitch += (p.tPitch - p.pitch) * kp;
     if (!layerOn("parallax")) { p.tYaw = 0; p.tPitch = 0; }
 
@@ -1487,7 +1517,7 @@
     geometry.setAttribute("aPhase", new THREE.Float32BufferAttribute(phase, 1));
     geometry.setAttribute("aNode", new THREE.Float32BufferAttribute(node, 2));
     var uniforms = THREE.UniformsUtils.merge([{ uField: { value: null }, uKz: { value: 1 }, uCosTilt: { value: 1 }, uTime: { value: 0 } }]);
-    uniforms.uField.value = this.fieldTex; uniforms.uKz = this.shared.uKz; uniforms.uCosTilt = this.shared.uCosTilt; uniforms.uTime = this.shared.uTime;
+    uniforms.uField.value = this.fieldTex; uniforms.uKz = this.shared.uKz; uniforms.uCosTilt = this.shared.uCosTilt; uniforms.uTime = this.shared.uTime; uniforms.uAnim = this.shared.uAnim;
     this.flagMaterial = new THREE.ShaderMaterial({ uniforms: uniforms, vertexShader: FLAG_VERT, fragmentShader: FLAG_FRAG, side: THREE.DoubleSide });
     this.flagMesh = new THREE.Mesh(geometry, this.flagMaterial);
     this.flagMesh.frustumCulled = false;
@@ -2405,9 +2435,9 @@
     this.penMesh.renderOrder = 5;
   };
 
-  // 合并 / 实例化道具共用的顶点着色器补丁：aAnim 驱动旗面 / 浮沉 / 火苗 / 发光；aAnchor 只拉伸锚点
+  // 合并 / 实例化道具共用的顶点着色器补丁：aAnim 驱动旗面 / 浮沉 / 火苗 / 发光（uAnim = 0 时归零 = 静止姿态）；aAnchor 只拉伸锚点
   function patchPropMaterial(shader, shared, instanced) {
-    shader.uniforms.uKz = shared.uKz; shader.uniforms.uTime = shared.uTime; shader.uniforms.uGlow = shared.uGlow;
+    shader.uniforms.uKz = shared.uKz; shader.uniforms.uTime = shared.uTime; shader.uniforms.uAnim = shared.uAnim; shader.uniforms.uGlow = shared.uGlow;
     shader.vertexShader = GLSL_PROP_PARS_VERTEX + shader.vertexShader
       .replace("#include <begin_vertex>", GLSL_PROP_BEGIN_VERTEX)
       .replace("#include <project_vertex>", instanced ? GLSL_INSTANCED_PROJECT : GLSL_PROP_PROJECT)
@@ -2423,7 +2453,7 @@
     return this.propDepth;
   };
   function patchPropDepth(shader, shared, instanced) {
-    shader.uniforms.uKz = shared.uKz; shader.uniforms.uTime = shared.uTime;
+    shader.uniforms.uKz = shared.uKz; shader.uniforms.uTime = shared.uTime; shader.uniforms.uAnim = shared.uAnim;
     shader.vertexShader = GLSL_PROP_PARS_VERTEX + shader.vertexShader
       .replace("#include <begin_vertex>", GLSL_PROP_BEGIN_VERTEX)
       .replace("#include <project_vertex>", instanced ? GLSL_INSTANCED_PROJECT : GLSL_PROP_PROJECT);
@@ -2444,20 +2474,21 @@
   };
 
   /* ---------- GLSL：合并道具的顶点补丁 ---------- */
-  var GLSL_PROP_PARS_VERTEX = "attribute vec3 aAnchor; attribute vec4 aAnim;\nuniform float uKz; uniform float uTime; varying float vGlow;\n";
+  // uAnim：1 = 动画；0 = 静态模式（动效减弱）——旗面 / 浮沉 / 火苗的位移归零，道具回到静止姿态（发光随冻结的时钟停在常量）
+  var GLSL_PROP_PARS_VERTEX = "attribute vec3 aAnchor; attribute vec4 aAnim;\nuniform float uKz; uniform float uTime; uniform float uAnim; varying float vGlow;\n";
   var GLSL_PROP_PARS_FRAGMENT = "uniform vec3 uGlow; varying float vGlow;\n";
   var GLSL_PROP_EMISSIVE = "#ifdef USE_COLOR\n  totalEmissiveRadiance += vColor.rgb * vGlow * uGlow * 1.6;\n#endif"; // 发光色随地区光色 / 黄昏程度（#68）
   var GLSL_PROP_BEGIN_VERTEX = [
     "vec3 transformed = vec3(position);",
     "float pqType = aAnim.x;",
-    "if (pqType > 0.5 && pqType < 1.5) { transformed += normal * (sin(uv.x * 6.2832 - uTime * 5.0 + aAnim.y) * aAnim.z * uv.x); }", // 旗面（沿法线起伏；深度 pass 里没有 objectNormal）
-    "else if (pqType > 1.5 && pqType < 2.5) { transformed.y += sin(uTime * aAnim.w + aAnim.y) * aAnim.z; }",                          // 浮沉
-    "else if (pqType > 2.5 && pqType < 3.5) { transformed.y *= 1.0 + (sin(uTime * 9.0 + aAnim.y + uv.y * 4.0) * 0.6 + sin(uTime * 13.7 + aAnim.y * 2.3 + uv.y * 7.0) * 0.4) * aAnim.z; }", // 火苗：两个频率的闪烁
-    "else if (pqType > 4.5) { transformed.y += sin(uTime * 1.1 + aAnim.y) * aAnim.z; }",                                              // 浮沉 + 发光
+    "if (pqType > 0.5 && pqType < 1.5) { transformed += normal * (sin(uv.x * 6.2832 - uTime * 5.0 + aAnim.y) * aAnim.z * uv.x * uAnim); }", // 旗面（沿法线起伏；深度 pass 里没有 objectNormal）
+    "else if (pqType > 1.5 && pqType < 2.5) { transformed.y += sin(uTime * aAnim.w + aAnim.y) * aAnim.z * uAnim; }",                          // 浮沉
+    "else if (pqType > 2.5 && pqType < 3.5) { transformed.y *= 1.0 + (sin(uTime * 9.0 + aAnim.y + uv.y * 4.0) * 0.6 + sin(uTime * 13.7 + aAnim.y * 2.3 + uv.y * 7.0) * 0.4) * aAnim.z * uAnim; }", // 火苗：两个频率的闪烁
+    "else if (pqType > 4.5) { transformed.y += sin(uTime * 1.1 + aAnim.y) * aAnim.z * uAnim; }",                                              // 浮沉 + 发光
     "vGlow = 0.0;",
-    "if (pqType > 2.5 && pqType < 3.5) vGlow = aAnim.w * (0.7 + 0.2 * sin(uTime * 11.0 + aAnim.y * 3.0) + 0.1 * sin(uTime * 23.0 + aAnim.y));", // 火光忽明忽暗
-    "else if (pqType > 3.5 && pqType < 4.5) vGlow = aAnim.z * (0.55 + 0.45 * sin(uTime * aAnim.w + aAnim.y));",
-    "else if (pqType > 4.5) vGlow = aAnim.w * (0.6 + 0.4 * sin(uTime * 1.3 + aAnim.y));",
+    "if (pqType > 2.5 && pqType < 3.5) vGlow = aAnim.w * mix(1.0, 0.7 + 0.2 * sin(uTime * 11.0 + aAnim.y * 3.0) + 0.1 * sin(uTime * 23.0 + aAnim.y), uAnim);", // 火光忽明忽暗（静态：常亮）
+    "else if (pqType > 3.5 && pqType < 4.5) vGlow = aAnim.z * mix(1.0, 0.55 + 0.45 * sin(uTime * aAnim.w + aAnim.y), uAnim);",
+    "else if (pqType > 4.5) vGlow = aAnim.w * mix(1.0, 0.6 + 0.4 * sin(uTime * 1.3 + aAnim.y), uAnim);",
   ].join("\n");
   var GLSL_PROP_PROJECT = [
     "vec4 mvPosition = vec4(transformed, 1.0);",
@@ -2481,7 +2512,7 @@
     this.inkMaterial = new THREE.MeshNormalMaterial();
     var self = this;
     this.inkMaterial.onBeforeCompile = function (shader) {
-      shader.uniforms.uKz = self.shared.uKz; shader.uniforms.uTime = self.shared.uTime;
+      shader.uniforms.uKz = self.shared.uKz; shader.uniforms.uTime = self.shared.uTime; shader.uniforms.uAnim = self.shared.uAnim;
       shader.vertexShader = GLSL_INK_PARS + shader.vertexShader.replace("#include <begin_vertex>", GLSL_PROP_BEGIN_VERTEX).replace("#include <project_vertex>", GLSL_INK_PROJECT);
     };
     this.inkScene = new THREE.Scene();
@@ -2527,8 +2558,8 @@
     this.shared.uTime.value = time;
     // 穹顶上的云：视口平移 × 4% 的慢视差 + 慢漂移（与地形不同深度）
     if (this.skyUniforms) this.skyUniforms.uSkyOffset.value.set(this.view.x * 0.04 / CLOUD_TILE + time * 0.0035, this.view.y * 0.04 / CLOUD_TILE + time * 0.0005);
-    // 手绘材质到位后 0.6 s 内淡入（缺失则永远停在经济着色上）
-    if (this.texMix < this.texTarget) { this.texMix = Math.min(this.texTarget, this.texMix + dt / 0.6); this.texU.uTexMix.value = this.texMix; }
+    // 手绘材质到位后 0.6 s 内淡入（缺失则永远停在经济着色上）；静态模式即时到位
+    if (this.texMix < this.texTarget) { this.texMix = this.reduced ? this.texTarget : Math.min(this.texTarget, this.texMix + dt / 0.6); this.texU.uTexMix.value = this.texMix; }
     // 节点底垫 / 旗：被 pin() 钉住的锚对象 → 实例矩阵（石座贴地、旗立在石座东北角）。
     // pin() 给的是已拉伸的场景 z，而实例着色器会再乘 1/sinθ，所以这里写回未拉伸的大陆 z
     if (this.padAnchors) {
@@ -2539,6 +2570,8 @@
       }
       this.padMesh.instanceMatrix.needsUpdate = true; this.penMesh.instanceMatrix.needsUpdate = true;
     }
+    // 萤火的位置 / 亮度按动画时钟算：静态模式不画萤火，不必逐只重算
+    if (this.particleGroup && !this.particleGroup.visible) { this.syncPins(kz); return; }
     var attr = this.firefliesMesh.geometry.attributes.position, col = this.firefliesMesh.geometry.attributes.color;
     var glowTint = this.shared.uGlow.value, duskK = 0.45 + 0.55 * this.shared.uDusk.value; // 黄昏地区萤火更亮（#68）
     for (i = 0; i < this.fireflies.length; i++) {
@@ -2550,28 +2583,47 @@
       col.array[i * 3] = 0.85 * glow * glowTint.x; col.array[i * 3 + 1] = 1.0 * glow * glowTint.y; col.array[i * 3 + 2] = 0.35 * glow * glowTint.z;
     }
     attr.needsUpdate = true; col.needsUpdate = true;
-    for (i = 0; i < pinned.length; i++) {
+    this.syncPins(kz);
+  };
+
+  // 被 pin() 钉住的 Object3D 按当前俯角重新落位（视图 / 俯角变化后的每一帧都做，静态模式的按需重绘也一样）
+  Scene.prototype.syncPins = function (kz) {
+    for (var i = 0; i < pinned.length; i++) {
       var pin = pinned[i], a = anchorAtTilt(pin.wx, pin.wy, this.tilt);
       pin.object.position.set(a.x, a.y, a.z);
     }
   };
 
-  Scene.prototype.loop = function (now) {
+  /* ---------- 每帧：动效模式是连续循环，静态模式只在需要时画一帧 ---------- */
+
+  // 按需重绘（静态模式的全部渲染都从这里来）：同一帧内的多个请求合并成一帧；暂停 / 已有一帧在排队时无事可做。
+  // 动效模式的连续循环在跑时 raf 永远非零，这里天然是空操作
+  Scene.prototype.requestRender = function () {
+    if (this.destroyed || this.paused || this.raf) return;
+    this.raf = requestAnimationFrame(this.onFrame);
+  };
+
+  Scene.prototype.frame = function (now) {
+    this.raf = 0;
     if (this.destroyed) return;
     if (!this.section.isConnected) { this.destroy(); return; }
-    if (Core.isReducedMotion(this.game.state)) { this.destroy(); return; } // 中途开启动效减弱：落回 SVG
-    this.raf = requestAnimationFrame(this.onLoop);
     var rawDt = this.lastTime ? (now - this.lastTime) / 1000 : 0, dt = Math.min(0.1, rawDt); // 动画时钟限步防跳；光色过渡用真实经过时间
     this.lastTime = now;
-    this.time += dt;
-    this.fpsTime += dt; this.fpsFrames++;
-    if (this.fpsTime >= 0.5) { this.fps = this.fpsFrames / this.fpsTime; this.fpsTime = 0; this.fpsFrames = 0; }
-    this.syncView(false, dt, Math.min(1, rawDt));
+    var live = !this.reduced; // 静态模式：动画时钟不走、不统计 fps
+    if (live) {
+      this.time += dt;
+      this.fpsTime += dt; this.fpsFrames++;
+      if (this.fpsTime >= 0.5) { this.fps = this.fpsFrames / this.fpsTime; this.fpsTime = 0; this.fpsFrames = 0; }
+    }
+    // 静态模式不传 dt：俯角 / 指针视差 / 地区光色全部即时落位（没有缓动）
+    this.syncView(false, live ? dt : undefined, live ? Math.min(1, rawDt) : undefined);
+    if (this.destroyed) return;
     // 相机落定到本帧的位置后，让 map.js 把 DOM 节点 / 化身按透视投影重新摆一次（俯角缓动与指针视差不经过 map.js 的视口动画）
     if (typeof Map.syncNodes === "function") Map.syncNodes(this.game);
     this.animate(dt);
     this.renderFrame();
     this.frames++;
+    if (live) this.raf = requestAnimationFrame(this.onFrame); // 连续渲染循环只在动效模式跑
   };
 
   Scene.prototype.pause = function () {
@@ -2580,11 +2632,12 @@
     this.paused = true;
   };
 
+  // 恢复：动效模式重新起连续循环；静态模式只补画一帧（视图 / 尺寸在暂停期间变了也在这一帧追上）
   Scene.prototype.resume = function () {
     if (this.destroyed || this.raf) return;
     this.paused = false;
     this.lastTime = 0;
-    this.raf = requestAnimationFrame(this.onLoop);
+    this.raf = requestAnimationFrame(this.onFrame);
   };
 
   Scene.prototype.updateRunning = function () {
@@ -2600,7 +2653,7 @@
   /* ---------- 指针视差（相机绕焦点 ±3°，节点不动） ---------- */
 
   Scene.prototype.pointerMove = function (event) {
-    if (!layerOn("parallax")) return;
+    if (this.reduced || !layerOn("parallax")) return; // 静态模式：指针不牵动相机
     var rect = this.section.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     this.parallax.tYaw = (((event.clientX - rect.left) / rect.width) * 2 - 1) * PARALLAX_DEG;
@@ -2608,22 +2661,37 @@
   };
   Scene.prototype.pointerLeave = function () { this.parallax.tYaw = 0; this.parallax.tPitch = 0; };
 
-  /* ---------- 图层 ---------- */
+  /* ---------- 图层 / 动效模式 ---------- */
 
+  // 图层开关（setLayer 的跨进图记忆）与静态模式（reduced）一起决定各层画不画；变化后按需重绘一帧
   Scene.prototype.applyLayers = function () {
-    var self = this;
+    var self = this, reduced = this.reduced;
     LAYER_NAMES.forEach(function (name) { self.layers[name] = layerOn(name); });
     if (this.sea) this.sea.visible = this.layers.water;
     if (this.skyDome) this.skyDome.visible = this.layers.sky;
-    if (this.cloudMesh) this.cloudMesh.visible = this.layers.clouds;
-    if (this.birdMesh) this.birdMesh.visible = this.layers.birds;
+    if (this.cloudMesh) this.cloudMesh.visible = this.layers.clouds; // 静态模式云照画，只是不漂（时钟冻结）
+    if (this.birdMesh) this.birdMesh.visible = this.layers.birds && !reduced; // 鸟是纯动态物：静态模式不画
     if (this.skyUniforms) this.skyUniforms.uCloudAlpha.value = this.layers.sky && this.layers.clouds ? (this.tier.name === "low" ? 0 : 0.8) : 0;
-    if (this.particleGroup) this.particleGroup.visible = this.layers.particles;
-    if (this.smokeMesh) this.smokeMesh.visible = this.layers.particles;
+    if (this.particleGroup) this.particleGroup.visible = this.layers.particles && !reduced; // 萤火同理
+    if (this.smokeMesh) this.smokeMesh.visible = this.layers.particles; // 炊烟停在当前姿态
     if (this.flagMesh) this.flagMesh.visible = this.layers.flags;
     if (this.penMesh) this.penMesh.visible = this.layers.flags; // 节点底垫上的地区旗随「旗帜」层开关
-    if (!this.layers.parallax) { this.parallax.tYaw = 0; this.parallax.tPitch = 0; this.parallax.yaw = 0; this.parallax.pitch = 0; }
+    if (!this.layers.parallax || reduced) { this.parallax.tYaw = 0; this.parallax.tPitch = 0; this.parallax.yaw = 0; this.parallax.pitch = 0; }
+    this.shared.uAnim.value = reduced ? 0 : 1; // 旗面 / 浮沉 / 火苗的位移：静态模式归零 = 静止姿态
     if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
+    this.requestRender();
+  };
+
+  // 原地切换动效模式（设置开关 / 系统偏好变化）：动画 ↔ 静态，不拆场景。返回是否作用在挂着的场景上
+  Scene.prototype.setReduced = function (reduced) {
+    reduced = !!reduced;
+    if (this.destroyed || this.reduced === reduced) return !this.destroyed;
+    this.reduced = reduced;
+    if (this.raf) cancelAnimationFrame(this.raf); // 排队中的那一帧作废：按新模式重新画（切到静态时也就此停掉连续循环）
+    this.raf = 0;
+    this.lastTime = 0;
+    this.applyLayers();
+    return true;
   };
 
   Scene.prototype.rebuildAnchors = function () {
@@ -2642,6 +2710,7 @@
     if (this.resize) this.resize.disconnect();
     if (this.intersection) this.intersection.disconnect();
     if (this.detach) this.detach.disconnect();
+    if (this.viewObserver) this.viewObserver.disconnect();
     document.removeEventListener("visibilitychange", this.onVisibility);
     if (this.viewport) {
       this.viewport.removeEventListener("pointermove", this.onPointerMove);
@@ -2707,7 +2776,7 @@
     var level = Campaign.levelById(id);
     if (!layer || !btn || !level) return false;
     endCinematic();
-    var reduced = Core.isReducedMotion(game.state);
+    var reduced = motionReduced(game);
     if (fly || reduced) Map.focusLevel(game, id, { instant: reduced });
     btn.classList.add("is-unlocking"); // 只加类：节点结构（徽章 / 铭牌 / 裂隙角标）归 map.js
     var banner = document.createElement("div");
@@ -2767,8 +2836,9 @@
    * 挂载入口
    * ============================================================ */
 
-  var motionObserver = null; // 盯挂载根的 pq-reduced-motion 类：设置里开关动效减弱时原地换渲染方式
+  var motionObserver = null; // 盯挂载根的 pq-reduced-motion 类：设置里开关动效减弱时场景原地切静态 / 动画
   var motionRoot = null;     // 即时导航回来后挂载根是新元素，观察者要跟着换
+  var motionListening = false; // 系统偏好的 change 监听整页只挂一次
 
   function tryMount(game) {
     if (current) {
@@ -2778,8 +2848,7 @@
     var section = game.screen.querySelector(".pq-map");
     var viewport = section && section.querySelector(".pq-map__viewport");
     if (!viewport || !section.isConnected) return;
-    if (Core.isReducedMotion(game.state)) return; // 系统偏好或用户开关：SVG 版
-    if (!probeWebGL()) return;
+    if (!probeWebGL()) return; // 只有 WebGL 不可用才落回 SVG 浮雕；动效减弱只是静态 3D（Scene 构造时读 motionReduced）
     watchMotion(game);
 
     var token = ++mountToken;
@@ -2794,21 +2863,21 @@
     });
   }
 
+  // 动效减弱的两个来源都在运行中生效、都不拆场景：设置开关 → Game#applyMotion 切根类；系统偏好 → matchMedia change
   function watchMotion(game) {
     var root = game.root;
     if (motionObserver && motionRoot === root) return;
     if (motionObserver) motionObserver.disconnect();
     motionRoot = root;
     motionObserver = new MutationObserver(function () {
-      if (root.classList.contains("pq-reduced-motion")) {
-        mountToken++; // 作废还在路上的异步挂载
-        if (current) current.destroy();
-        return;
-      }
-      var active = window.PyQuestGame && window.PyQuestGame.active;
-      if (active && active.current === "showMap") tryMount(active);
+      if (current && current.game.root === root) current.setReduced(motionReduced(current.game));
     });
     motionObserver.observe(root, { attributes: true, attributeFilter: ["class"] });
+    if (motionListening || !motionQuery || typeof motionQuery.addEventListener !== "function") return;
+    motionListening = true;
+    motionQuery.addEventListener("change", function () {
+      if (current) current.setReduced(motionReduced(current.game));
+    });
   }
 
   Core.hooks.after("showMap", function (game) {
@@ -2830,9 +2899,10 @@
     var fogAbs = [0, 0, 0], sunAbs = [0, 0, 0];
     for (i = 0; i < 3; i++) { fogAbs[i] = H[i] * cur.fog[i]; sunAbs[i] = LIGHT_COLOR[i] * cur.sun[i]; }
     var cloudOffset = shared.uCloudOffset.value, shadow = shared.uCloudShadow.value, light = s.cloudShadowLight || [0, 0];
-    var birds = s.birdFlocks || [];
+    var reduced = s.reduced, birds = s.birdMesh && s.birdMesh.visible ? s.birdFlocks || [] : []; // 静态模式不画鸟：报 0
     return {
       active: true,
+      reduced: reduced, // 静态模式（动效减弱）：动画时钟冻结、无连续渲染循环、按需重绘
       view: s.view ? { x: s.view.x, y: s.view.y, scale: s.view.scale } : null,
       camera: {
         x: s.view ? s.view.x + s.width / (2 * s.view.scale) : 0, y: s.view ? s.view.y + s.height / (2 * s.view.scale) : 0,
@@ -2862,17 +2932,17 @@
         region: s.mood.region, mix: round3(s.mood.mix), tint: roundVec(cur.fog), target: roundVec(tgt.fog),
         sun: roundVec(sunAbs), fog: roundVec(fogAbs), glow: roundVec([shared.uGlow.value.x, shared.uGlow.value.y, shared.uGlow.value.z]), dusk: round3(cur.dusk),
       },
-      // 天空（#68）：穹顶 / 云层 / 云影的当前偏移（大陆单位）与云图状态
+      // 天空（#68）：穹顶 / 云层 / 云影的当前偏移（大陆单位）与云图状态；静态模式 drift 报 0（偏移冻结）
       sky: {
         dome: !!s.skyDome, skyClouds: !!(s.skyUniforms && s.skyUniforms.uCloudAlpha.value > 0),
         texture: { status: s.skyStatus, size: s.skySize.slice() },
-        clouds: { count: s.cloudMesh ? 1 : 0, offset: [round3(cloudOffset.x * CLOUD_TILE), round3(cloudOffset.y * CLOUD_TILE)], drift: CLOUD_DRIFT.slice() },
+        clouds: { count: s.cloudMesh && s.cloudMesh.visible ? 1 : 0, offset: [round3(cloudOffset.x * CLOUD_TILE), round3(cloudOffset.y * CLOUD_TILE)], drift: reduced ? [0, 0] : CLOUD_DRIFT.slice() },
         shadow: { offset: [round3(shadow.x * CLOUD_TILE), round3(shadow.y * CLOUD_TILE)], light: [round3(light[0]), round3(light[1])], strength: round3(s.texU ? s.texU.uCloudShadowStrength.value : 0) },
         zenith: s.skyUniforms ? roundVec([s.skyUniforms.uZenith.value.r, s.skyUniforms.uZenith.value.g, s.skyUniforms.uZenith.value.b]) : null, horizon: roundVec(fogAbs),
       },
       life: {
-        birds: { flocks: birds.length, count: birds.reduce(function (n, f) { return n + f.count; }, 0), centers: s.birdCenters() },
-        fireflies: s.fireflies.length, smoke: s.smokeCount || 0,
+        birds: { flocks: birds.length, count: birds.reduce(function (n, f) { return n + f.count; }, 0), centers: birds.length ? s.birdCenters() : [] },
+        fireflies: s.particleGroup && s.particleGroup.visible ? s.fireflies.length : 0, smoke: s.smokeCount || 0,
       },
       water: { waves: true, foam: true, fresnel: true, riverStreaks: true, bridgeFoam: s.bridgeFoam },
       unlock: api.unlock(),
@@ -2902,7 +2972,13 @@
     setLayer: function (name, on) {
       if (LAYER_NAMES.indexOf(name) < 0) return false;
       layerToggles[name] = !!on;
-      if (current) current.applyLayers();
+      if (current) current.applyLayers(); // 含按需重绘：静态模式下图层变化立刻上屏
+      return true;
+    },
+    // 原地切换动效模式（静态 3D ↔ 动画），不拆场景；没有场景挂着时返回 false
+    setReduced: function (on) {
+      if (!current) return false;
+      current.setReduced(!!on);
       return true;
     },
     // 显式旗帜锚点（旗杆脚的大陆坐标）；传非法值回到缺省的 8 面地区旗

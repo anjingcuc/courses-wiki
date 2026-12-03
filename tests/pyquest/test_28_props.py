@@ -76,7 +76,7 @@ def test_props_summary_lists_landmarks_pads_and_kinds(pyquest_page: Page, pyques
 
 def test_animations_advance_with_time_and_vanish_under_reduced_motion(pyquest_page: Page, pyquest_url: str) -> None:
     """道具有动画：场景的共享时间 uniform（state().time，驱动火苗 / 旗面 / 炊烟 / 窗灯）在两帧之间推进；
-    开启动效减弱时 3D 场景整体拆掉（state() 只剩 active:false），动画时间为零。"""
+    开启动效减弱时 3D 场景原地转静态（state().reduced 为 true，场景不拆）：动画时间冻结、道具停在静止姿态。"""
     page = pyquest_page
     enter_map_webgl(page, pyquest_url)
     t0 = map3d(page, "state().time")
@@ -86,13 +86,15 @@ def test_animations_advance_with_time_and_vanish_under_reduced_motion(pyquest_pa
     assert t1 > t0 + 0.4, "两帧之间动画时间必须推进"
     assert map3d(page, "state().props.animatedLandmarks") >= 8
 
-    # 在标题栏设置里开启动效减弱：场景当场拆掉，时间不再推进
+    # 在标题栏设置里开启动效减弱：场景原地转静态，动画时间不再推进
     page.locator(f"{GAME} [data-pq-settings]").click()
     page.get_by_role("dialog", name="设置", exact=True).get_by_role("checkbox", name="动效减弱", exact=True).check()
-    page.wait_for_function("PyQuestMap3D.active === false")
-    assert map3d(page, "state()") == {"active": False}, "动效减弱：没有 3D 场景，动画时间为零"
+    page.wait_for_function("PyQuestMap3D.state().reduced === true")
+    frozen = map3d(page, "state()")
+    assert frozen["active"] is True and frozen["reduced"] is True, "动效减弱：3D 场景仍在，只是静态"
+    assert frozen["props"]["animatedLandmarks"] >= 8, "道具与地标的动画定义不变，只是不推进"
     page.wait_for_timeout(300)
-    assert map3d(page, "state()") == {"active": False}
+    assert map3d(page, "state().time") == frozen["time"], "动效减弱：动画时间冻结"
 
 
 # ---------------------------------------------------------------- 材质：资产预算 / 首帧之后懒加载 / 缺失兜底

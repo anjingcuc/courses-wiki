@@ -458,6 +458,8 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})
         for level_id in ALL_NODES:
+            # 上一次点击留下的推近运镜可能还在进行：先等它停稳再点下一个，否则 Playwright 判元素不稳定。
+            wait_for_labels_settled(game_page)
             game_page.locator(f"[data-level-id='{level_id}']").click()
             wait_for_labels_settled(game_page)
             assert_projected_label_is_operable(game_page, level_id, f"锁定态 {width}×{height}")

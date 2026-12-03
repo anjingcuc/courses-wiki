@@ -304,6 +304,196 @@
     return points;
   }
 
+  /* ---------- 区域共用件：T03 曙光港区建立、T04 起两地标区域共用（曙光港区以别名引用，行为不变） ---------- */
+
+  function mix(THREE, a, b, t) {
+    return new THREE.Color(a).lerp(new THREE.Color(b), t);
+  }
+
+  /* 按面朝向着色：顶面亮、侧面暗，用于台地与墙体。 */
+  function faces(THREE, top, side) {
+    var t = new THREE.Color(top);
+    var s = new THREE.Color(side);
+    return function (x, y) { return y > 0.6 ? t : s; };
+  }
+
+  function polyGeometry(THREE, vertices, facesList) {
+    var position = [];
+    facesList.forEach(function (face) {
+      face.forEach(function (index) { position.push(vertices[index][0], vertices[index][1], vertices[index][2]); });
+    });
+    var geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.computeVertexNormals();
+    return geometry;
+  }
+
+  /* 楔形坡道：底面在 y=0，背面（z=0）高 height，向前（+z）降到 0。 */
+  function wedge(THREE, width, depth, height) {
+    return polyGeometry(THREE, [
+      [-width / 2, 0, 0], [width / 2, 0, 0], [-width / 2, 0, depth], [width / 2, 0, depth], [-width / 2, height, 0], [width / 2, height, 0]
+    ], [[0, 1, 5], [0, 5, 4], [4, 5, 3], [4, 3, 2], [0, 4, 2], [1, 3, 5], [0, 2, 3], [0, 3, 1]]);
+  }
+
+  /* 人字形屋顶：底面在 y=0，屋脊沿 x 方向。 */
+  function gable(THREE, width, depth, height) {
+    var w = width / 2;
+    var d = depth / 2;
+    return polyGeometry(THREE, [
+      [-w, 0, -d], [w, 0, -d], [-w, 0, d], [w, 0, d], [-w, height, 0], [w, height, 0]
+    ], [[0, 4, 5], [0, 5, 1], [2, 3, 5], [2, 5, 4], [0, 2, 4], [1, 5, 3], [0, 1, 3], [0, 3, 2]]);
+  }
+
+  /* 连接两点的方截面杆件：返回可直接 addPart 的 { geometry, matrix }（几何沿局部 y 轴、长度为两点距离）。 */
+  function strut(THREE, a, b, thickness) {
+    var start = new THREE.Vector3(a[0], a[1], a[2]);
+    var end = new THREE.Vector3(b[0], b[1], b[2]);
+    var direction = end.clone().sub(start);
+    var length = direction.length();
+    var geometry = new THREE.BoxGeometry(thickness, length, thickness);
+    var quaternion = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+    var matrix = new THREE.Matrix4().compose(start.add(end).multiplyScalar(0.5), quaternion, new THREE.Vector3(1, 1, 1));
+    return { geometry: geometry, matrix: matrix };
+  }
+
+  /* 发光窗格：在楼体（底面中心 cx, cy, cz，尺寸 w × h × d）朝向镜头的 +z 与 +x 面上铺网格，随机点亮。
+     colors 为点亮色（线性高动态范围），dim 为熄灭色；faces 选择铺哪几面。 */
+  function addWindows(THREE, random, glow, cx, cy, cz, width, height, depth, options) {
+    var settings = options || {};
+    var lit = settings.lit === undefined ? 0.55 : settings.lit;
+    var cellW = settings.cellW || 0.2;
+    var cellH = settings.cellH || 0.24;
+    var stepX = settings.stepX || 0.36;
+    var stepY = settings.stepY || 0.44;
+    var margin = settings.margin === undefined ? 0.16 : settings.margin;
+    var colors = settings.colors || [[1.7, 1.1, 0.5]];
+    var dim = settings.dim || [0.16, 0.19, 0.27];
+    var dominant = pick(random, colors);
+    (settings.faces || ["+z", "+x"]).forEach(function (face) {
+      var span = face === "+z" ? width : depth;
+      var columns = Math.max(1, Math.floor((span - margin * 2) / stepX));
+      var rows = Math.max(1, Math.floor((height - margin * 2) / stepY));
+      var offsetX = (span - (columns - 1) * stepX) / 2;
+      var offsetY = (height - (rows - 1) * stepY) / 2;
+      for (var row = 0; row < rows; row += 1) {
+        for (var column = 0; column < columns; column += 1) {
+          var along = -span / 2 + offsetX + column * stepX;
+          var y = cy + offsetY + row * stepY - cellH / 2;
+          var color = random() < 0.78 ? dominant : pick(random, colors);
+          if (random() > lit) color = dim;
+          if (face === "+z") glow.add(quad(THREE, cellW, cellH), color, cx + along, y, cz + depth / 2 + 0.06);
+          else glow.add(quad(THREE, cellW, cellH), color, cx + width / 2 + 0.06, y, cz - along, Math.PI / 2);
+        }
+      }
+    });
+  }
+
+  /* 护栏：沿折线每隔 spacing 立柱并铺两道横杆，每 lampEvery 根柱子顶一盏灯。 */
+  function addRailing(THREE, solid, glow, points, y, options) {
+    var settings = options || {};
+    var spacing = settings.spacing || 1.1;
+    var height = settings.height || 0.42;
+    var lampEvery = settings.lampEvery || 3;
+    var steel = settings.steel === undefined ? 0x59657a : settings.steel;
+    var lamp = settings.lamp || [1.7, 1.1, 0.5];
+    var lampIndex = 0;
+    for (var segment = 0; segment < points.length - 1; segment += 1) {
+      var a = points[segment];
+      var b = points[segment + 1];
+      var dx = b[0] - a[0];
+      var dz = b[1] - a[1];
+      var length = Math.sqrt(dx * dx + dz * dz);
+      var count = Math.max(1, Math.round(length / spacing));
+      for (var index = 0; index <= count; index += 1) {
+        var t = index / count;
+        var px = a[0] + dx * t;
+        var pz = a[1] + dz * t;
+        solid.add(box(THREE, 0.05, height, 0.05), steel, px, y, pz);
+        lampIndex += 1;
+        if (lampIndex % lampEvery === 0) glow.add(box(THREE, 0.07, 0.05, 0.07), lamp, px, y + height, pz);
+      }
+      var angle = Math.atan2(dx, dz);
+      solid.add(box(THREE, 0.04, 0.04, length), steel, (a[0] + b[0]) / 2, y + height, (a[1] + b[1]) / 2, angle);
+      solid.add(box(THREE, 0.03, 0.03, length), steel, (a[0] + b[0]) / 2, y + height * 0.55, (a[1] + b[1]) / 2, angle);
+    }
+  }
+
+  /* 台阶：自 (x, z) 沿 toward（+1 向前 / -1 向后）从 yTop 降到 yBottom，踏步边缘嵌一道光带。 */
+  function addStairs(THREE, solid, glow, x, z, width, yTop, yBottom, steps, depth, toward, options) {
+    var settings = options || {};
+    var concrete = settings.concrete === undefined ? 0x44536c : settings.concrete;
+    var edge = settings.edge || [0.45, 1.5, 1.9];
+    var rise = (yTop - yBottom) / steps;
+    for (var index = 0; index < steps; index += 1) {
+      solid.add(box(THREE, width, yTop - yBottom - index * rise, depth), concrete, x, yBottom, z + toward * (index + 0.5) * depth);
+      glow.add(box(THREE, width * 0.9, 0.02, 0.03), edge, x, yTop - index * rise - 0.01, z + toward * (index + 1) * depth);
+    }
+  }
+
+  /* 状态发光件：颜色与强度由地图按进度状态驱动；emissive 预乘以进入泛光。 */
+  function stateGlow(THREE, level, geometry, options) {
+    var settings = options || {};
+    var dark = settings.dark || 0x10141c;
+    var mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+      color: dark,
+      emissive: new THREE.Color(settings.color || level.scene.color).multiplyScalar(1.0),
+      emissiveIntensity: 0.48,
+      roughness: 0.4,
+      metalness: 0.1
+    }));
+    mesh.userData.baseColor = new THREE.Color(dark);
+    return mesh;
+  }
+
+  /* 把收集器装成一座地标：合并网格 + 广场 + 状态发光件 → 包围盒 → 与图元地标共用的投影层字段。
+     parts: { solid, glow, apron, structures, extra?, fx?, update?, applyState?, aoExclude?, material?, ringRadius?, ringY?, bottom?, floating? }。
+     extra 为计入包围盒、不随状态着色的网格或子组（悬浮平台、机械臂的关节层级）；fx 为不计入包围盒、不随状态着色的特效网格
+     （光柱、全息屏）；update(now) 与 applyState(state) 由地图的动画循环与 DOM 对表调用。 */
+  function finishLandmark(THREE, level, parts) {
+    var group = new THREE.Group();
+    var solid = parts.solid.build(THREE, solidMaterial(THREE, parts.material));
+    solid.castShadow = true;
+    solid.receiveShadow = true;
+    group.add(solid);
+    var glow = parts.glow.build(THREE, glowMaterial(THREE, 0.9));
+    group.add(glow);
+    group.add(parts.apron);
+    parts.structures.forEach(function (mesh) { group.add(mesh); });
+    (parts.extra || []).forEach(function (object) { group.add(object); });
+    /* 特效网格可能挂在子组（如悬浮体）之下：算包围盒前先摘下，算完再放回，标签锚点与轮廓环只看建筑本体。 */
+    var detached = (parts.fx || []).map(function (mesh) { var parent = mesh.parent; if (parent) parent.remove(mesh); return { mesh: mesh, parent: parent }; });
+    group.updateMatrixWorld(true);
+    var hullBox = new THREE.Box3().setFromObject(group);
+    detached.forEach(function (entry) { (entry.parent || group).add(entry.mesh); });
+    var item = {
+      level: level, group: group, top: parts.apron, structures: parts.structures, hullBox: hullBox,
+      /* 取景包围盒与包围盒同源：不含特效网格，光柱与烟羽不会把区域取景撑大。 */
+      frameBox: hullBox.clone(),
+      bottom: parts.bottom || 0, ringRadius: parts.ringRadius || 3.1, ringY: parts.ringY === undefined ? 0.1 : parts.ringY,
+      floating: !!parts.floating
+    };
+    if (parts.update) item.update = parts.update;
+    if (parts.applyState) item.applyState = parts.applyState;
+    if (parts.aoExclude) item.aoExclude = parts.aoExclude;
+    /* 与图元地标共用的投影层字段：标签、轮廓环与徽记由地图的投影层填充。 */
+    item.phase = 0;
+    item.label = null;
+    item.labelEntry = null;
+    item.ring = null;
+    item.badgesKey = null;
+    item.badgeMeshes = [];
+    return item;
+  }
+
+  /* 默认值合并：返回一个新对象，defaults 中未被 options 覆盖的键补上（ES5，不依赖 Object.assign）。 */
+  function withDefaults(options, defaults) {
+    var merged = {};
+    var key;
+    for (key in defaults) if (Object.prototype.hasOwnProperty.call(defaults, key)) merged[key] = defaults[key];
+    if (options) for (key in options) if (Object.prototype.hasOwnProperty.call(options, key)) merged[key] = options[key];
+    return merged;
+  }
+
   window.ZhiyuLowPoly = {
     rng: rng,
     range: range,
@@ -327,6 +517,18 @@
     canvasTexture: canvasTexture,
     softDot: softDot,
     ribbon: ribbon,
-    sampleCurve: sampleCurve
+    sampleCurve: sampleCurve,
+    mix: mix,
+    faces: faces,
+    polyGeometry: polyGeometry,
+    wedge: wedge,
+    gable: gable,
+    strut: strut,
+    addWindows: addWindows,
+    addRailing: addRailing,
+    addStairs: addStairs,
+    stateGlow: stateGlow,
+    finishLandmark: finishLandmark,
+    withDefaults: withDefaults
   };
 }());

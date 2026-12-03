@@ -191,6 +191,8 @@ def test_map_entry_is_keyboard_operable_and_clear_of_nodes_and_details(
 
     for width, height in ((1366, 768), (1920, 1080)):
         game_page.set_viewport_size({"width": width, "height": height})
+        # 投影贴附在尺寸变化后的下一帧由 ResizeObserver 重算；立刻读盒子会拿到上一视口的位置（T04 起总览取景变了，恰好会与标签重叠）。
+        game_page.wait_for_timeout(600)
         box = entry.bounding_box()
         assert box is not None
         assert 0 <= box["x"] and 0 <= box["y"]

@@ -32,74 +32,26 @@
   var T = { upper: 1.4, mid: 0, dock: -1.6, floor: -3.6, water: -3.0 };
   var FOG_COLOR = 0x0b1a2e;
 
-  function mix(THREE, a, b, t) {
-    return new THREE.Color(a).lerp(new THREE.Color(b), t);
-  }
+  /* ---------- 通用小件：几何与地标装配件自 T04 起住在 aissop-lowpoly.js（两地标区域共用），这里只注入曙光港区的色板 ---------- */
 
-  /* 按面朝向着色：顶面亮、侧面暗，用于台地与墙体。 */
-  function faces(THREE, top, side) {
-    var t = new THREE.Color(top);
-    var s = new THREE.Color(side);
-    return function (x, y) { return y > 0.6 ? t : s; };
-  }
+  var mix = LP.mix;
+  var faces = LP.faces;
+  var polyGeometry = LP.polyGeometry;
+  var wedge = LP.wedge;
+  var gable = LP.gable;
+  var stateGlow = LP.stateGlow;
+  var finish = LP.finishLandmark;
 
-  /* ---------- 通用小件 ---------- */
-
-  /* 楔形坡道：底面在 y=0，背面（z=0）高 height，向前（+z）降到 0。 */
-  function wedge(THREE, width, depth, height) {
-    return polyGeometry(THREE, [
-      [-width / 2, 0, 0], [width / 2, 0, 0], [-width / 2, 0, depth], [width / 2, 0, depth], [-width / 2, height, 0], [width / 2, height, 0]
-    ], [[0, 1, 5], [0, 5, 4], [4, 5, 3], [4, 3, 2], [0, 4, 2], [1, 3, 5], [0, 2, 3], [0, 3, 1]]);
-  }
-
-  /* 人字形屋顶：底面在 y=0，屋脊沿 x 方向。 */
-  function gable(THREE, width, depth, height) {
-    var w = width / 2;
-    var d = depth / 2;
-    return polyGeometry(THREE, [
-      [-w, 0, -d], [w, 0, -d], [-w, 0, d], [w, 0, d], [-w, height, 0], [w, height, 0]
-    ], [[0, 4, 5], [0, 5, 1], [2, 3, 5], [2, 5, 4], [0, 2, 4], [1, 5, 3], [0, 1, 3], [0, 3, 2]]);
-  }
-
-  function polyGeometry(THREE, vertices, facesList) {
-    var position = [];
-    facesList.forEach(function (face) {
-      face.forEach(function (index) { position.push(vertices[index][0], vertices[index][1], vertices[index][2]); });
-    });
-    var geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-    geometry.computeVertexNormals();
-    return geometry;
-  }
-
-  /* 发光窗格：在楼体（底面中心 cx, cy, cz，尺寸 w × h × d）朝向镜头的 +z 与 +x 面上铺网格，随机点亮。 */
   function addWindows(THREE, random, glow, cx, cy, cz, width, height, depth, options) {
-    var settings = options || {};
-    var lit = settings.lit === undefined ? 0.55 : settings.lit;
-    var cellW = settings.cellW || 0.2;
-    var cellH = settings.cellH || 0.24;
-    var stepX = settings.stepX || 0.36;
-    var stepY = settings.stepY || 0.44;
-    var margin = settings.margin === undefined ? 0.16 : settings.margin;
-    var colors = settings.colors || [P.warm, P.cyan, P.white];
-    var dominant = LP.pick(random, colors);
-    (settings.faces || ["+z", "+x"]).forEach(function (face) {
-      var span = face === "+z" ? width : depth;
-      var columns = Math.max(1, Math.floor((span - margin * 2) / stepX));
-      var rows = Math.max(1, Math.floor((height - margin * 2) / stepY));
-      var offsetX = (span - (columns - 1) * stepX) / 2;
-      var offsetY = (height - (rows - 1) * stepY) / 2;
-      for (var row = 0; row < rows; row += 1) {
-        for (var column = 0; column < columns; column += 1) {
-          var along = -span / 2 + offsetX + column * stepX;
-          var y = cy + offsetY + row * stepY - cellH / 2;
-          var color = random() < 0.78 ? dominant : LP.pick(random, colors);
-          if (random() > lit) color = P.dim;
-          if (face === "+z") glow.add(LP.quad(THREE, cellW, cellH), color, cx + along, y, cz + depth / 2 + 0.06);
-          else glow.add(LP.quad(THREE, cellW, cellH), color, cx + width / 2 + 0.06, y, cz - along, Math.PI / 2);
-        }
-      }
-    });
+    LP.addWindows(THREE, random, glow, cx, cy, cz, width, height, depth, LP.withDefaults(options, { colors: [P.warm, P.cyan, P.white], dim: P.dim }));
+  }
+
+  function addRailing(THREE, solid, glow, points, y, options) {
+    LP.addRailing(THREE, solid, glow, points, y, LP.withDefaults(options, { steel: P.steel, lamp: P.warm }));
+  }
+
+  function addStairs(THREE, solid, glow, x, z, width, yTop, yBottom, steps, depth, toward) {
+    LP.addStairs(THREE, solid, glow, x, z, width, yTop, yBottom, steps, depth, toward, { concrete: P.concrete, edge: P.cyan });
   }
 
   /* 配角住宅楼：倒角楼体、女儿墙、屋顶水箱或空调或天线、窗格与底层店面。 */
@@ -168,43 +120,6 @@
     }
   }
 
-  /* 护栏：沿折线每隔 spacing 立柱并铺两道横杆，每 lampEvery 根柱子顶一盏灯。 */
-  function addRailing(THREE, solid, glow, points, y, options) {
-    var settings = options || {};
-    var spacing = settings.spacing || 1.1;
-    var height = settings.height || 0.42;
-    var lampEvery = settings.lampEvery || 3;
-    var lampIndex = 0;
-    for (var segment = 0; segment < points.length - 1; segment += 1) {
-      var a = points[segment];
-      var b = points[segment + 1];
-      var dx = b[0] - a[0];
-      var dz = b[1] - a[1];
-      var length = Math.sqrt(dx * dx + dz * dz);
-      var count = Math.max(1, Math.round(length / spacing));
-      for (var index = 0; index <= count; index += 1) {
-        var t = index / count;
-        var px = a[0] + dx * t;
-        var pz = a[1] + dz * t;
-        solid.add(LP.box(THREE, 0.05, height, 0.05), P.steel, px, y, pz);
-        lampIndex += 1;
-        if (lampIndex % lampEvery === 0) glow.add(LP.box(THREE, 0.07, 0.05, 0.07), P.warm, px, y + height, pz);
-      }
-      var angle = Math.atan2(dx, dz);
-      solid.add(LP.box(THREE, 0.04, 0.04, length), P.steel, (a[0] + b[0]) / 2, y + height, (a[1] + b[1]) / 2, angle);
-      solid.add(LP.box(THREE, 0.03, 0.03, length), P.steel, (a[0] + b[0]) / 2, y + height * 0.55, (a[1] + b[1]) / 2, angle);
-    }
-  }
-
-  /* 台阶：自 (x, z) 沿 toward（+1 向前 / -1 向后）从 yTop 降到 yBottom，踏步边缘嵌两道光带。 */
-  function addStairs(THREE, solid, glow, x, z, width, yTop, yBottom, steps, depth, toward) {
-    var rise = (yTop - yBottom) / steps;
-    for (var index = 0; index < steps; index += 1) {
-      solid.add(LP.box(THREE, width, yTop - yBottom - index * rise, depth), P.concrete, x, yBottom, z + toward * (index + 0.5) * depth);
-      if (index < steps) glow.add(LP.box(THREE, width * 0.9, 0.02, 0.03), P.cyan, x, yTop - index * rise - 0.01, z + toward * (index + 1) * depth);
-    }
-  }
-
   /* ---------- 四座地标 ---------- */
 
   /* 铺面广场：随进度状态着色的 top（颜色基调混入地标色，发光随状态增减）。 */
@@ -217,48 +132,6 @@
     apron.userData.baseColor = base;
     apron.receiveShadow = true;
     return apron;
-  }
-
-  /* 状态发光件：颜色与强度由地图按进度状态驱动；emissive 预乘 3 以进入泛光。 */
-  function stateGlow(THREE, level, geometry, options) {
-    var settings = options || {};
-    var dark = settings.dark || 0x10141c;
-    var mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-      color: dark,
-      emissive: new THREE.Color(settings.color || level.scene.color).multiplyScalar(1.0),
-      emissiveIntensity: 0.48,
-      roughness: 0.4,
-      metalness: 0.1
-    }));
-    mesh.userData.baseColor = new THREE.Color(dark);
-    return mesh;
-  }
-
-  function finish(THREE, level, parts) {
-    var group = new THREE.Group();
-    var solid = parts.solid.build(THREE, LP.solidMaterial(THREE));
-    solid.castShadow = true;
-    solid.receiveShadow = true;
-    group.add(solid);
-    var glow = parts.glow.build(THREE, LP.glowMaterial(THREE, 0.9));
-    group.add(glow);
-    group.add(parts.apron);
-    parts.structures.forEach(function (mesh) { group.add(mesh); });
-    group.updateMatrixWorld(true);
-    var hullBox = new THREE.Box3();
-    [solid, glow, parts.apron].concat(parts.structures).forEach(function (mesh) {
-      mesh.geometry.computeBoundingBox();
-      hullBox.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
-    });
-    var item = { level: level, group: group, top: parts.apron, structures: parts.structures, hullBox: hullBox, bottom: 0, ringRadius: 3.1, ringY: 0.1, floating: false };
-    /* 与图元地标共用的投影层字段：标签、轮廓环与徽记由地图的投影层填充。 */
-    item.phase = 0;
-    item.label = null;
-    item.labelEntry = null;
-    item.ring = null;
-    item.badgesKey = null;
-    item.badgeMeshes = [];
-    return item;
   }
 
   /* 终端裂谷 · 数据中心塔：三层收分塔身、正面层叠机架与侧面散热鳍片、屋顶天线阵列、发光窗格与侧墙管线。 */
@@ -633,7 +506,9 @@
     water.receiveShadow = true;
     group.add(water);
 
-    /* ---------- 大气：区域色调的低垂雾层（覆盖其余两区的图元浮岛，向港区边缘淡出到零）与飘浮粒子 ---------- */
+    /* ---------- 大气：区域色调的低垂雾层与飘浮粒子。
+       雾层只罩住仍是图元形态的暗潮深渊（自 T04 起系统中枢有自己的工业地貌与青绿雾，东端的自动化工坊也不再被罩住）：
+       自 z≈9.5 向南淡入，东西两端淡出到零，不与港区边缘或系统中枢的台地争边界。 ---------- */
     var mist = LP.canvasTexture(THREE, 256, 128, function (context, width, height) {
       context.fillStyle = "rgba(255,255,255,0)";
       context.fillRect(0, 0, width, height);
@@ -654,9 +529,9 @@
     });
     textures.push(mist);
     [1.4, 0.5, -0.6].forEach(function (y) {
-      var sheet = new THREE.Mesh(new THREE.PlaneGeometry(52, 24), new THREE.MeshBasicMaterial({ map: mist, color: 0x1c3a5a, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      var sheet = new THREE.Mesh(new THREE.PlaneGeometry(30, 11), new THREE.MeshBasicMaterial({ map: mist, color: 0x1c3a5a, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide, fog: false }));
       sheet.geometry.rotateX(-Math.PI / 2);
-      sheet.position.set(-2, y, 12);
+      sheet.position.set(-7, y, 15);
       sheet.renderOrder = 2;
       group.add(sheet);
       aoExclude.push(sheet);

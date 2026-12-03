@@ -532,7 +532,8 @@ def test_reduced_motion_pans_instantly_to_frontier(pyquest_page: Page, pyquest_u
     settled = read_view(pyquest_page)
     pyquest_page.wait_for_timeout(500)
     assert read_view(pyquest_page) == settled and settled[2] < 0.5
-    # 动效减弱时 SVG 浮雕仍是完整的一张静态图：分层齐全，且大陆上没有任何动画在跑（河光 / 炊烟 / 光束全部静止）
+    # WebGL 模式下 SVG 浮雕仍在文档里（visibility:hidden，只在 WebGL 不可用时露出）：分层齐全、自身没有任何动画；
+    # 动效减弱下 3D 场景改为静态（PyQuestMap3D.state().reduced，见 test_11）
     assert RELIEF_KINDS <= set(attribute_values(pyquest_page, f"{CONTINENT} [data-pq-relief]", "data-pq-relief"))
     assert pyquest_page.locator(CONTINENT).evaluate("svg => svg.getAnimations({ subtree: true }).length") == 0
 

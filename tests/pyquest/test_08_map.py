@@ -300,6 +300,11 @@ def test_mastered_levels_and_level_panel_cross_ref(pyquest_page: Page, pyquest_u
     expect(pyquest_page.get_by_role("dialog")).to_have_count(0)
     expect(node(pyquest_page, "w09")).to_be_focused()
 
+    # 真实透视下近端放大：停在 W09 时西邻 W08 的脚下点已投影到画面左缘之外——方向键移到它时镜头自动把它平移进来
+    # （ensureVisible 按透视投影判断），落定后点击直接开面板（镜头已在该关上）
+    pyquest_page.keyboard.press("ArrowLeft")
+    expect(node(pyquest_page, "w08")).to_be_focused()
+    wait_view_settled(pyquest_page)
     node(pyquest_page, "w08").click()
     panel = pyquest_page.get_by_role("dialog", name="W08 · 代码质量与模块化", exact=True)
     expect(panel).to_contain_text("要塞 · M4")
@@ -399,6 +404,48 @@ def test_keyboard_focus_enter_opens_panel_and_escape_restores_focus(pyquest_page
     b = node(pyquest_page, neighbour).bounding_box()
     stage = pyquest_page.locator(f"{GAME} .pq-stage").bounding_box()
     assert b and stage and stage["y"] <= b["y"] and b["y"] + b["height"] <= stage["y"] + stage["height"], "聚焦的节点被平移进视口"
+
+
+def test_clicking_an_off_centre_node_flies_the_camera_then_opens_the_panel(pyquest_page: Page, pyquest_url: str) -> None:
+    """Spec a3 / GDD §6「点击时相机先飞到节点再开面板」：点击画面内但不居中的已解锁节点 → 视口先飞到该关
+    （data-pq-anim，≈1.2 s），飞行中面板不开；落定后面板出现；Esc 关闭并把焦点还给该节点。
+    镜头已停在该关上时再点：不飞、直接开面板。"""
+    page = pyquest_page
+    import_fixture_and_continue(page, pyquest_url, "archive-w01-cleared.json")
+    wait_view_settled(page)  # W01 已通关：进图落在新的前沿 W02
+    before = read_view(page)
+    assert before == (160, 3190, 1)
+    map_sel = f"{GAME} .pq-map"
+    node(page, "w01").click()  # 画面左下、已通关的 W01：先飞过去
+    page.wait_for_function("s => document.querySelector(s).hasAttribute('data-pq-anim')", arg=map_sel)
+    expect(page.get_by_role("dialog")).to_have_count(0), "飞行中还没落定：面板尚未打开"
+    wait_view_settled(page)
+    expect(page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)).to_be_visible()
+    after = read_view(page)
+    assert after == (0, 3420, 1) and after != before, f"落定后镜头居中在 W01（左下角夹紧）{after}"
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(node(page, "w01")).to_be_focused()
+
+    node(page, "w01").click()  # 镜头已在该关上：直接开面板，不再飞
+    expect(page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)).to_be_visible()
+    assert not page.locator(map_sel).evaluate("el => el.hasAttribute('data-pq-anim')"), "已在关卡上：没有飞行动画"
+    page.keyboard.press("Escape")
+
+
+def test_reduced_motion_click_opens_the_panel_immediately_without_flying(pyquest_page: Page, pyquest_url: str) -> None:
+    """动效减弱：点击不居中的已解锁节点 → 不飞（无 data-pq-anim），视口一步落到该关，面板立即出现。"""
+    page = pyquest_page
+    page.emulate_media(reduced_motion="reduce")
+    import_fixture_and_continue(page, pyquest_url, "archive-w01-cleared.json")
+    map_sel = f"{GAME} .pq-map"
+    page.wait_for_function("s => !document.querySelector(s).hasAttribute('data-pq-anim')", arg=map_sel)
+    node(page, "w01").click()
+    expect(page.get_by_role("dialog", name="W01 · 导论 · AI 时代为什么学编程", exact=True)).to_be_visible()
+    assert not page.locator(map_sel).evaluate("el => el.hasAttribute('data-pq-anim')"), "动效减弱：没有飞行动画"
+    assert read_view(page) == (0, 3420, 1), "视口一步落到 W01"
+    page.keyboard.press("Escape")
+    expect(node(page, "w01")).to_be_focused()
 
 
 def test_level_panel_hooks_let_later_tickets_enable_actions(pyquest_page: Page, pyquest_url: str) -> None:

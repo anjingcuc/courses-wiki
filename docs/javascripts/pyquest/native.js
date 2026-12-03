@@ -1,8 +1,8 @@
 /* ============================================================
  * native.js — PyQuestNative：原生演示容器 + 注册表（GDD §7「原生演示」，#71）
  *
- * 原生演示 = 在游戏内按原演示的教学内容重制、不含 iframe 的交互节拍（#72 RAG 检索台、#74 解释器流水线、
- * #81 Base64、#82 对象空间各自注册）。本文件只提供容器与注册表，不含任何教学内容：
+ * 原生演示 = 在游戏内按原演示的教学内容重制、不含 iframe 的交互节拍（#74 RAG 检索台、#81 解释器流水线、
+ * #82 Base64、#83 对象空间各自注册）。本文件只提供容器与注册表，不含任何教学内容：
  *   - 标题条：标题 + 地区色 + 「重置」+ 「展开」
  *   - 状态机：loading（mount 返回 Promise 时）→ ready | error（mount 抛错 / Promise 拒绝 / id 未注册）
  *   - 「展开」：宽弹层里再挂一份独立实例；「返回游戏」/ Esc 关闭并卸载
@@ -10,7 +10,7 @@
  *     调用 mount 返回的 cleanup 与 unmount
  *
  * ------------------------------------------------------------
- * 接缝（#72 / #74 / #81 / #82 只依赖这里公开的东西）
+ * 接缝（#74 / #81 / #82 / #83 只依赖这里公开的东西）
  * ------------------------------------------------------------
  * PyQuestNative.register({ id, title, mount(container, ctx) → cleanup? | Promise<cleanup?>, unmount?, reset? })
  *   id       小写字母数字与连字符（^[a-z0-9][a-z0-9-]*$），与旅程 JSON 的 demo.native 对应
@@ -32,7 +32,8 @@
  *     div.pq-native__status[data-pq-native-status]  （loading：div.pq-loading[role=status]；error：p.pq-alert[role=alert]）
  *     div.pq-native__stage[data-pq-native-stage]    （mount 的落点；ready 时才显示）
  *
- * 随模块附带一个只给测试用的示例注册 native-example（按钮计数器）；内容文件不引用它。
+ * 示例注册 native-example（按钮计数器）只给测试用，由 tests/pyquest/test_23_native.py 在页面里注册；
+ * 生产代码与内容文件都不引用它。
  * ============================================================ */
 (function () {
   "use strict";
@@ -291,22 +292,4 @@
     releaseAll: releaseAll,
     active: function () { return instances.map(function (i) { return { id: i.id, state: i.state }; }); },
   };
-
-  /* ---------- 示例注册：只给测试用（按钮计数器），内容文件不引用 ---------- */
-
-  register({
-    id: "native-example",
-    title: "原生演示示例 · 计数器",
-    mount: function (container) {
-      var count = 0;
-      var label = Core.element("p", "pq-native-example__count", "点了 0 次");
-      label.setAttribute("role", "status");
-      var btn = Core.button("点我 +1", "pq-btn pq-btn--primary pq-native-example__btn", function () {
-        count += 1;
-        label.textContent = "点了 " + count + " 次";
-      });
-      container.appendChild(btn);
-      container.appendChild(label);
-    },
-  });
 })();

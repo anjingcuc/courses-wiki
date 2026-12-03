@@ -22,11 +22,9 @@
  *   - 原件的 GSAP 动画换成自写的缓动（出生回弹、连线生长、换绑时线从老对象滑到新对象）。
  *
  * THREE 的加载（一个页面只有一份 three.min.js / 一个 THREE 全局）
- *   1. window.THREE 已有（地图先进过图）→ 直接用；
- *   2. PyQuestMap3D.loadThree 若已导出 → 调它（与地图共用同一个 Promise）；
- *   3. 否则复用地图加载器的同一逻辑：文档里已有在途的 three.min.js <script>（刚进图就切到演示）
- *      就等它的 load；都没有才追加唯一一个 <script>，Promise 缓存在模块级。
- *   加载前先探测 WebGL（探测用的上下文立刻归还）：没有 WebGL 就不下载 600 KB，容器显示错误。
+ *   走 PyQuestMap3D.loadThree（map3d.js 导出的模块级缓存 Promise：已加载直接复用、与地图共用同一次请求）；
+ *   map3d.js 缺席时 reject → 容器显示错误态。加载前先探测 WebGL（探测用的上下文立刻归还）：没有 WebGL
+ *   就不下载 600 KB，容器显示错误。
  *
  * 宿主
  *   PyQuestNative.register({ id: "object-space", title: "对象空间", mount(container, ctx) → Promise<cleanup> })
@@ -69,10 +67,9 @@
 
   var ID = "object-space";
   var TITLE = "对象空间";
-  var THREE_URL = "javascripts/vendor/three.min.js";
   var STACK_WIDTH = 520;   // 容器逻辑宽度低于此值：单列（窄屏纵向列）
   var WIDE_WIDTH = 820;    // 达到此值：画布 + 侧栏两栏；两者之间（旅程演示列 ≈ 554px）为 mid：画布满宽、侧栏两栏
-  var MAX_PIXEL_RATIO = 1.5;
+  var MAX_PIXEL_RATIO = 1.5; // 画布像素比上限（与地图渲染器同一口径，GDD §6）
   var HOME = { theta: 0.55, phi: 1.12, r: 15.5 };   // 原件的初始机位方向（球坐标：方位角 / 极角 / 距离），距离拉近一档让小画布里也看得清
   var LOOK_AT = { x: 0.8, y: 0.3, z: 0 };        // 名字列（x −7.5）与堆（x 至 +9）的视觉中心
   var PHI_MIN = 0.25, PHI_MAX = 2.6, R_MIN = 9, R_MAX = 46;
@@ -119,35 +116,15 @@
   ];
 
   /* ============================================================
-   * 唯一的一份 three.min.js
+   * 唯一的一份 three.min.js：复用地图渲染器的模块级加载 Promise
    * ============================================================ */
-  var threePromise = null;
   function loadThree() {
-    if (window.THREE && window.THREE.WebGLRenderer) return Promise.resolve(window.THREE);
     var map3d = window.PyQuestMap3D;
     if (map3d && typeof map3d.loadThree === "function") return map3d.loadThree();
-    if (threePromise) return threePromise;
-    threePromise = new Promise(function (resolve, reject) {
-      var root = Core.siteRoot || "";
-      var src = root + THREE_URL;
-      function done() {
-        if (window.THREE && window.THREE.WebGLRenderer) { resolve(window.THREE); return; }
-        threePromise = null;
-        reject(new Error("three.min.js 没有暴露 THREE.WebGLRenderer"));
-      }
-      function fail() { threePromise = null; reject(new Error("three.min.js 加载失败")); }
-      // 地图加载器刚追加、还没下载完的那一份：等它，不再追加第二个 <script>
-      var pending = document.querySelector('script[src="' + src + '"], script[src$="/' + THREE_URL + '"]');
-      if (pending) { pending.addEventListener("load", done); pending.addEventListener("error", fail); return; }
-      var script = document.createElement("script");
-      script.src = src;
-      script.onload = function () { script.remove(); done(); };
-      script.onerror = function () { script.remove(); fail(); };
-      document.head.appendChild(script);
-    });
-    return threePromise;
+    return Promise.reject(new Error("三维渲染器不可用：map3d.js 未加载。"));
   }
 
+  // WebGL 探测：没有 WebGL 就不下载 600 KB 的 three.min.js（探测用的上下文立刻归还，不占浏览器的上下文配额）
   var webglOk = null;
   function hasWebGL() {
     if (webglOk) return true;
@@ -156,7 +133,7 @@
       var gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
       if (!gl) return false;
       var lose = gl.getExtension("WEBGL_lose_context");
-      if (lose) lose.loseContext(); // 探测用的上下文立刻归还，不占浏览器的上下文配额
+      if (lose) lose.loseContext();
       webglOk = true;
       return true;
     } catch (error) { return false; }
@@ -246,8 +223,11 @@
     var nameGroups = {};     // name → { group, plate, sprite, line, from }
     var elementLines = [];   // 列表 → 元素的引用线
 
+    // 动效减弱统一问 PyQuestMotion.reduced()（与 Game#applyMotion 同一口径：系统偏好或用户开关，无档案时看开局前的
+    // 临时设置 guestSettings——原先各演示私有的副本漏了这一半）；motion.js 缺席时退回系统偏好
     function reduced() {
-      try { return ctx.game && ctx.game.state ? Core.isReducedMotion(ctx.game.state) : Core.prefersReducedMotion(); }
+      var motion = window.PyQuestMotion;
+      try { return motion && typeof motion.reduced === 'function' ? motion.reduced() : Core.prefersReducedMotion(); }
       catch (error) { return false; }
     }
     function later(fn, ms) { live.timers.push(setTimeout(fn, ms)); }

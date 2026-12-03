@@ -34,10 +34,12 @@
  * PyQuestSkin.PAGES / pageOf(src) —— 每页映射表 / 路径 → 文件名
  *
  * 每页映射的形状（PAGES[文件名]）
- *   tokens  "pyv2" —— 覆盖 pyv2.css 的 20 个 --pyv2-* token（链接 pyv2.css 的四个演示页）
  *   vars    { "--页面变量": 角色 } —— 页面自带的变量表（角色 = tones() 的键）
  *   hide    隐藏的页眉 / 回链选择器
  *   css(t)  页面里写死的颜色（面板、按钮、芯片、链接、语法高亮）→ CSS 行数组；t 是 tones()
+ *   （链接 pyv2.css 的四个演示页——interpreter / base64 / objects / rag——自 #74 / #82 / #83 / #84 起
+ *    全部在游戏内原生重制，不再以 iframe 嵌入，它们的映射与 pyv2 token 覆盖已删除；课件 deck 的
+ *    20 个 --pyv2-* token 覆盖仍在 deckCss 里）
  * ============================================================ */
 (function () {
   "use strict";
@@ -127,17 +129,6 @@
 
   /* ---------- 映射表 ---------- */
 
-  // pyv2.css :root 的 20 个 token（课件与四个链接它的演示页共用）；grad / radius / 字体三项在 tokenCss 里写
-  var PYV2_TOKENS = {
-    "--pyv2-bg": "parchment", "--pyv2-bg-soft": "parchmentDeep", "--pyv2-surface": "paper", "--pyv2-surface-2": "parchmentDeep",
-    "--pyv2-border": "border", "--pyv2-border-2": "border2",
-    "--pyv2-sky": "sky", "--pyv2-sky-deep": "skyDeep", "--pyv2-violet": "violet", "--pyv2-violet-deep": "violetDeep",
-    "--pyv2-green": "forest", "--pyv2-red": "danger", "--pyv2-amber": "gold",
-    "--pyv2-text": "ink", "--pyv2-body": "ink", "--pyv2-muted": "muted", "--pyv2-muted-2": "rock",
-    "--pyv2-grad": "linear-gradient(92deg, SKY, GOLD)",
-    "--pyv2-radius": "14px", "--pyv2-font-mono": "MONO",
-  };
-
   // W07 两个实验室共用的变量表（同一位作者、同一套语义）
   function w07Vars() {
     return {
@@ -148,98 +139,10 @@
     };
   }
 
-  // 按钮的通用三态：次按钮卡纸底墨字，主按钮日落金
-  function buttonRules(t, selector) {
-    return [
-      selector + "{border-color:" + t.border2 + ";background:" + t.paper + ";color:" + t.ink + ";}",
-      selector + ":hover{border-color:" + t.sky + ";color:" + t.skyDeep + ";}",
-      selector + ".primary{background:" + t.gold + ";color:" + t.ink + ";border-color:" + t.ink + ";}",
-    ];
-  }
-  // 拼接 CSS 行：子数组（如 buttonRules 的返回值）先摊平，否则会被 join 用逗号粘成非法的选择器列表
+  // 拼接 CSS 行：子数组先摊平，否则会被 join 用逗号粘成非法的选择器列表
   function join(list) { return [].concat.apply([], list).filter(Boolean).join("\n"); }
 
   var PAGES = {
-    /* ---- 链接 pyv2.css 的四个演示页：token 走 PYV2_TOKENS，再补页面里写死的白 / 蓝 ---- */
-    "interpreter.html": {
-      tokens: "pyv2",
-      hide: [".top"],
-      css: function (t) {
-        return join([
-          "body{background-image:none !important;}",
-          ".lane.py h2{color:" + t.sky + ";}",
-          ".stage.on .box{border-color:" + t.sky + ";box-shadow:0 0 26px " + t.accentGlow + ";background:" + t.accentSoft + ";}",
-          ".lane.c .stage.on .box{border-color:" + t.danger + ";box-shadow:0 0 26px " + t.dangerSoft + ";background:" + t.dangerSoft + ";}",
-          ".token{background:" + t.paper + ";border-color:" + t.sky + ";color:" + t.skyDeep + ";box-shadow:0 6px 18px " + t.accentGlow + ";}",
-          ".lane.c .token{border-color:" + t.danger + ";color:" + t.danger + ";}",
-          ".console{background:" + t.paper + ";}",
-          buttonRules(t, ".ctrl button"),
-        ]);
-      },
-    },
-    "base64.html": {
-      tokens: "pyv2",
-      hide: [".top"],
-      css: function (t) {
-        return join([
-          ".inrow input{background:" + t.paper + ";border-color:" + t.border2 + ";color:" + t.skyDeep + ";}",
-          ".inrow input:focus{border-color:" + t.sky + ";}",
-          ".inrow .presets button{background:" + t.accentSoft + ";border-color:" + t.accentDim + ";color:" + t.skyDeep + ";}",
-          ".inrow .presets button:hover{background:" + t.gold + ";color:" + t.ink + ";}",
-          ".stagebox{background:" + t.paper + ";box-shadow:0 12px 40px " + t.inkFaint + ";}",
-          buttonRules(t, ".ctrl button"),
-          ".code-ref{background:" + t.paper + ";border-color:" + t.border2 + ";}",
-          ".code-ref pre{color:" + t.ink + ";}",
-          ".code-ref .k{color:" + t.violetDeep + ";}.code-ref .s{color:" + t.forest + ";}.code-ref .f{color:" + t.riverDeep + ";}.code-ref .c{color:" + t.rock + ";}",
-        ]);
-      },
-    },
-    "objects.html": {
-      tokens: "pyv2",
-      hide: [".top"],
-      css: function (t) {
-        return join([
-          "#hint3d{background:" + t.paper + ";}",
-          ".codebox{background:" + t.paper + ";}",
-          ".codebox .ln{color:" + t.ink + ";}",
-          ".codebox .ln.cur{background:" + t.accentSoft + ";color:" + t.skyDeep + ";}",
-          ".codebox .ln.done{color:" + t.rock + ";}",
-          buttonRules(t, ".ctrls button"),
-          ".inspector{background:" + t.paper + ";}",
-          ".inspector h3{color:" + t.ink + ";}",
-          ".inspector .row span:last-child{color:" + t.skyDeep + ";}",
-        ]);
-      },
-    },
-    "rag.html": {
-      tokens: "pyv2",
-      hide: [".top"],
-      css: function (t) {
-        return join([
-          ".askrow input[type=text]{background:" + t.paper + ";border-color:" + t.border2 + ";color:" + t.ink + ";}",
-          ".askrow input[type=text]:focus{border-color:" + t.sky + ";}",
-          ".askrow .presets button{background:" + t.accentSoft + ";border-color:" + t.accentDim + ";color:" + t.skyDeep + ";}",
-          ".askrow .presets button:hover{background:" + t.gold + ";color:" + t.ink + ";}",
-          ".askrow .go{background:" + t.gold + ";color:" + t.ink + ";}",
-          ".ragtoggle .sw{background:" + t.parchmentDeep + ";border-color:" + t.border2 + ";}",
-          ".ragtoggle .sw::after{background:" + t.rock + ";}",
-          ".ragtoggle.on .sw{background:" + t.accentSoft + ";border-color:" + t.sky + ";}",
-          ".ragtoggle.on .sw::after{background:" + t.sky + ";}",
-          ".pipe .st.on{border-color:" + t.sky + ";background:" + t.accentSoft + ";box-shadow:0 0 24px " + t.accentGlow + ";}",
-          ".pipe .st.on b{color:" + t.skyDeep + ";}",
-          ".panel h3{color:" + t.muted + ";}",
-          "#vecCanvas{background:" + t.paper + ";}",
-          ".promptbox{background:" + t.paper + ";border-color:" + t.border + ";color:" + t.ink + ";}",
-          ".promptbox .hl{color:" + t.skyDeep + ";}.promptbox .q{color:" + t.goldDeep + ";}.promptbox .chunk{color:" + t.forest + ";}",
-          ".answer{background:" + t.accentSoft + ";border-color:" + t.accentDim + ";color:" + t.skyDeep + ";}",
-          ".answer .cite{color:" + t.skyDeep + ";background:" + t.accentSoft + ";}",
-          ".answer.hallu{background:" + t.dangerSoft + ";border-color:" + t.danger + ";color:" + t.dangerDeep + ";}",
-          ".caption b{color:" + t.skyDeep + ";}",
-          ".doc{background:" + t.violetSoft + ";border-color:" + t.violetDim + ";color:" + t.violetDeep + ";}",
-        ]);
-      },
-    },
-
     /* ---- 自带变量的三个页面：各自一张变量表 + 写死色的兜底 ---- */
     "crawler-web-bp.html": {
       vars: {
@@ -310,11 +213,14 @@
       },
     },
 
-    /* ---- 运行场宿主页：pyv2 运行场组件在 CDN 探测通过后才加载，所以这里的规则一律 !important ---- */
+    /* ---- 运行场宿主页：pyv2 运行场组件在 CDN 探测通过后才加载，所以这里的规则一律 !important。
+     * 宿主页自己只用 --pq-* token 写布局（playground.html），这里的 :root 把它用到的 token 全部定义上——
+     * 页面里 var(--pq-x, 兜底色) 的兜底只在独立打开（没有游戏注入）时生效 ---- */
     "playground.html": {
       css: function (t) {
         return join([
           ":root{--pq-parchment:" + t.parchment + ";--pq-parchment-deep:" + t.parchmentDeep + ";--pq-ink:" + t.ink + ";--pq-ink-soft:" + t.inkSoft + ";" +
+            "--pq-paper:" + t.paper + ";--pq-border:" + t.border + ";--pq-muted:" + t.muted + ";" +
             "--pq-gold:" + t.gold + ";--pq-gold-line:" + t.goldSoft + ";--pq-forest:" + t.forest + ";--pq-danger:" + t.danger + ";" +
             "--pq-accent:" + t.accent + ";--pq-font-body:" + t.fontBody + ";--pq-font-mono:" + t.fontMono + ";}",
           "html,body{background:" + t.parchment + " !important;color:" + t.ink + " !important;font-family:" + t.fontBody + " !important;}",
@@ -413,10 +319,9 @@
   function pageCss(page, accent, p) {
     var t = tones(accent, p);
     var lines = [];
-    if (page.tokens) lines.push(tokenCss(page.tokens === "pyv2" ? PYV2_TOKENS : page.tokens, t));
     if (page.vars) lines.push(tokenCss(typeof page.vars === "function" ? page.vars() : page.vars, t));
     (page.hide || []).forEach(function (selector) { lines.push(selector + "{display:none !important;}"); });
-    if (page.tokens || page.vars) {
+    if (page.vars) {
       // 页面自带的渐变底纹（蓝 / 紫光晕、方格纸）去掉，底色统一为羊皮纸；字体与焦点环跟游戏走
       lines.push("html,body{background-color:" + p.parchment + " !important;background-image:none !important;color:" + p.ink + " !important;}");
       lines.push("body{font-family:" + t.fontBody + " !important;}");

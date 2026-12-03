@@ -463,7 +463,6 @@ def test_new_node_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
             game_page.locator(f"[data-level-id='{level_id}']").click()
             wait_for_labels_settled(game_page)
             assert_projected_label_is_operable(game_page, level_id, f"锁定态 {width}×{height}")
-
     # 解锁态面板更高（含情报站、试炼与裂隙入口三枚按钮），同样不得遮挡新节点。
     seed_completed_mainline(game_page, game_url, PREDECESSORS + ("boot-gate",))
     game_page.set_viewport_size({"width": 1920, "height": 1080})

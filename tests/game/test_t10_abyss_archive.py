@@ -8,7 +8,7 @@ import re
 
 import pytest
 from playwright.sync_api import Page, expect
-from conftest import assert_detail_panel_does_not_cover, assert_projected_label_is_operable, landmark_geometry
+from conftest import assert_detail_panel_does_not_cover, assert_projected_label_is_operable, landmark_geometry, wait_for_labels_settled
 from test_t07_dawn_expansion import (
     choose_wrong_answer,
     complete_with_one_star,
@@ -21,6 +21,7 @@ from test_t09_boot_tower_expansion import (
     iter_all_intel_pages,
     seed_completed_mainline,
 )
+from test_visual_region import wait_for_stable_anchors
 
 
 pytestmark = pytest.mark.game
@@ -531,6 +532,9 @@ def test_abyss_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
 ) -> None:
     """暗潮深渊三处节点拥有原创视觉与独立底色；十二处节点在两种桌面视口完整露出且不被详情面板遮挡；SVG 与窄屏仍可操作。"""
     open_fresh_map(game_page, game_url)
+    # 进入地图时镜头会飞向当前可玩地标（规格 #61 §5，约 1.5 秒）：先等过运镜时长再核对锚点停稳，
+    # 不能只靠短间隔采样——缓动中段有匀速平台，会误判为已停。
+    wait_for_stable_anchors(game_page)
     markers = [
         game_page.locator(f"[data-level-id='{level_id}'] .zg-node-marker").inner_text()
         for level_id in ("plague-zone", "hunter-core")
@@ -545,7 +549,11 @@ def test_abyss_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
         game_page.set_viewport_size({"width": width, "height": height})
         expect(game_page.locator(".zg-node")).to_have_count(11)
         for level_id in ALL_RATED_LEVELS:
+            # 上一次点击留下的推近运镜可能还在进行（规格 #61 §5，实测 300ms 时锚点仍在移动、600ms 停稳）：
+            # 点击前后各等一次，否则量到的是运镜中途的位置。
+            wait_for_labels_settled(game_page)
             game_page.locator(f"[data-level-id='{level_id}']").click()
+            wait_for_labels_settled(game_page)
             assert_projected_label_is_operable(game_page, level_id, f"锁定态 {width}×{height}")
 
     # 全部主线完成：档案出现，共十二处节点；十二种独立底色与十一种独立徽记形状。
@@ -573,7 +581,9 @@ def test_abyss_visuals_fit_desktop_and_survive_svg_and_narrow_layouts(
         game_page.set_viewport_size({"width": width, "height": height})
         expect(game_page.locator(".zg-node")).to_have_count(12)
         for level_id in ALL_NODES:
+            wait_for_labels_settled(game_page)
             game_page.locator(f"[data-level-id='{level_id}']").click()
+            wait_for_labels_settled(game_page)
             assert_projected_label_is_operable(game_page, level_id, f"完成态 {width}×{height}")
         details = game_page.get_by_role("complementary", name="节点详情", exact=True)
         game_page.locator("[data-level-id='hunter-core']").click()

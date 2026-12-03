@@ -77,7 +77,7 @@
   font: inherit;
   font-size: 14px;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background var(--pq-dur-press) ease;
 }
 .pq-root .pq-b64__chip:hover {
   background: var(--pq-white);
@@ -124,7 +124,7 @@
 .pq-root .pq-b64__reveal {
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity 0.4s ease, transform 0.4s ease;
+  transition: opacity var(--pq-dur-pulse) ease, transform var(--pq-dur-pulse) ease;
 }
 .pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__reveal {
   opacity: 1;
@@ -203,7 +203,7 @@
   color: var(--pq-ink);
   opacity: 0;
   transform: scale(0.3);
-  transition: transform 0.8s cubic-bezier(0.65, 0, 0.35, 1), opacity 0.25s ease;
+  transition: transform var(--pq-dur-coin) cubic-bezier(0.65, 0, 0.35, 1), opacity var(--pq-dur-panel) ease;
 }
 /* 重排：native-base64.js 给每个比特写内联 transform: translateY(…)（原件的「比特飞行重组」） */
 .pq-root .pq-b64__bit.is-lead {
@@ -236,7 +236,7 @@
   background: color-mix(in srgb, var(--pq-accent, var(--pq-rift-purple)) 7%, transparent);
   opacity: 0;
   transform: scale(0.92);
-  transition: opacity 0.4s ease, transform 0.4s ease;
+  transition: opacity var(--pq-dur-pulse) ease, transform var(--pq-dur-pulse) ease;
 }
 .pq-root .pq-b64__groupbox {
   pointer-events: none; /* 只是描边：内容（格位 / 补零）在同列的 .pq-b64__group 里 */
@@ -277,8 +277,8 @@
   color: var(--pq-rock);
   font-weight: 400;
   opacity: 0;
-  transition: opacity 0.3s ease;
-  transition-delay: 600ms;
+  transition: opacity 0.3s ease; /* 时长例外：原件的 0.3s 落字；延迟 600ms 与星级 token 同值、借用它（test_24_style_lint 登记） */
+  transition-delay: var(--pq-dur-star);
 }
 .pq-root .pq-b64__row[data-pq-on="true"] .pq-b64__padzero {
   opacity: 1;
@@ -316,7 +316,7 @@
   font-family: var(--pq-font-mono);
   font-size: 15px;
   line-height: 1.1;
-  transition: background-color 0.35s ease, border-color 0.35s ease;
+  transition: background-color var(--pq-dur-screen) ease, border-color var(--pq-dur-screen) ease;
 }
 .pq-root .pq-b64__cell small {
   font-size: 9.5px;
@@ -413,7 +413,7 @@
   width: 14.3%;
   height: 100%;
   background: var(--pq-gold);
-  transition: width 0.4s ease;
+  transition: width var(--pq-dur-pulse) ease;
 }
 .pq-root .pq-b64__stepno {
   font-family: var(--pq-font-mono);

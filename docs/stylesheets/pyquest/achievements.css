@@ -196,6 +196,7 @@
   background: transparent;
   cursor: pointer;
   opacity: 0.35;
+  /* 时长例外（非 GDD §14 动效规范值，test_24_style_lint 登记）：小蟒悬停 0.2s、扭动循环 1.6s、通知入场 0.28s */
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 .pq-snake-egg:hover,

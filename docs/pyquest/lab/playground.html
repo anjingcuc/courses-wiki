@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="../../stylesheets/pyv2.css">
 <style>
   /* 宿主页自己的布局：嵌入游戏 iframe 时撑满，独立打开时居中 */
-  html, body { margin: 0; min-height: 100%; background: #f3e7c9; color: #2b1d0e; }
+  html, body { margin: 0; min-height: 100%; background: var(--pq-parchment, #f3e7c9); color: var(--pq-ink, #2b1d0e); }
   body {
     box-sizing: border-box;
     padding: 12px 14px 16px;
@@ -33,14 +33,14 @@
     margin: 0 0 10px;
     padding: 8px 12px;
     border-radius: 12px;
-    border: 1px solid #d9c79c;
-    background: #fbf4e3;
-    color: #6b5a42;
+    border: 1px solid var(--pq-border, #d9c79c);
+    background: var(--pq-paper, #fbf4e3);
+    color: var(--pq-muted, #6b5a42);
     font-size: 14px;
   }
   .pq-pg-expect code {
     font-family: "JetBrains Mono", "Fira Mono", ui-monospace, Consolas, monospace;
-    color: #2b1d0e;
+    color: var(--pq-ink, #2b1d0e);
     white-space: pre-wrap;
   }
   .py-playground { margin: 0; }

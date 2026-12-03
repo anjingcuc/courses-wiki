@@ -68,7 +68,7 @@
   color: var(--pq-ink);
   font: 600 13.5px var(--pq-font-mono);
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition: background var(--pq-dur-press) ease, border-color var(--pq-dur-press) ease;
 }
 .pq-root .pq-obj__preset:hover {
   background: var(--pq-white);
@@ -138,7 +138,7 @@
   color: var(--pq-ink);
   font: 600 14px var(--pq-font-body);
   cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease;
+  transition: border-color var(--pq-dur-press) ease, background var(--pq-dur-press) ease;
 }
 .pq-root .pq-obj__btn:hover {
   border-color: var(--pq-forest);

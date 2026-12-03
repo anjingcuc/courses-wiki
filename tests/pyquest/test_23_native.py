@@ -2,8 +2,8 @@
 
 PyQuestNative.register({ id, title, mount(container, ctx) → cleanup?, unmount }) 注册原生演示；课程旅程的 demo
 节拍带 "native": "<id>" 时不建 iframe，由容器承载：标题条（标题 + 地区色）、重置、展开、加载 / 错误态，
-换拍 / 切屏时卸载（mount 返回的 cleanup 与 unmount 都会被调用）。随模块提供一个只给测试用的示例注册
-native-example（按钮计数器），内容文件不引用它。
+换拍 / 切屏时卸载（mount 返回的 cleanup 与 unmount 都会被调用）。示例注册 native-example（按钮计数器）
+只给测试用：由本文件在页面里注册（EXAMPLE），生产代码不附带。
 
 接缝（seam 1）：对构建后的 site/ 以真实 /courses-wiki/ 前缀在真实浏览器中驱动，断言玩家可见的 UI。
 测试用 page.route 把 W01 旅程 JSON 里的演示节拍改写成 native 节拍（内容文件本身不动）。
@@ -24,6 +24,25 @@ from test_23_skin import GAME, SHOTS, enter_map, journey, open_journey, shot  # 
 pytestmark = pytest.mark.pyquest
 
 GAME_DIR = Path(__file__).resolve().parents[2] / "docs" / "pyquest" / "game"
+
+# 示例原生演示（按钮计数器）：生产代码不再附带（死代码），只在测试页面里注册
+EXAMPLE = """
+(() => {
+  PyQuestNative.register({
+    id: "native-example",
+    title: "原生演示示例 · 计数器",
+    mount(container) {
+      let count = 0;
+      const label = PyQuestCore.element("p", "pq-native-example__count", "点了 0 次");
+      label.setAttribute("role", "status");
+      const btn = PyQuestCore.button("点我 +1", "pq-btn pq-btn--primary pq-native-example__btn", () => { count += 1; label.textContent = "点了 " + count + " 次"; });
+      container.appendChild(btn);
+      container.appendChild(label);
+    },
+  });
+  return PyQuestNative.has("native-example");
+})()
+"""
 
 # 测试自己注册的探针：mount / unmount / cleanup 把调用记到 window.__pqNativeProbe
 PROBE = """
@@ -64,6 +83,7 @@ def rewrite_journey(page: Page, week: str, native_id: str, beat_index: int | Non
 
 def open_native_beat(page: Page, pyquest_url: str, data: dict, index: int) -> tuple[Locator, Locator]:
     enter_map(page, pyquest_url, None)
+    page.evaluate(EXAMPLE)  # 进图后（页面已加载）注册示例演示
     region = open_journey(page, data["week"])
     region.locator("[data-pq-journey-tick]").nth(index).click()
     beat = data["beats"][index]
@@ -78,13 +98,17 @@ def probe(page: Page) -> dict:
 # ---------------------------------------------------------------- 注册表
 
 
-def test_registry_exposes_has_and_the_example_registration(pyquest_page: Page, pyquest_url: str) -> None:
-    """PyQuestNative.register 登记原生演示；has(id) 只对已注册的 id 为 true；随模块附带示例 native-example；
-    全部内容文件里的 demo.native（目前为零）都必须能在注册表里找到。"""
+def test_registry_exposes_has_and_rejects_unregistered_ids(pyquest_page: Page, pyquest_url: str) -> None:
+    """PyQuestNative.register 登记原生演示；has(id) 只对已注册的 id 为 true。生产代码不再附带示例注册
+    native-example（死代码已删）：进图后注册表里没有它，由测试在页面里注册（EXAMPLE）后 has 才为 true；
+    全部内容文件里的 demo.native 都必须能在注册表里找到。"""
     enter_map(pyquest_page, pyquest_url, None)
     assert pyquest_page.evaluate("() => typeof PyQuestNative.register") == "function"
-    assert pyquest_page.evaluate("() => PyQuestNative.has('native-example')") is True, "示例注册随模块提供"
+    assert pyquest_page.evaluate("() => PyQuestNative.has('native-example')") is False, "示例注册不再随生产代码提供"
     assert pyquest_page.evaluate("() => PyQuestNative.has('native-missing')") is False
+    assert pyquest_page.evaluate(EXAMPLE) is True, "测试在页面里注册示例"
+    assert pyquest_page.evaluate("() => PyQuestNative.has('native-example')") is True
+    assert pyquest_page.evaluate("() => PyQuestNative.all().map(d => d.id).filter(id => id === 'native-example').length") == 1
     referenced = {
         b["native"]
         for path in GAME_DIR.glob("*.journey.json")

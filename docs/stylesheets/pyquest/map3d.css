@@ -16,9 +16,9 @@
   pointer-events: none; /* 指针事件留给视口（拖拽）与节点（点击）；画布只负责看 */
 }
 
-/* 3D 场景首帧上传前的底色取地平线色（与雾色一致），避免闪白 */
+/* 3D 场景首帧上传前的底色取地平线色（--pq-horizon，与雾色一致，map3d.js 清屏色也读它），避免闪白 */
 .pq-map.is-webgl .pq-map__viewport {
-  background: #bfe0ea;
+  background: var(--pq-horizon);
 }
 
 .pq-map.is-webgl .pq-map__world {
@@ -26,11 +26,12 @@
 }
 
 /* ---------- 解锁演出（map3d.js playCinematic） ----------
-   map3d.js 只给 button.pq-node 加 is-unlocking（不改结构），横幅是 .pq-map__nodes 里的兄弟元素、每帧按节点公式定位；
+   map3d.js 只给 button.pq-node 加 is-unlocking（不改结构），横幅是 .pq-map__nodes 里的兄弟元素、每帧按节点的同一投影定位；
    视口飞行落定后 section 再加 is-unlocking，徽章揭幕与横幅动画才开始播（文档时间线在场景挂载冻结期间照走，
-   不能一进图就起播）。动效减弱时 base.css 杀掉全部动画：徽章静止、横幅直接显示（JS 1.6 s 后撤下）。 */
+   不能一进图就起播）。动效减弱时 base.css 杀掉全部动画：徽章静止、横幅直接显示（JS 1.6 s 后撤下）。
+   时长例外（非 GDD §14 动效规范值）：pq-unlock-banner 1.6s = 横幅的停留节拍，与 JS 的 1600 ms 撤下同步。 */
 .pq-map.is-unlocking .pq-node.is-unlocking .pq-node__badge {
-  animation: pq-node-unlock 1.2s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+  animation: pq-node-unlock var(--pq-dur-fly) cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
 }
 @keyframes pq-node-unlock {
   0% { transform: scale(0.6); filter: drop-shadow(0 0 0 transparent); }
@@ -38,7 +39,7 @@
   100% { transform: scale(1); filter: drop-shadow(0 6px 4px color-mix(in srgb, var(--pq-ink) 40%, transparent)); }
 }
 .pq-map.is-unlocking .pq-node.is-unlocking .pq-node__medallion-shine {
-  animation: pq-node-shine 0.8s ease-out 2;
+  animation: pq-node-shine var(--pq-dur-coin) ease-out 2;
 }
 .pq-map .pq-node.is-unlocking .pq-node__week {
   color: var(--pq-gold-ink);

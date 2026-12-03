@@ -25,7 +25,7 @@
   padding: 10px 14px;
   border-radius: 12px;
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(227, 163, 59, 0.12);
+  background: color-mix(in srgb, var(--pq-gold) 12%, transparent);
   font-size: 15.5px;
   line-height: 1.55;
 }
@@ -42,16 +42,16 @@
   padding: 10px 12px;
   border-radius: 12px;
   border: 2px dashed var(--pq-gold-line);
-  background: rgba(243, 231, 201, 0.35);
-  transition: border-color 0.15s, background 0.15s;
+  background: color-mix(in srgb, var(--pq-parchment) 35%, transparent);
+  transition: border-color var(--pq-dur-focus), background var(--pq-dur-focus);
 }
 .pq-root .pq-pw__slot[data-pq-filled="true"] {
   border-style: solid;
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--pq-white) 60%, transparent);
 }
 .pq-root .pq-pw__slot.is-drop {
   border-color: var(--pq-forest);
-  background: rgba(47, 107, 58, 0.12);
+  background: color-mix(in srgb, var(--pq-forest) 12%, transparent);
 }
 .pq-root .pq-pw__slot-name {
   font-size: 15px;
@@ -76,7 +76,7 @@
   padding: 8px 10px;
   border-radius: 10px;
   border: 1.5px solid var(--pq-forest);
-  background: rgba(47, 107, 58, 0.08);
+  background: color-mix(in srgb, var(--pq-forest) 8%, transparent);
   font-size: 14px;
   line-height: 1.45;
   cursor: grab;
@@ -105,7 +105,7 @@
   padding: 12px;
   border-radius: 12px;
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
 }
 .pq-root .pq-pw__card {
   display: block;
@@ -113,34 +113,34 @@
   padding: 10px 12px;
   border-radius: 10px;
   border: 1.5px solid var(--pq-gold-line);
-  background: #fff;
+  background: var(--pq-white);
   color: var(--pq-ink);
   font-family: inherit;
   font-size: 14.5px;
   line-height: 1.45;
   text-align: left;
   cursor: grab;
-  transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
+  transition: transform var(--pq-dur-press), box-shadow var(--pq-dur-press), border-color var(--pq-dur-press);
 }
 .pq-root .pq-pw__card[hidden] {
   display: none; /* 作者样式里的 display 会压过 UA 的 [hidden]，必须显式关掉 */
 }
 .pq-root .pq-pw__card:hover:not(:disabled) {
   border-color: var(--pq-gold);
-  box-shadow: 0 4px 12px rgba(43, 29, 14, 0.1);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--pq-ink) 10%, transparent);
 }
 .pq-root .pq-pw__card.is-picked {
   border-color: var(--pq-forest);
-  background: rgba(47, 107, 58, 0.1);
+  background: color-mix(in srgb, var(--pq-forest) 10%, transparent);
   transform: translateY(-2px);
-  box-shadow: 0 6px 14px rgba(43, 29, 14, 0.14);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--pq-ink) 14%, transparent);
 }
 .pq-root .pq-pw__rules {
   margin: 0;
   padding: 10px 12px 10px 30px;
   border-radius: 12px;
   border: 1.5px solid var(--pq-gold-line);
-  background: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
   list-style: none;
 }
 .pq-root .pq-pw__rule {
@@ -188,7 +188,7 @@
   padding: 4px 10px;
   border-radius: 999px;
   border: 1.5px solid var(--pq-forest);
-  background: rgba(47, 107, 58, 0.08);
+  background: color-mix(in srgb, var(--pq-forest) 8%, transparent);
   font-size: 13px;
   color: var(--pq-forest);
 }
@@ -199,7 +199,7 @@
   padding: 16px 20px;
   border-radius: 12px;
   border-left: 5px solid var(--pq-danger);
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--pq-white) 60%, transparent);
 }
 .pq-root .pq-pd__quote-text {
   font-size: 17px;
@@ -256,7 +256,7 @@
 .pq-root .pq-rx__tool-name {
   padding: 2px 6px;
   border-radius: 6px;
-  background: rgba(58, 167, 184, 0.14);
+  background: color-mix(in srgb, var(--pq-river) 14%, transparent);
   color: var(--pq-ink);
   font-family: var(--pq-font-mono);
   font-size: 13px;
@@ -275,7 +275,7 @@
   gap: 6px;
   border-radius: 12px;
   border: 1.5px solid var(--pq-gold-line);
-  background: #fff;
+  background: var(--pq-white);
   font-family: var(--pq-font-mono);
   font-size: 13.5px;
   overflow: auto;
@@ -295,19 +295,19 @@
   letter-spacing: 0.04em;
 }
 .pq-root .pq-rx__msg--user {
-  background: rgba(227, 163, 59, 0.14);
+  background: color-mix(in srgb, var(--pq-gold) 14%, transparent);
 }
 .pq-root .pq-rx__msg--user .pq-rx__role {
-  color: #9a5f12;
+  color: var(--pq-gold-ink);
 }
 .pq-root .pq-rx__msg--assistant {
-  background: rgba(124, 58, 237, 0.08);
+  background: color-mix(in srgb, var(--pq-violet) 8%, transparent);
 }
 .pq-root .pq-rx__msg--assistant .pq-rx__role {
-  color: #6d28d9;
+  color: var(--pq-violet-ink);
 }
 .pq-root .pq-rx__msg--tool {
-  background: rgba(47, 107, 58, 0.08);
+  background: color-mix(in srgb, var(--pq-forest) 8%, transparent);
 }
 .pq-root .pq-rx__msg--tool .pq-rx__role {
   color: var(--pq-forest);

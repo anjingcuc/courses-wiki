@@ -50,6 +50,8 @@
 .pq-map__label text {
   font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
+/* 时长例外（非 GDD §14 动效规范值，test_24_style_lint 登记）：SVG 浮雕的环境循环——云 46s / 河 3.2s / 火苗 0.9s /
+   炊烟 4s / 灯塔光束 7s；节点的呼吸 1.8s / 流光 3.2s、化身浮动 2.4s */
 .pq-cloud {
   animation: pq-cloud-drift 46s ease-in-out infinite alternate;
 }
@@ -133,7 +135,7 @@
   height: 62px;
   border-radius: 50%;
   filter: drop-shadow(0 6px 4px color-mix(in srgb, var(--pq-ink) 40%, transparent));
-  transition: transform 0.15s ease, filter 0.15s ease;
+  transition: transform var(--pq-dur-focus) ease, filter var(--pq-dur-focus) ease;
 }
 .pq-node:hover .pq-node__badge {
   transform: translateY(-2px);

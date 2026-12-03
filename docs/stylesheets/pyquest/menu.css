@@ -212,7 +212,7 @@
   font: inherit;
   font-size: 15px;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
+  transition: background var(--pq-dur-press) ease, border-color var(--pq-dur-press) ease;
 }
 .pq-skin-choice:hover {
   background: var(--pq-white);

@@ -24,7 +24,7 @@
   min-height: 0;
   display: flex;
   padding: 10px 16px 16px;
-  animation: pq-deck-in 0.35s ease both;
+  animation: pq-deck-in var(--pq-dur-screen) ease both;
 }
 .pq-deck__frame {
   flex: 1;
@@ -107,7 +107,7 @@
   inset: 0 auto 0 0;
   width: 0;
   background: linear-gradient(90deg, var(--pq-accent, var(--pq-brass)), var(--pq-accent-bright));
-  transition: width 0.3s ease;
+  transition: width 0.3s ease; /* 时长例外：进度条跟随翻页的 0.3s（test_24_style_lint 登记） */
 }
 .pq-root .pq-titlebar .pq-deck__progress-text {
   position: absolute;

@@ -1,5 +1,5 @@
 /* ============================================================
- * art.js — PyQuestArt：美术资产门面（大陆底图 URL 探测 / 图标 v2 / 化身皮肤 / 展示字体）
+ * art.js — PyQuestArt：美术资产门面（图标 v2 / 化身皮肤 / 展示字体）
  *
  * ------------------------------------------------------------
  * 接缝（#50 Three.js / #53 集市 / #58 成就 等后续工单只依赖这里公开的东西）
@@ -8,13 +8,9 @@
  *   PyQuestArt.assetUrl(path)        站点根 + "pyquest/assets/" + path + ?v=版本号
  *                                    （Core.siteRoot 由加载器在模块加载完后写入，所以调用时才拼）
  *
- * 大陆底图（2560×4320，像素坐标即 PyQuestCampaign.WORLD 世界坐标）
- *   PyQuestArt.baseMapUrl            string | null —— 探测成功前与底图缺失时均为 null
- *   PyQuestArt.loadBaseMap()         Promise<string | null>；同一页面只探测一次（Image 探测，结果缓存）
- *   PyQuestArt.onBaseMap(fn)         底图 URL 可用时回调一次 fn(url)，返回取消函数
- *   PyQuestArt.applyBaseTexture()    若 URL 已就绪且 window.PyQuestMap3D.setBaseTexture 存在则调用之
- *   挂载：本文件在 hooks.after('showMap') 里懒探测底图并交给渲染器（#50 未落地时静默）。
- *   底图缺失：loadBaseMap() 解析为 null，SVG 大陆（PyQuestMap.buildContinentSvg）照常渲染。
+ * 大陆底图已退出：3D 大陆是高度图地形（map3d.js），SVG 降级是程序化矢量浮雕（map.js buildContinentSvg），
+ *   手绘底图 continent.webp 与 #52 的 baseMapUrl / loadBaseMap / onBaseMap / applyBaseTexture 一并删除——
+ *   进入地图不再下载 1.4 MB 的死资产。
  *
  * 图标 v2（#77，GDD §14：统一左上光源与浮雕——2px 墨线 #1f1a17 圆角接合 + 2–3 平涂 + 右下暗部 + 左上高光，viewBox 24）
  *   PyQuestArt.icon(name, extraClass?) → SVGSVGElement（class 含 pq-icon、data-pq-icon=<name>、aria-hidden；只用 DOM API，无 innerHTML）
@@ -481,55 +477,6 @@
   }
 
   /* ============================================================
-   * 大陆底图：懒探测（只在进入地图时），缺失即兜底
-   * ============================================================ */
-
-  var baseMap = { url: null, promise: null, listeners: [] };
-
-  function loadBaseMap() {
-    if (!baseMap.promise) {
-      var url = assetUrl("map/continent.webp");
-      baseMap.promise = new Promise(function (resolve) {
-        var img = new Image();
-        img.onload = function () {
-          baseMap.url = url;
-          baseMap.listeners.splice(0).forEach(function (fn) { safe(fn, url); });
-          resolve(url);
-        };
-        img.onerror = function () { resolve(null); }; // 底图缺失：SVG 大陆照常渲染
-        img.src = url;
-      });
-    }
-    return baseMap.promise;
-  }
-
-  function onBaseMap(fn) {
-    if (baseMap.url) { safe(fn, baseMap.url); return function () {}; }
-    baseMap.listeners.push(fn);
-    return function () {
-      var i = baseMap.listeners.indexOf(fn);
-      if (i >= 0) baseMap.listeners.splice(i, 1);
-    };
-  }
-
-  function applyBaseTexture() {
-    var renderer = window.PyQuestMap3D;
-    if (baseMap.url && renderer && typeof renderer.setBaseTexture === "function") {
-      try { renderer.setBaseTexture(baseMap.url); } catch (error) { console.error("[pyquest] setBaseTexture", error); }
-    }
-  }
-
-  function safe(fn, arg) {
-    try { fn(arg); } catch (error) { console.error("[pyquest] onBaseMap", error); }
-  }
-
-  // 进入地图才探测底图：首次解析后交给渲染器；之后每次进入地图再交一次（渲染器实例可能随屏幕重建）
-  Core.hooks.after("showMap", function () {
-    if (baseMap.url) { applyBaseTexture(); return; }
-    loadBaseMap().then(applyBaseTexture);
-  });
-
-  /* ============================================================
    * 界面壳：标题栏线稿占位 → 贴纸图标（幂等）
    * ============================================================ */
 
@@ -560,11 +507,6 @@
     skinMeta: skinMeta,
     skinSvg: skinSvg,
     skinUrl: skinUrl,
-
-    get baseMapUrl() { return baseMap.url; },
-    loadBaseMap: loadBaseMap,
-    onBaseMap: onBaseMap,
-    applyBaseTexture: applyBaseTexture,
 
     decorateTitlebar: decorateTitlebar,
   };

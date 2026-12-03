@@ -287,8 +287,11 @@
 
     /* ---------- 状态机：第 n 步的画面是 n 的纯函数（阶段 / 令牌 / 控制台 / 说明 / 对比） ---------- */
 
+    // 动效减弱统一问 PyQuestMotion.reduced()（与 Game#applyMotion 同一口径：系统偏好或用户开关，无档案时看开局前的
+    // 临时设置 guestSettings——原先各演示私有的副本漏了这一半）；motion.js 缺席时退回系统偏好
     function reduced() {
-      try { return ctx.game && ctx.game.state ? Core.isReducedMotion(ctx.game.state) : Core.prefersReducedMotion(); }
+      var motion = window.PyQuestMotion;
+      try { return motion && typeof motion.reduced === 'function' ? motion.reduced() : Core.prefersReducedMotion(); }
       catch (error) { return false; }
     }
     function later(fn, ms) { live.timers.push(setTimeout(fn, ms)); }

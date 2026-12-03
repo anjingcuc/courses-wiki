@@ -1,9 +1,9 @@
-"""T13 · 美术资产：2560×4320 手绘大陆底图、「手绘贴纸」风图标、8 款化身皮肤、
-本地子集展示字体，以及底图缺失时的程序化兜底。
+"""T13 · 美术资产：手绘材质 / 云层 / 皮肤 / 本地子集字体（展示字体 + 旁白衬线），以及手绘底图退出后进入地图不再下载死资产。
 
 接缝：对构建后的 site/ 以真实 /courses-wiki/ 前缀在真实浏览器中驱动；
 PyQuestArt 是工单明文公开给 #50（Three.js）/ #53（集市）/ #58（成就）的接口，也算接缝。
-资产体积按 GDD §14：底图 ≤ 1.5 MB、展示字体 ≤ 80 KB（#78 扩展到全部标题与主按钮）、全部资产 ≤ 2.5 MB。
+资产体积按 GDD §14：展示字体 ≤ 80 KB（#78 扩展到全部标题与主按钮）、衬线字体 ≤ 120 KB、全部资产 ≤ 2.5 MB；
+手绘底图 continent.webp（1.4 MB）已随 #69 程序化 SVG 浮雕与真实 3D 地形一起退出。
 """
 
 from __future__ import annotations
@@ -33,25 +33,6 @@ INK = "#1f1a17"  # 图标 v2 墨线（refs/README.md §3；#77 起，原贴纸�
 SKINS = ["default", "jade", "ember", "glacier", "ink", "sunburst", "peach", "void"]
 
 
-def webp_size(path: Path) -> tuple[int, int]:
-    """从 WebP（RIFF/VP8、VP8L 或 VP8X）头部读出像素尺寸——测试环境没有 Pillow。"""
-    data = path.read_bytes()
-    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP", "必须是 WebP 容器"
-    pos = 12
-    while pos + 8 <= len(data):
-        fourcc, size = data[pos : pos + 4], int.from_bytes(data[pos + 4 : pos + 8], "little")
-        chunk = data[pos + 8 : pos + 8 + size]
-        if fourcc == b"VP8X":
-            return 1 + int.from_bytes(chunk[4:7], "little"), 1 + int.from_bytes(chunk[7:10], "little")
-        if fourcc == b"VP8 ":
-            return int.from_bytes(chunk[6:8], "little") & 0x3FFF, int.from_bytes(chunk[8:10], "little") & 0x3FFF
-        if fourcc == b"VP8L":
-            bits = int.from_bytes(chunk[1:5], "little")
-            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
-        pos += 8 + size + (size & 1)
-    raise AssertionError("WebP 缺少图像块")
-
-
 def shipped_assets() -> list[Path]:
     """进入构建产物的美术资产（生成脚本在 scripts/pyquest/，不属于 docs/，不会出现在这里）。"""
     return sorted(p for p in SITE_ASSETS.rglob("*") if p.is_file() and "tools" not in p.relative_to(SITE_ASSETS).parts)
@@ -65,7 +46,8 @@ def open_game(page: Page, pyquest_url: str) -> None:
 
 def start_game(page: Page, pyquest_url: str) -> None:
     open_game(page, pyquest_url)
-    page.get_by_role("button", name="开始游戏", exact=True).click()
+    # 新档案是「开始游戏」，同源已有档案（另一页开过局）则是「继续游戏」
+    page.get_by_role("button", name=re.compile(r"^(开始|继续)游戏$")).click()
     expect(page.get_by_role("region", name="地图", exact=True)).to_be_visible()
     expect(page.locator(f"{GAME} [data-pq-avatar]")).to_be_attached()
 
@@ -85,17 +67,19 @@ def archive_with_skin(skin: str) -> dict:
 
 
 def test_assets_ship_within_budget() -> None:
-    """底图 / 皮肤 / 字体进入构建产物：底图 2560×4320 且 ≤ 1.5 MB，字体（若有）≤ 40 KB，全部资产 ≤ 2.5 MB。"""
-    base_map = SITE_ASSETS / "map" / "continent.webp"
-    assert base_map.is_file(), "缺少大陆底图 site/pyquest/assets/map/continent.webp"
-    assert webp_size(base_map) == (2560, 4320), "底图像素坐标即世界坐标（PyQuestCampaign.WORLD）"
-    assert base_map.stat().st_size <= 1_500_000, "底图 ≤ 1.5 MB"
+    """皮肤 / 字体 / 材质 / 云层进入构建产物：展示字体 ≤ 80 KB、旁白衬线字体 ≤ 120 KB，全部资产 ≤ 2.5 MB；
+    手绘底图 continent.webp 与 map/ 目录不得再出现在产物里（死资产，#69 起 SVG 降级是程序化矢量浮雕）。"""
+    assert not (SITE_ASSETS / "map").exists(), "手绘底图目录 site/pyquest/assets/map/ 不得再随构建发布"
 
     font = SITE_ASSETS / "fonts" / "pq-display.woff2"
     if font.is_file():
         assert font.read_bytes()[:4] == b"wOF2", "必须是 WOFF2"
         # #78 把展示字体扩展到全部屏幕标题 + 主按钮文案：预算 80 KB（原 40 KB 只够 40 个标题字）
-        assert font.stat().st_size <= 80_000, "字体子集 ≤ 80 KB"
+        assert font.stat().st_size <= 80_000, "展示字体子集 ≤ 80 KB"
+    serif = SITE_ASSETS / "fonts" / "pq-serif.woff2"
+    if serif.is_file():
+        assert serif.read_bytes()[:4] == b"wOF2", "必须是 WOFF2"
+        assert serif.stat().st_size <= 120_000, "旁白衬线字体子集 ≤ 120 KB"
 
     for skin in SKINS:
         assert (SITE_ASSETS / "skins" / f"{skin}.svg").is_file(), f"缺少皮肤 {skin}.svg"
@@ -202,56 +186,45 @@ def page_wait_avatar(page: Page) -> None:
     expect(page.locator(f"{GAME} [data-pq-avatar] svg")).to_have_count(1)
 
 
-# ---------------------------------------------------------------- 底图接入与兜底
+# ---------------------------------------------------------------- 手绘底图退出：不再下载死资产
+
+# WebGL 关闭：HTMLCanvasElement.getContext 对 webgl* 一律返回 null（走 SVG 路径；与 test_11 同一口径）
+NO_WEBGL = """
+(() => {
+  const orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+    if (typeof type === "string" && /^webgl/i.test(type)) return null;
+    return orig.call(this, type, ...args);
+  };
+})();
+"""
 
 
-def test_base_map_is_probed_and_handed_to_the_3d_renderer(pyquest_page: Page, pyquest_url: str) -> None:
-    """PyQuestArt.baseMapUrl 在底图存在时解析为资源 URL；游戏开始与每次进入地图都把它交给
-    PyQuestMap3D.setBaseTexture。#65 起 3D 大陆是高度图地形，setBaseTexture 是文档化的兼容垫片：
-    真实渲染器上递交照常发生（给公开接口包一层记录器观察），渲染器照常挂起，但不换任何贴图——
-    state().baseTexture 恒为 'terrain'，垫片 resolve false。"""
-    open_game(pyquest_page, pyquest_url)
-    pyquest_page.evaluate(
-        """() => { window.__pqTextures = []; const real = PyQuestMap3D.setBaseTexture;
-            PyQuestMap3D.setBaseTexture = function (url) { window.__pqTextures.push(url); return real.call(this, url).then((ok) => { window.__pqTextureResults = (window.__pqTextureResults || []).concat(ok); return ok; }); }; }"""
-    )
-    pyquest_page.get_by_role("button", name="开始游戏", exact=True).click()
-    pyquest_page.wait_for_function("window.__pqTextures && window.__pqTextures.length >= 1 && PyQuestMap3D.active === true && PyQuestMap3D.state().baseTexture === 'terrain'")
-    url = pyquest_page.evaluate("window.__pqTextures[0]")
-    assert "/pyquest/assets/map/continent.webp" in url
-    assert pyquest_page.evaluate("PyQuestArt.baseMapUrl") == url
-    assert pyquest_page.evaluate("window.__pqTextureResults") == [False], "垫片不做任何事：resolve false"
+def test_entering_the_map_downloads_no_base_map_and_art_exposes_no_base_map_api(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
+    """手绘底图 continent.webp（1.4 MB）随 #69 程序化 SVG 浮雕一起退出：进图（WebGL 与 SVG 两种地图）都不再请求它；
+    PyQuestArt 没有 baseMapUrl / loadBaseMap / onBaseMap / applyBaseTexture，PyQuestMap3D 没有 setBaseTexture；
+    SVG 大陆照常渲染、节点可点开面板、控制台干净。"""
+    page = pyquest_page
+    open_game(page, pyquest_url)
+    for name in ("baseMapUrl", "loadBaseMap", "onBaseMap", "applyBaseTexture"):
+        assert page.evaluate(f"typeof PyQuestArt.{name}") == "undefined", f"PyQuestArt.{name} 已随底图删除"
+    assert page.evaluate("typeof PyQuestMap3D.setBaseTexture") == "undefined" and page.evaluate("typeof PyQuestMap3D.resetBaseTexture") == "undefined"
+    start_game(page, pyquest_url)
+    page.wait_for_function("PyQuestMap3D.active === true")
+    page.wait_for_timeout(800)
+    assert [u for u in network_log if "continent.webp" in u or "/pyquest/assets/map/" in u] == [], "进图不得再下载手绘底图"
+    page.get_by_role("button", name="返回主菜单", exact=True).click()
+    page.get_by_role("button", name="继续游戏", exact=True).click()
+    page.wait_for_function("PyQuestMap3D.active === true")
+    assert [u for u in network_log if "continent.webp" in u] == [], "再次进图同样不下载"
 
-    # 再次进入地图：渲染器重建，hooks.after('showMap') 再交一次，仍是地形、仍不换图
-    pyquest_page.get_by_role("button", name="返回主菜单", exact=True).click()
-    pyquest_page.get_by_role("button", name="继续游戏", exact=True).click()
-    expect(pyquest_page.get_by_role("region", name="地图", exact=True)).to_be_visible()
-    pyquest_page.wait_for_function("PyQuestMap3D.active === true && PyQuestMap3D.state().baseTexture === 'terrain'")
-    count = pyquest_page.evaluate("window.__pqTextures.length")
-    assert count >= 2, "进入地图时应把底图 URL 再交给渲染器"
-
-
-def test_map_still_renders_when_base_map_is_missing(pyquest_page: Page, pyquest_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """底图被删走：baseMapUrl 为 null、不向渲染器递交任何 URL，但 SVG 大陆照常渲染、节点可点开面板、控制台干净。"""
-    base_map = SITE_ASSETS / "map" / "continent.webp"
-    hidden = base_map.with_name("continent.webp.hidden")
-    base_map.rename(hidden)
-    try:
-        pyquest_page.add_init_script(
-            "window.__pqFakeRenderer = { setBaseTexture(url) { (window.__pqTextures = window.__pqTextures || []).push(url); } };"
-            "window.PyQuestMap3D = window.__pqFakeRenderer;"
-        )
-        start_game(pyquest_page, pyquest_url)
-        expect(pyquest_page.locator(f"{GAME} .pq-map__continent")).to_have_count(1)
-        expect(pyquest_page.locator(f"{GAME} .pq-node")).to_have_count(16)
-        assert pyquest_page.evaluate("PyQuestArt.loadBaseMap().then((url) => url === null)"), "底图缺失时 baseMapUrl 解析为 null"
-        assert pyquest_page.evaluate("PyQuestArt.baseMapUrl") is None
-        assert pyquest_page.evaluate("(window.__pqTextures || []).length") == 0, "不得把缺失底图的 URL 交给渲染器"
-
-        pyquest_page.locator(f"{GAME} .pq-node[data-pq-level='w01']").click()
-        expect(pyquest_page.locator(f"{GAME} [data-pq-level-panel='w01']")).to_be_visible()
-    finally:
-        hidden.rename(base_map)
+    svg_page = page.context.new_page()
+    svg_page.add_init_script(NO_WEBGL)
+    start_game(svg_page, pyquest_url)  # 同源已有档案（第一页开的局）：按钮是「继续游戏」
+    expect(svg_page.locator(f"{GAME} .pq-map__continent")).to_have_count(1)
+    svg_page.locator(f"{GAME} .pq-node[data-pq-level='w01']").click()
+    expect(svg_page.locator(f"{GAME} [data-pq-level-panel='w01']")).to_be_visible()
+    svg_page.close()
 
 
 # ---------------------------------------------------------------- 展示字体

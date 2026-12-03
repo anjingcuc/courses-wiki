@@ -73,7 +73,7 @@
   inset: 0 auto 0 0;
   width: 0;
   background: linear-gradient(90deg, var(--pq-accent), color-mix(in srgb, var(--pq-accent) 70%, var(--pq-white)));
-  transition: width 0.35s ease;
+  transition: width var(--pq-dur-screen) ease;
 }
 /* 进度文字坐在自己的羊皮纸小牌上：不论进度条填到哪种地区色，墨字对比都不变 */
 .pq-journey__progress-text {
@@ -147,7 +147,7 @@
   border: 1.5px solid var(--pq-gold-line);
   background: color-mix(in srgb, var(--pq-white) 58%, transparent);
   box-shadow: 0 10px 28px color-mix(in srgb, var(--pq-ink) 12%, transparent);
-  animation: pq-beat-in 0.35s ease-out both;
+  animation: pq-beat-in var(--pq-dur-screen) ease-out both;
 }
 /* 节拍卡是羊皮纸面（chrome.css）；键盘焦点环来自 base.css 的 .pq-root :focus-visible（3px 金环） */
 @keyframes pq-beat-in {
@@ -301,7 +301,7 @@
   line-height: 1.5;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+  transition: transform var(--pq-dur-press) ease, box-shadow var(--pq-dur-press) ease, background var(--pq-dur-press) ease;
 }
 .pq-beat__opt:hover:not([disabled]) {
   background: var(--pq-white);
@@ -497,7 +497,7 @@
   border: 1.5px solid var(--pq-accent);
   background: color-mix(in srgb, var(--pq-accent) 14%, var(--pq-white));
   text-align: center;
-  animation: pq-beat-in 0.35s ease-out both;
+  animation: pq-beat-in var(--pq-dur-screen) ease-out both;
 }
 .pq-root p.pq-journey__completion-title {
   font-size: 22px;

@@ -41,6 +41,28 @@ DURATIONS = {
 }
 EASINGS = ("--pq-ease-out", "--pq-ease-in-out", "--pq-ease-spring")
 GOLD = "rgb(242, 195, 61)"  # base.css --pq-gold-bright（焦点环）
+JS_DIR = Path(__file__).resolve().parents[2] / "docs" / "javascripts" / "pyquest"
+
+
+def test_native_demos_ask_PyQuestMotion_whether_motion_is_reduced() -> None:
+    """接缝（源码）：原生演示不再各自抄一份「动效减弱」判断（私有的 ctx.game.state ? isReducedMotion : prefersReducedMotion
+    漏了开局前临时设置 guestSettings 那一半），一律问 PyQuestMotion.reduced()——与 Game#applyMotion 同一口径。
+    motion.js 只做缺席兜底。"""
+    users = [p for p in JS_DIR.glob("native-*.js") if "reduced()" in p.read_text(encoding="utf-8")]
+    assert len(users) >= 3, users  # interpreter / objects / rag（base64 只靠样式表的动效减弱规则）
+    for path in users:
+        text = path.read_text(encoding="utf-8")
+        assert "isReducedMotion(ctx.game.state)" not in text, f"{path.name} 仍有私有的动效减弱判断"
+        assert "PyQuestMotion" in text and ".reduced()" in text, f"{path.name} 应通过 PyQuestMotion.reduced() 判断"
+
+
+def test_map3d_loadThree_is_the_only_three_loader() -> None:
+    """接缝（源码）：站点唯一一份 three.min.js 的加载只在 map3d.js 里（模块级 Promise）；原生对象空间演示复用
+    PyQuestMap3D.loadThree，不再自带一套 <script> 注入兜底。"""
+    loaders = [p.name for p in JS_DIR.glob("*.js") if 'three.min.js"' in p.read_text(encoding="utf-8") and "var THREE_URL" in p.read_text(encoding="utf-8")]
+    assert loaders == ["map3d.js"], loaders
+    objects = (JS_DIR / "native-objects.js").read_text(encoding="utf-8")
+    assert "loadThree()" in objects and "createElement(\"script\")" not in objects
 FIRST_TRIAL_THREE_STARS = 200  # test_09：首次试炼 70 + 首达 2 星 30 + 首达 3 星 60 + 首次完美 40
 
 

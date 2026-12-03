@@ -21,7 +21,7 @@
   var jsRoot = me ? new URL("./", me.src).href : "";          // .../javascripts/
   var siteRoot = jsRoot ? new URL("../", jsRoot).href : "";   // 站点根（含子路径）
 
-  var VER = "22"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增（#84 收口：21 → 22）
+  var VER = "23"; // 改动 docs/javascripts/pyquest/ 或 stylesheets/pyquest/ 下任何文件后递增（#84 收口：21 → 22；t37 复审修复：22 → 23）
 
   /* 有序样式表：后出现的可以覆盖先出现的 */
   var STYLES = [

@@ -8,10 +8,11 @@
  *   PyQuestCampaign.WORLD = 2560×4320（原点左上，启程营地在左下、凯旋门在右上）。
  *   视口 view = { x, y, scale }：(x, y) 是舞台左上角对应的大陆坐标，
  *   scale = 舞台像素 / 大陆像素（细节 1、总览 min(舞台宽/2560, 舞台高/4320)）。
- *   舞台坐标 = ((世界 x − view.x) × scale, (世界 y − view.y) × scale)。
- *   节点用 campaign 的 level.coordinate 投影定位； continent SVG 与节点共用同一坐标，
- *   Three.js 半边（#50）用 PyQuestMap.buildContinentSvg(document).outerHTML →
- *   <img> → canvas → CanvasTexture 即可得到同一张底图（2560×4320）。
+ *   舞台坐标 = ((世界 x − view.x) × scale, (世界 y − view.y) × scale)——SVG 模式下节点就按这个仿射公式定位。
+ *   WebGL 模式（PyQuestMap3D.active，map3d.js 真实透视相机）：节点 / 化身的舞台像素改取
+ *   PyQuestMap3D.project(PyQuestMap3D.anchorAt(wx, wy))（脚下点 = 地形上出现在该大陆坐标处的表面点，近大远小），
+ *   每次视口变化与 PyQuestMap3D 的每一帧（Map.syncNodes，俯角缓动 / 指针视差）都重摆；data-pq-view 不变：
+ *   仍是地面平面的卷动 / 缩放契约，视图中心 = 相机焦点。
  *   当前视口写在 section.pq-map[data-pq-view="x,y,scale"]。
  *   SVG 浮雕降级（#69，WebGL 不可用 / 动效减弱时玩家看到的就是这张图）：buildContinentSvg 画羊皮纸浮雕——
  *   分层 g[data-pq-relief=sea|land|cliff|hills|forest|river|road|props|vignette]，地区地标 g[data-pq-prop=<region>]，
@@ -33,8 +34,11 @@
  *                                         四态类 is-locked / is-available / is-cleared / is-mastered 驱动 rim / face 配色（map.css）。
  *   PyQuestMap.frontier(state)           第一个未通关（attempts === 0）的关卡；全部通关则为 W16
  *   PyQuestMap.view(game)                当前视口或 null
- *   PyQuestMap.focusLevel(game, id, { instant })  把视口平移到某关（试炼结束回地图时用）
+ *   PyQuestMap.focusLevel(game, id, { instant, duration, onDone })  把视口平移到某关（试炼结束回地图时用；
+ *                                         缺省 600 ms 飞行，instant 瞬时落位；onDone 在自然落定后调用一次）
+ *   PyQuestMap.syncNodes(game)           PyQuestMap3D 每帧调用：WebGL 模式下节点按透视投影重摆
  *   PyQuestMap.refresh(game)             档案变化后重算节点四态 / 星级 / 化身
+ *   点击已解锁节点（GDD §6）：镜头先飞到该关（1.2 s），落定后面板才打开；已在该关上 / 动效减弱则直接开。
  *
  * 关卡面板
  *   PyQuestMap.openLevelPanel(game, id) → 上下文对象或 null（锁定关不开面板）
@@ -146,6 +150,7 @@
    * 浮雕风构件（#69 · GDD §6「SVG 浮雕降级」）
    * 每件 2–3 色阶 + 墨线 + 接触阴影；受光面在西南（左）、背光面在东北（右）。
    * 不用逐元素 SVG 滤镜：低端机上每个滤镜都是一张离屏缓冲，阴影与高光都直接画出来。
+   * t37 轻打磨：建筑 / 地标再加一道投向东北的投影（castShadow），林子整簇垫一团地面阴影，丘陵的受光 / 背光面各再压一档。
    * ============================================================ */
 
   // shape()：带墨线描边的平涂图形（fill 为 "none" 即纯线稿）；flat()：无描边的平涂（可带透明度）
@@ -211,8 +216,13 @@
   }
 
   // 接触阴影：贴地的扁椭圆（低透明度墨色），略向右下偏移
-  function contactShadow(parent, rx, ry, dx, dy) {
-    return mark(flat(parent, "ellipse", { cx: dx || 0, cy: dy || 0, rx: fmt(rx), ry: fmt(ry) }, INK, 0.2), "shadow");
+  function contactShadow(parent, rx, ry, dx, dy, opacity) {
+    return mark(flat(parent, "ellipse", { cx: dx || 0, cy: dy || 0, rx: fmt(rx), ry: fmt(ry) }, INK, opacity === undefined ? 0.2 : opacity), "shadow");
+  }
+  // 投影（t37 轻打磨）：浮雕的光从西南来（受光面在左、背光面在右），高 h 的物件沿东北方向再投一道更长更淡的影子——
+  // 与 3D 场景里平行光（西偏南）把影子拉向画面右上同一方向；比接触阴影淡，只让建筑 / 地标「坐」在地上
+  function castShadow(parent, rx, ry, h) {
+    return mark(flat(parent, "ellipse", { cx: fmt(h * 0.42), cy: fmt(-h * 0.2), rx: fmt(rx * 0.85 + h * 0.3), ry: fmt(ry * 0.85) }, INK, 0.13), "shadow", "cast");
   }
 
   // 炊烟：三缕由 CSS 动画上升淡出；静态时（<img> 栅格化 / 动效减弱）透明
@@ -258,8 +268,12 @@
     // 脊线从山顶弯向右下：左下（西南）是宽的受光面，右上（东北）是窄的背光面
     var ex = fmt(rx * 0.96), ey = fmt(ry * 0.96), px = fmt(ex * 0.6), py = fmt(ey * 0.8), cx = fmt(rx * 0.5), cy = fmt(-ry * 0.25);
     var ridge = " Q" + cx + " " + cy + " 0 " + (-ey) + " Z";
-    mark(shape(g, "path", { d: "M0 " + (-ey) + " A" + ex + " " + ey + " 0 1 0 " + px + " " + py + ridge }, tone.lit, 0), "face", "lit");
-    mark(shape(g, "path", { d: "M0 " + (-ey) + " A" + ex + " " + ey + " 0 0 1 " + px + " " + py + ridge }, tone.shade, 0), "face", "shade");
+    var litD = "M0 " + (-ey) + " A" + ex + " " + ey + " 0 1 0 " + px + " " + py + ridge, shadeD = "M0 " + (-ey) + " A" + ex + " " + ey + " 0 0 1 " + px + " " + py + ridge;
+    mark(shape(g, "path", { d: litD }, tone.lit, 0), "face", "lit");
+    mark(shape(g, "path", { d: shadeD }, tone.shade, 0), "face", "shade");
+    // 明暗再压一档（t37 轻打磨）：受光面提亮、背光面压暗，起伏在总览里也读得出
+    flat(g, "path", { d: litD }, "#ffffff", 0.12);
+    flat(g, "path", { d: shadeD }, INK, 0.1);
     var lines = pen();
     lines.add("M0 " + (-ey) + " Q" + cx + " " + cy + " " + px + " " + py); // 脊线
     lines.add("M" + fmt(-rx * 0.42) + " " + fmt(-ry * 0.5) + " Q" + fmt(-rx * 0.78) + " 0 " + fmt(-rx * 0.42) + " " + fmt(ry * 0.5)); // 等高线
@@ -363,6 +377,7 @@
   function tent(parent, x, y, s) {
     var g = group(parent, x, y, s);
     contactShadow(g, 92, 16, 6, 4);
+    castShadow(g, 92, 16, 92);
     shape(g, "path", { d: "M0 -92 L74 0 L22 0 Z" }, TONE.plasterShade);
     shape(g, "path", { d: "M-74 0 L0 -92 L22 0 Z" }, TONE.plaster);
     shape(g, "path", { d: "M-2 0 L-12 -50 L10 -52 L22 0 Z" }, INK, 2);
@@ -400,6 +415,7 @@
     var g = group(parent, x, y, s);
     roofLit = roofLit || TONE.roofLit; roofDark = roofDark || TONE.roofDark;
     contactShadow(g, 84, 16, 8, 4);
+    castShadow(g, 84, 16, 108);
     shape(g, "rect", { x: 30, y: -56, width: 46, height: 58 }, TONE.plasterShade, 3);
     shape(g, "rect", { x: -70, y: -56, width: 100, height: 58 }, TONE.plaster, 3);
     shape(g, "path", { d: "M-82 -56 L-20 -108 L40 -56 Z" }, roofLit, 3);
@@ -423,6 +439,7 @@
   function castle(parent, x, y, s) {
     var g = group(parent, x, y, s);
     contactShadow(g, 230, 26, 10, 6);
+    castShadow(g, 230, 26, 200);
     shape(g, "rect", { x: -120, y: -92, width: 240, height: 92 }, TONE.plasterShade, 3);
     flat(g, "rect", { x: -118, y: -90, width: 168, height: 88 }, TONE.plaster);
     for (var cx = -120; cx < 120; cx += 36) {
@@ -444,6 +461,7 @@
   function lighthouse(parent, x, y, s) {
     var g = group(parent, x, y, s);
     contactShadow(g, 44, 10, 4, 3);
+    castShadow(g, 44, 10, 150);
     flat(svgEl("g", { class: "pq-relief__beam" }, g), "path", { d: "M0 -138 L260 -190 L260 -88 Z" }, "#ffe9a0", 0.55);
     var xw = function (yy) { return 28 + 0.0806 * yy; }; // 塔身在高度 yy 处的半宽（上窄下宽）
     var band = function (y1, y2) {
@@ -501,6 +519,7 @@
   function gate(parent, x, y, s) {
     var g = group(parent, x, y, s);
     contactShadow(g, 70, 12, 4, 4);
+    castShadow(g, 70, 12, 148);
     shape(g, "path", { d: "M-64 0 L-64 -84 A64 64 0 0 1 64 -84 L64 0 L36 0 L36 -70 A36 36 0 0 0 -36 -70 L-36 0 Z" }, TONE.iron, 3);
     flat(g, "path", { d: "M-64 0 L-64 -84 A64 64 0 0 1 0 -148 L0 -106 A36 36 0 0 0 -36 -70 L-36 0 Z" }, TONE.ironLit);
     flat(g, "path", { d: "M64 0 L64 -84 A64 64 0 0 0 0 -148 L0 -106 A36 36 0 0 1 36 -70 L36 0 Z" }, TONE.ironDark);
@@ -510,6 +529,7 @@
   function watchtower(parent, x, y, s) {
     var g = group(parent, x, y, s);
     contactShadow(g, 44, 10, 4, 3);
+    castShadow(g, 44, 10, 196);
     shape(g, "path", { d: "M-36 0 L-28 -124 L28 -124 L36 0 Z" }, TONE.ironDark, 3);
     flat(g, "path", { d: "M-36 0 L-28 -124 L0 -124 L0 0 Z" }, TONE.ironLit);
     flat(g, "path", { d: "M0 0 L0 -124 L10 -124 L14 0 Z" }, TONE.iron, 0.9);
@@ -524,6 +544,7 @@
   function spireTower(parent, x, y, s) {
     var g = group(parent, x, y, s);
     contactShadow(g, 56, 12, 6, 4);
+    castShadow(g, 56, 12, 300);
     shape(g, "path", { d: "M-46 0 L-32 -196 L32 -196 L46 0 Z" }, TONE.tealDark, 3);
     flat(g, "path", { d: "M-46 0 L-32 -196 L-4 -196 L-8 0 Z" }, TONE.tealLit);
     flat(g, "path", { d: "M-8 0 L-4 -196 L14 -196 L18 0 Z" }, TONE.teal, 0.95);
@@ -553,6 +574,7 @@
   function cave(parent, x, y, s) {
     var g = group(parent, x, y, s);
     contactShadow(g, 100, 16, 6, 4);
+    castShadow(g, 100, 16, 124);
     shape(g, "path", { d: "M-96 0 L-76 -92 L-22 -124 L44 -104 L86 -30 L96 0 Z" }, TONE.rockShade, 3);
     flat(g, "path", { d: "M-96 0 L-76 -92 L-22 -124 L-4 -118 L-10 0 Z" }, TONE.rockLit);
     flat(g, "path", { d: "M-10 0 L-4 -118 L30 -110 L40 0 Z" }, TONE.rockMid, 0.9);
@@ -579,6 +601,7 @@
   function triumphArch(parent, x, y, s) {
     var g = group(parent, x, y, s);
     contactShadow(g, 120, 16, 8, 4);
+    castShadow(g, 120, 16, 182);
     shape(g, "path", { d: "M-104 0 L-104 -156 L104 -156 L104 0 L54 0 L54 -84 A54 54 0 0 0 -54 -84 L-54 0 Z" }, TONE.goldDark, 3);
     flat(g, "path", { d: "M-104 0 L-104 -156 L0 -156 L0 -138 A54 54 0 0 0 -54 -84 L-54 0 Z" }, TONE.goldLit);
     shape(g, "rect", { x: -116, y: -182, width: 232, height: 28, rx: 3 }, TONE.gold, 3);
@@ -805,7 +828,7 @@
     // 整片丘陵 / 整片林子的接触阴影各合成一条路径垫在最下面：阴影落在地上，本来就该被前面的树压住
     var hillShadows = pen();
     placed.forEach(function (h) { hillShadows.ellipse(h.x + h.rx * 0.1, h.y + h.ry * 0.3, h.rx * 0.98, h.ry * 0.9); });
-    mark(hillShadows.draw(hillsGroup, INK, 0, 0.2), "shadow", "hills");
+    mark(hillShadows.draw(hillsGroup, INK, 0, 0.24), "shadow", "hills");
     placed.forEach(function (h) { hill(hillsGroup, h.x, h.y, h.rx, h.ry, h.tone, rnd); });
 
     // 森林：成簇的树冠，簇内按 y 排序让前排压住后排
@@ -831,6 +854,10 @@
       }
     });
     trees.sort(function (a, b) { return a.y - b.y; });
+    // 整簇林子先垫一团更淡的地面阴影（簇的投影，略向东北偏）：树各自的小接触阴影之外，林子整体也坐在地上
+    var clusterShadows = pen();
+    clusters.forEach(function (c) { clusterShadows.ellipse(c.x + c.r * 0.18, c.y - c.r * 0.08, c.r * 1.12, c.r * 0.72); });
+    mark(clusterShadows.draw(forest, INK, 0, 0.1), "shadow", "clusters");
     var treeShadows = pen();
     trees.forEach(function (t) {
       var k = (t.kind === "dead" ? 0.75 : t.kind === "pine" ? 0.9 : 1) * t.s;
@@ -1214,7 +1241,10 @@
   };
 
   MapView.prototype.overviewTarget = function () {
-    return this.clampView({ x: 0, y: 0, scale: this.overviewScale() });
+    var base = this.clampView({ x: 0, y: 0, scale: this.overviewScale() });
+    // WebGL（真实透视）下近端放大、远端压缩，仿射总览的南端会出画：由渲染器把焦点平移到整块大陆（含节点徽章）都在舞台内
+    var m3d = window.PyQuestMap3D;
+    return m3d && m3d.active && typeof m3d.fitOverview === "function" ? m3d.fitOverview(base) : base;
   };
 
   MapView.prototype.layout = function () {
@@ -1226,21 +1256,44 @@
     this.applyView();
   };
 
+  // 大陆坐标 → 节点叠层的舞台像素。WebGL 场景挂着时取透视相机的投影（PyQuestMap3D.project(anchorAt)：脚下点 = 地形上
+  // 出现在该大陆坐标处的表面点，近大远小由相机决定）；否则回地面平面的仿射公式 ((wx − x)·scale, (wy − y)·scale)——
+  // data-pq-view 两种模式共用，视图中心都是焦点
+  MapView.prototype.stagePoint = function (wx, wy) {
+    var m3d = window.PyQuestMap3D;
+    if (m3d && m3d.active && typeof m3d.project === "function") {
+      var p = m3d.project(m3d.anchorAt(wx, wy));
+      if (p) return p;
+    }
+    var v = this.view;
+    return { x: (wx - v.x) * v.scale, y: (wy - v.y) * v.scale };
+  };
+
+  // 节点坐标是「脚下的点」：细节模式卡片悬在点上方 44px，化身站在点上；远景两者都收成徽章
+  MapView.prototype.positionNodes = function () {
+    var v = this.view, self = this, far = v.scale < FAR_SCALE;
+    var nodeShift = far ? " translate(-50%,-50%)" : " translate(-50%,calc(-100% - 44px))";
+    Campaign.LEVELS.forEach(function (level) {
+      var p = self.stagePoint(level.coordinate[0], level.coordinate[1]);
+      self.nodes[level.id].style.transform = "translate(" + p.x.toFixed(2) + "px," + p.y.toFixed(2) + "px)" + nodeShift;
+    });
+    if (this.avatarLevel) {
+      var c = Campaign.levelById(this.avatarLevel).coordinate, a = this.stagePoint(c[0], c[1]);
+      this.avatar.style.transform = "translate(" + a.x.toFixed(2) + "px," + (a.y + (far ? 58 : 30)).toFixed(2) + "px) translate(-50%,-100%)";
+    }
+  };
+
+  // PyQuestMap3D 每帧相机落定后调用（俯角缓动 / 指针视差不经过视口动画）：节点与化身按当前透视重新摆一次
+  MapView.prototype.syncNodes = function () {
+    if (!this.section.isConnected) return;
+    this.positionNodes();
+  };
+
   MapView.prototype.applyView = function () {
     var v = this.view, s = v.scale;
     var far = s < FAR_SCALE;
     this.worldEl.style.transform = "translate(" + (-v.x * s) + "px," + (-v.y * s) + "px) scale(" + s + ")";
-    var self = this;
-    // 节点坐标是「脚下的点」：细节模式卡片悬在点上方 44px，化身站在点上；远景两者都收成徽章
-    var nodeShift = far ? " translate(-50%,-50%)" : " translate(-50%,calc(-100% - 44px))";
-    Campaign.LEVELS.forEach(function (level) {
-      var btn = self.nodes[level.id];
-      btn.style.transform = "translate(" + ((level.coordinate[0] - v.x) * s) + "px," + ((level.coordinate[1] - v.y) * s) + "px)" + nodeShift;
-    });
-    if (this.avatarLevel) {
-      var c = Campaign.levelById(this.avatarLevel).coordinate;
-      this.avatar.style.transform = "translate(" + ((c[0] - v.x) * s) + "px," + ((c[1] - v.y) * s + (far ? 58 : 30)) + "px) translate(-50%,-100%)";
-    }
+    this.positionNodes();
     this.section.classList.toggle("is-far", far);
     this.section.setAttribute("data-pq-view", fmt(v.x) + "," + fmt(v.y) + "," + fmt(s * 1000) / 1000);
     this.resetScroll();
@@ -1258,30 +1311,39 @@
     this.section.classList.toggle("is-overview", on);
   };
 
-  // 取消进行中的视口动画（拖拽 / 滚轮 / 新动画 / 销毁前调用）
+  // 取消进行中的视口动画（拖拽 / 滚轮 / 新动画 / 销毁前调用）；被取消的动画不再触发它的 onDone
   MapView.prototype.cancelAnim = function () {
     cancelAnimationFrame(this.anim);
     this.anim = 0;
     this.target = null;
+    this.onDone = null;
     this.section.removeAttribute("data-pq-anim");
   };
 
-  MapView.prototype.animateTo = function (target, duration) {
+  // onDone：动画自然落定后调用一次（被新动画 / 拖拽 / 销毁取消则不调）；duration 为 0 或动效减弱时立即落位。
+  // free = true：目标与中途各帧都不经 clampView 夹紧（飞向总览时目标是渲染器取好景的透视总览，可能在大陆矩形之外）
+  MapView.prototype.animateTo = function (target, duration, onDone, free) {
     this.cancelAnim();
     var reduced = Core.isReducedMotion(this.game.state);
-    if (!duration || reduced) { this.view = this.clampView(target); this.applyView(); return; }
+    if (!duration || reduced) { this.view = free ? target : this.clampView(target); this.applyView(); if (onDone) onDone(); return; }
     var self = this, from = this.view, start = performance.now();
-    this.target = this.clampView(target); // 进行中动画的目的地：ensureVisible 以它为参照
+    this.target = free ? target : this.clampView(target); // 进行中动画的目的地：ensureVisible 以它为参照
+    this.onDone = onDone || null;
     // data-pq-anim 标记动画进行中：测试与后续工单据此等待镜头落定
     this.section.setAttribute("data-pq-anim", "true");
     var step = function (now) {
       if (!self.section.isConnected) { self.destroy(); return; }
       var t = Math.max(0, Math.min(1, (now - start) / duration)); // 首帧时间戳可能早于 start
       var e = 1 - Math.pow(1 - t, 3); // ease-out cubic
-      self.view = self.clampView({ x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, scale: from.scale + (target.scale - from.scale) * e });
+      var next = { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, scale: from.scale + (target.scale - from.scale) * e };
+      self.view = free ? next : self.clampView(next);
       self.applyView();
       if (t < 1) { self.anim = requestAnimationFrame(step); }
-      else { self.anim = 0; self.target = null; self.section.removeAttribute("data-pq-anim"); }
+      else {
+        self.anim = 0; self.target = null; self.section.removeAttribute("data-pq-anim");
+        var done = self.onDone; self.onDone = null;
+        if (done) done();
+      }
     };
     this.anim = requestAnimationFrame(step);
   };
@@ -1315,6 +1377,8 @@
     this.status.textContent = message;
   };
 
+  // 点击已解锁节点（GDD §6 / Spec a3）：镜头先飞到该关（1.2 s，复用 focusLevel），飞行落定后面板才打开；
+  // 已经停在该关上（或动效减弱：瞬时落位）就直接开面板。飞行被拖拽 / 滚轮 / 新动画 / 切屏打断时不再开面板
   MapView.prototype.activate = function (id) {
     var state = stateOf(this.game.state, id);
     if (state === "locked") {
@@ -1322,9 +1386,18 @@
       this.announce("完成「" + Campaign.weekLabel(prev) + " " + prev.title + "」的试炼后开放");
       return;
     }
-    if (this.overview) { this.setOverview(false); this.animateTo(this.focusTarget(id), 600); }
-    openLevelPanel(this.game, id);
+    var game = this.game, target = this.focusTarget(id), v = this.view;
+    var here = !this.overview && !this.anim && v.scale === target.scale && Math.abs(v.x - target.x) < 0.5 && Math.abs(v.y - target.y) < 0.5;
+    if (Core.isReducedMotion(game.state)) { this.focusLevel(id, { instant: true }); openLevelPanel(game, id); return; }
+    if (here) { openLevelPanel(game, id); return; }
+    this.focusLevel(id, { duration: flyMs(), onDone: function () { if (currentView && currentView.game === game && currentView.section.isConnected) openLevelPanel(game, id); } });
   };
+
+  // 解锁飞行 1.2 s（GDD §14 动效规范的 fly token；motion.js 晚于本文件加载，调用时才读）
+  function flyMs() {
+    var motion = window.PyQuestMotion;
+    return motion && typeof motion.duration === "function" ? motion.duration("fly") : 1200;
+  }
 
   MapView.prototype.toggleOverview = function () {
     if (this.overview) {
@@ -1334,26 +1407,34 @@
       this.announce("已回到前沿 " + Campaign.weekLabel(Campaign.levelById(front)));
     } else {
       this.setOverview(true);
-      this.animateTo(this.overviewTarget(), 700);
+      this.animateTo(this.overviewTarget(), 700, null, true);
       this.announce("总览：整块大陆");
     }
   };
 
+  // options: { instant } 瞬时落位（动效减弱 / 解锁演出）；{ duration } 飞行时长（缺省 600 ms）；{ onDone } 落定回调
   MapView.prototype.focusLevel = function (id, options) {
+    options = options || {};
     this.setOverview(false);
-    this.animateTo(this.focusTarget(id), options && options.instant ? 0 : 600);
+    this.animateTo(this.focusTarget(id), options.instant ? 0 : (options.duration || 600), options.onDone);
   };
 
   MapView.prototype.ensureVisible = function (id) {
     if (this.overview) return;
     this.resetScroll(); // 聚焦可能已让浏览器原生卷动（overflow:clip 不可用时的兜底）：先归零再判断
-    // 平移进行中以目的地为参照，而不是中途的位置：进图动画（总览→前沿）途中是远景，整块大陆都「可见」，
-    // 若按当时的位置判断就不会改道，落定后节点却留在视口外。需要移动时 animateTo 先取消进行中的动画。
-    var v = this.anim && this.target ? this.target : this.view, c = Campaign.levelById(id).coordinate;
-    var margin = 120 / v.scale;
-    if (c[0] < v.x + margin || c[0] > v.x + this.width / v.scale - margin || c[1] < v.y + margin || c[1] > v.y + this.height / v.scale - margin) {
-      this.animateTo(this.focusTarget(id), 450);
+    var c = Campaign.levelById(id).coordinate, m3d = window.PyQuestMap3D, visible;
+    if (m3d && m3d.active && !this.anim && typeof m3d.project === "function") {
+      // WebGL（真实透视）：按脚下点的实际投影判断——近端放大后，仿射坐标在视口内的节点也可能出画。
+      // 边距 = 节点卡片悬在脚下点上方、宽约 140px：左右各留 90px、上方 150px、下方 30px
+      var p = m3d.project(m3d.anchorAt(c[0], c[1]));
+      visible = !!p && p.x >= 90 && p.x <= this.width - 90 && p.y >= 150 && p.y <= this.height - 30;
+    } else {
+      // 平移进行中以目的地为参照，而不是中途的位置：进图动画（总览→前沿）途中是远景，整块大陆都「可见」，
+      // 若按当时的位置判断就不会改道，落定后节点却留在视口外。需要移动时 animateTo 先取消进行中的动画。
+      var v = this.anim && this.target ? this.target : this.view, margin = 120 / v.scale;
+      visible = c[0] >= v.x + margin && c[0] <= v.x + this.width / v.scale - margin && c[1] >= v.y + margin && c[1] <= v.y + this.height / v.scale - margin;
     }
+    if (!visible) this.animateTo(this.focusTarget(id), 450);
   };
 
   MapView.prototype.keydown = function (event) {
@@ -1556,6 +1637,12 @@
     focusLevel: function (game, id, options) {
       if (!currentView || currentView.game !== game) return false;
       currentView.focusLevel(id, options);
+      return true;
+    },
+    // PyQuestMap3D 每帧相机落定后调用：WebGL 模式下节点 / 化身按当前透视投影重新摆位（SVG 模式下无事可做）
+    syncNodes: function (game) {
+      if (!currentView || (game && currentView.game !== game)) return false;
+      currentView.syncNodes();
       return true;
     },
     refresh: function (game) {

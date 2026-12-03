@@ -323,7 +323,7 @@
   background-color: var(--pq-steel-dark);
   background-image: radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--pq-white) 12%, transparent), transparent 62%);
   box-shadow: 0 0 0 1px var(--pq-ink), var(--pq-bevel-top);
-  transition: background-color 0.12s ease, box-shadow 0.12s ease;
+  transition: background-color var(--pq-dur-press) ease, box-shadow var(--pq-dur-press) ease;
 }
 .pq-root .pq-icon-plate:hover::before {
   background-color: var(--pq-steel);

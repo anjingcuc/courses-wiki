@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>迷你运行场 · 蟒蛇远征</title>
+<!-- 运行场宿主页（GDD §7）：裸 HTML，无 Material；只借 pyv2 的运行场组件与样式，不改它们。
+     换肤（#71）：这里只用游戏 token（--pq-*）写布局与提示条，token 由 PyQuestSkin 在同源加载后注入；
+     独立打开（没有游戏）时用 var() 里的兜底值。 -->
+<link rel="stylesheet" href="../../stylesheets/pyv2.css">
+<style>
+  /* 宿主页自己的布局：嵌入游戏 iframe 时撑满，独立打开时居中 */
+  html, body { margin: 0; min-height: 100%; background: var(--pq-parchment, #f3e7c9); color: var(--pq-ink, #2b1d0e); }
+  body {
+    box-sizing: border-box;
+    padding: 12px 14px 16px;
+    font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .pq-pg { max-width: 960px; margin: 0 auto; }
+  /* 「运行场需要联网」：游戏风格的告警条（危险色描边 + 羊皮纸底），与游戏内其它提示同一语言 */
+  .pq-pg-notice {
+    margin: 0 0 10px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1.5px solid var(--pq-danger, #b23a3a);
+    background: var(--pq-parchment, #f3e7c9);
+    color: var(--pq-danger, #b23a3a);
+    font-weight: 600;
+  }
+  .pq-pg-expect {
+    margin: 0 0 10px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--pq-border, #d9c79c);
+    background: var(--pq-paper, #fbf4e3);
+    color: var(--pq-muted, #6b5a42);
+    font-size: 14px;
+  }
+  .pq-pg-expect code {
+    font-family: "JetBrains Mono", "Fira Mono", ui-monospace, Consolas, monospace;
+    color: var(--pq-ink, #2b1d0e);
+    white-space: pre-wrap;
+  }
+  .py-playground { margin: 0; }
+  .py-playground textarea { min-height: 180px; }
+</style>
+</head>
+<body data-pq-playground-state="waiting">
+  <main class="pq-pg">
+    <p class="pq-pg-notice" data-pq-playground-notice role="status" hidden>运行场需要联网</p>
+    <p class="pq-pg-expect" data-pq-playground-expect hidden></p>
+    <div class="py-playground" data-py-title="Python 运行场">
+      <textarea aria-label="Python 代码" spellcheck="false"></textarea>
+    </div>
+  </main>
+  <script>
+  (function () {
+    "use strict";
+
+    /* ------------------------------------------------------------
+     * 代码来源（按优先级）：
+     *   1. postMessage 握手：宿主页就绪 → parent 发 {type:'pq-playground-ready', id}；
+     *      游戏（旅程节拍）回传 {type:'pq-playground', id, code, expect, title}；
+     *   2. 1.5 秒内没等到：按 ?id=<节拍 id> 读旅程 JSON（独立打开宿主页时也生效）。
+     * Pyodide 由 pyv2 运行场组件经 CDN worker 加载：这里先探测 CDN，可达才加载组件；
+     * 不可达则显示「运行场需要联网」，不创建 worker（避免控制台报错）。
+     * ------------------------------------------------------------ */
+    var HANDSHAKE_MS = 1500;
+    var PROBE_TIMEOUT_MS = 6000;
+    var PYODIDE_CDN = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"; // 与 pyv2/playground-worker.js 一致
+
+    var id = new URLSearchParams(location.search).get("id") || "";
+    var box = document.querySelector(".py-playground");
+    var editor = box.querySelector("textarea");
+    var expectEl = document.querySelector("[data-pq-playground-expect]");
+    var notice = document.querySelector("[data-pq-playground-notice]");
+    var applied = false;
+
+    function setState(name) { document.body.setAttribute("data-pq-playground-state", name); }
+
+    function apply(code, expect, title) {
+      if (applied) return;
+      applied = true;
+      editor.value = code || "";
+      if (title) box.setAttribute("data-py-title", title);
+      if (expect) {
+        expectEl.textContent = "预期输出：" + expect.split("\n").join(" / ");
+        expectEl.hidden = false;
+      }
+      setState("code");
+      boot();
+    }
+
+    window.addEventListener("message", function (event) {
+      if (event.source !== window.parent) return;
+      var data = event.data;
+      if (!data || data.type !== "pq-playground" || typeof data.code !== "string") return;
+      if (id && data.id && data.id !== id) return;
+      apply(data.code, data.expect, data.title);
+    });
+
+    if (window.parent !== window) window.parent.postMessage({ type: "pq-playground-ready", id: id }, "*");
+
+    window.setTimeout(function () {
+      if (applied) return;
+      loadFromJourney();
+    }, HANDSHAKE_MS);
+
+    function loadFromJourney() {
+      var match = /^(w\d{2})-b\d{2}$/.exec(id);
+      if (!match) { apply("", "", ""); return; }
+      fetch("../../pyquest/game/" + match[1] + ".journey.json")
+        .then(function (response) { if (!response.ok) throw new Error(String(response.status)); return response.json(); })
+        .then(function (journey) {
+          var beat = (journey.beats || []).filter(function (b) { return b.id === id; })[0] || {};
+          apply(beat.code || "", beat.expect || "", beat.title || "");
+        })
+        .catch(function () { apply("", "", ""); });
+    }
+
+    function boot() {
+      setState("probing");
+      probe().then(function (ok) {
+        if (ok) {
+          setState("online");
+          loadScript("../../javascripts/pyv2-loader.js"); // 按 .py-playground 标记加载运行场组件（textarea 已填好）
+        } else {
+          setState("offline");
+          notice.hidden = false;
+        }
+      });
+    }
+
+    function probe() {
+      if (!window.fetch) return Promise.resolve(false);
+      return new Promise(function (resolve) {
+        var controller = window.AbortController ? new AbortController() : null;
+        var timer = window.setTimeout(function () { if (controller) controller.abort(); resolve(false); }, PROBE_TIMEOUT_MS);
+        fetch(PYODIDE_CDN, { method: "HEAD", mode: "cors", cache: "no-store", signal: controller ? controller.signal : undefined })
+          .then(function (response) { window.clearTimeout(timer); resolve(response.ok); })
+          .catch(function () { window.clearTimeout(timer); resolve(false); });
+      });
+    }
+
+    function loadScript(src) {
+      var script = document.createElement("script");
+      script.src = src;
+      script.async = true;
+      document.head.appendChild(script);
+    }
+  })();
+  </script>
+</body>
+</html>

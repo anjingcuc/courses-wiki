@@ -1,0 +1,535 @@
+/* ============================================================
+ * map.css — 地图：卷动视口、程序化 SVG 大陆、关卡节点叠层、化身、
+ *             关卡面板与对照章节弹窗
+ * 坐标：大陆 2560×4320（PyQuestCampaign.WORLD）；节点由 map.js 投影到舞台坐标后
+ *       用 transform 定位，这里只管外观。所有规则挂在 .pq-root 下。
+ * ============================================================ */
+
+/* ---------- 地图区域与工具条（工具条的木 / 钢表面与钢板按钮在 chrome.css） ---------- */
+.pq-map {
+  overflow: hidden;
+  background: var(--pq-map-sea); /* 深海色（token --pq-map-sea）：与 SVG 浮雕的海面同色，总览留白处不突兀 */
+}
+.pq-map__bar {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+}
+
+/* ---------- 视口：拖拽 / 滚轮卷动；touch-action:none 让指针事件接管触摸 ---------- */
+.pq-map__viewport {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pq-map.is-dragging .pq-map__viewport {
+  cursor: grabbing;
+}
+.pq-map__world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2560px;
+  height: 4320px;
+  transform-origin: 0 0;
+}
+.pq-map__continent {
+  display: block;
+  width: 2560px;
+  height: 4320px;
+}
+.pq-map__label text {
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+/* 时长例外（非 GDD §14 动效规范值，test_24_style_lint 登记）：SVG 浮雕的环境循环——云 46s / 河 3.2s / 火苗 0.9s /
+   炊烟 4s / 灯塔光束 7s；节点的呼吸 1.8s / 流光 3.2s、化身浮动 2.4s */
+.pq-cloud {
+  animation: pq-cloud-drift 46s ease-in-out infinite alternate;
+}
+@keyframes pq-cloud-drift {
+  from { transform: translateX(-36px); }
+  to { transform: translateX(36px); }
+}
+
+/* ---------- SVG 浮雕降级（#69）的「生命感」：河面高光流动、篝火摇曳、炊烟上升、灯塔光束扫动 ----------
+   全部是 CSS 动画：动效减弱（系统偏好或用户开关）时 base.css 关掉全部动画，浮雕本身（面、色阶、阴影）仍完整。 */
+.pq-relief__river-highlight {
+  animation: pq-river-flow 3.2s linear infinite;
+}
+@keyframes pq-river-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -360; } /* 短划周期 70 + 110 = 180，两周期无缝 */
+}
+.pq-relief__flame {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: pq-flame-flicker 0.9s ease-in-out infinite alternate;
+}
+@keyframes pq-flame-flicker {
+  from { transform: scale(1, 1) skewX(0deg); }
+  to { transform: scale(0.9, 1.1) skewX(-5deg); }
+}
+.pq-relief__smoke {
+  transform-box: fill-box;
+  animation: pq-smoke-rise 4s ease-out infinite;
+}
+@keyframes pq-smoke-rise {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  20% { opacity: 0.5; }
+  100% { transform: translateY(-72px) scale(1.5); opacity: 0; }
+}
+.pq-relief__beam {
+  transform-box: fill-box;
+  transform-origin: 0% 50%; /* 楔尖 = 灯室 */
+  animation: pq-beam-sweep 7s ease-in-out infinite alternate;
+}
+@keyframes pq-beam-sweep {
+  from { transform: rotate(-38deg); }
+  to { transform: rotate(38deg); }
+}
+
+/* ---------- 关卡节点叠层（HTML，不随大陆缩放） ---------- */
+.pq-map__nodes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pq-map__nodes > * {
+  pointer-events: auto;
+}
+/* 节点 = 立体徽章（#77，GDD §6 / refs §1「蓝盾旗 + 金星」）：盾形奖章（SVG 浮雕 + 落在地图上的投影）在上、羊皮纸铭牌在下；
+   按钮本身无面——焦点环 / 墨色衬边来自 base.css / chrome.css */
+.pq-node {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pq-ink);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  will-change: transform;
+}
+.pq-node__badge {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 62px;
+  border-radius: 50%;
+  filter: drop-shadow(0 6px 4px color-mix(in srgb, var(--pq-ink) 40%, transparent));
+  transition: transform var(--pq-dur-focus) ease, filter var(--pq-dur-focus) ease;
+}
+.pq-node:hover .pq-node__badge {
+  transform: translateY(-2px);
+}
+.pq-node:active .pq-node__badge {
+  transform: translateY(1px);
+}
+.pq-node__medallion {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* art.css 的 .pq-icon { width: 1em } 排在本文件之后：节点里的图标尺寸一律带 .pq-node 前缀压过它 */
+/* 奖章（map.js buildMedallion 的几何）：rim = 地区色 + 2px 墨线（四态换色）；face = 羊皮纸；rim 右半暗部 + 左上高光 = 浮雕；流光只在精通态播放 */
+.pq-node__medallion-rim {
+  fill: var(--pq-accent);
+  stroke: var(--pq-ink);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.pq-node__medallion-rim-shade {
+  fill: var(--pq-ink);
+  opacity: 0.25;
+}
+.pq-node__medallion-face {
+  fill: var(--pq-parchment);
+}
+.pq-node__medallion-gloss {
+  fill: var(--pq-white);
+  opacity: 0.45;
+}
+.pq-node__medallion-shine {
+  fill: var(--pq-white);
+  opacity: 0;
+}
+.pq-node .pq-node__icon,
+.pq-node .pq-node__lock {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  margin-top: -7px; /* 脸偏上，给底部的缎带留位 */
+}
+.pq-node__lock {
+  display: none;
+}
+/* art.css 的 .pq-icon { display: inline-block } 排在本文件之后：锁的显隐要压过它 */
+.pq-node .pq-node__lock {
+  display: none;
+}
+.pq-node.is-locked .pq-node__lock {
+  display: block;
+}
+/* 周次缎带：燕尾旗——外层墨色 = 包边，::before 地区深色底，金字 */
+.pq-node__week {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  transform: translateX(-50%);
+  padding: 1px 10px;
+  background: var(--pq-ink);
+  clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%, 8% 50%);
+  color: var(--pq-gold-bright);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.pq-node__week::before {
+  content: "";
+  position: absolute;
+  inset: 1px 2px;
+  z-index: -1;
+  background: var(--pq-accent-ink);
+  clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%, 8% 50%);
+}
+/* 铭牌：地区名（地区深色小型大写）+ 标题（可换行）+ 0–3 金星 + 状态提示 */
+.pq-node__body {
+  display: grid; /* 地区名 / 标题各占整行，星与状态提示同排：铭牌更矮，少遮地图 */
+  grid-template-columns: auto auto;
+  justify-items: center;
+  align-items: center;
+  column-gap: 8px;
+  max-width: 204px;
+  padding: 4px 9px 5px;
+  border: 1px solid color-mix(in srgb, var(--pq-ink) 50%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pq-parchment) 94%, transparent);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--pq-ink) 28%, transparent);
+  line-height: 1.25;
+}
+.pq-node__region,
+.pq-node__title {
+  grid-column: 1 / -1;
+}
+.pq-node__region {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--pq-accent-ink);
+}
+.pq-node__title {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pq-node__stars {
+  display: inline-flex;
+  gap: 2px;
+  margin-top: 2px;
+}
+.pq-node .pq-node__star {
+  width: 14px;
+  height: 14px;
+  color: color-mix(in srgb, var(--pq-ink) 30%, transparent);
+}
+.pq-node__star[data-pq-star="on"] {
+  color: var(--pq-gold);
+}
+.pq-node__star[data-pq-star="off"] [data-pq-part="shade"] {
+  display: none; /* 灭星只剩线稿（高光已由 art.css 隐藏） */
+}
+.pq-node__hint {
+  font-size: 11px;
+  color: var(--pq-ink-soft);
+}
+
+/* 四态（GDD §6）：锁定 = 去饱和钢 + 锁；可挑战 = 羊皮纸脸 + 地区色边 + 脉冲环；通关 = 地区色脸 + 星；精通 = 金边 + 流光 */
+.pq-node.is-locked {
+  cursor: not-allowed;
+}
+.pq-node.is-locked .pq-node__badge {
+  filter: drop-shadow(0 4px 3px color-mix(in srgb, var(--pq-ink) 30%, transparent)) saturate(0.35);
+}
+.pq-node.is-locked .pq-node__medallion-rim {
+  fill: var(--pq-steel);
+}
+.pq-node.is-locked .pq-node__medallion-face {
+  fill: color-mix(in srgb, var(--pq-steel-light) 45%, var(--pq-parchment));
+}
+.pq-node.is-locked .pq-node__icon {
+  display: none;
+}
+.pq-node.is-locked .pq-node__lock {
+  display: block;
+  width: 24px;
+  height: 24px;
+  margin-top: -5px;
+}
+.pq-node.is-locked .pq-node__week {
+  color: var(--pq-steel-text);
+}
+.pq-node.is-locked .pq-node__week::before {
+  background: var(--pq-steel-dark);
+}
+.pq-node.is-locked .pq-node__title {
+  color: var(--pq-ink-soft);
+}
+.pq-node.is-locked:hover .pq-node__badge {
+  transform: none;
+}
+.pq-node.is-available .pq-node__badge {
+  animation: pq-node-pulse 1.8s ease-in-out infinite;
+}
+@keyframes pq-node-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pq-gold) 60%, transparent); }
+  50% { box-shadow: 0 0 0 12px color-mix(in srgb, var(--pq-gold) 0%, transparent); }
+}
+.pq-node.is-cleared .pq-node__medallion-rim {
+  fill: var(--pq-accent-ink);
+}
+.pq-node.is-cleared .pq-node__medallion-face {
+  fill: var(--pq-accent);
+}
+.pq-node.is-mastered .pq-node__medallion-rim {
+  fill: var(--pq-gold);
+}
+.pq-node.is-mastered .pq-node__medallion-shine {
+  animation: pq-node-shine 3.2s ease-in-out infinite;
+}
+@keyframes pq-node-shine {
+  0%, 65% { transform: translateX(-40px); opacity: 0; }
+  75% { opacity: 0.5; }
+  100% { transform: translateX(70px); opacity: 0; }
+}
+/* 裂隙角标挂在奖章右上沿（rift.css 的定位以旧的横向卡片为基准；这里是竖向徽章，特异性压过它） */
+.pq-node > .pq-node__rift {
+  top: -6px;
+  right: auto;
+  left: calc(50% + 19px);
+}
+.pq-node > .pq-node__rift-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* 远景（总览 / 进图动画前半段）：节点收成小徽章、化身缩小，避免互相遮挡 */
+.pq-map.is-far .pq-node {
+  gap: 0;
+}
+.pq-map.is-far .pq-node__body,
+.pq-map.is-far .pq-node__week {
+  display: none;
+}
+.pq-map.is-far .pq-node__badge {
+  width: 34px;
+  height: 36px;
+  filter: drop-shadow(0 3px 2px color-mix(in srgb, var(--pq-ink) 35%, transparent));
+}
+.pq-map.is-far .pq-node .pq-node__icon,
+.pq-map.is-far .pq-node .pq-node__lock {
+  width: 18px;
+  height: 18px;
+  margin-top: -4px;
+}
+.pq-map.is-far .pq-node > .pq-node__rift {
+  top: -5px;
+  left: calc(50% + 11px);
+}
+.pq-map.is-far .pq-avatar,
+.pq-map.is-far .pq-avatar__body {
+  width: 28px;
+  height: 38px;
+}
+
+/* ---------- 化身：停在前沿关卡下方 ---------- */
+.pq-avatar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 48px;
+  height: 64px;
+  pointer-events: none !important;
+  will-change: transform;
+}
+.pq-avatar__body {
+  display: block;
+  width: 48px;
+  height: 64px;
+  animation: pq-avatar-bob 2.4s ease-in-out infinite;
+}
+@keyframes pq-avatar-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+/* ---------- 状态提示（锁定关提示 / 总览播报） ---------- */
+/* base.css 的 `body.pq-active .pq-root :where(p …) { color: inherit }` 特异度更高：选择器要带 .pq-root p 才能保住羊皮纸字色
+   （#84 的无障碍扫描：墨色字落在墨色 86% 的胶囊上只有 1.1:1）。 */
+.pq-root .pq-map p.pq-map__status {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  z-index: 6;
+  transform: translateX(-50%);
+  max-width: 80%;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pq-ink) 86%, transparent);
+  color: var(--pq-parchment);
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.pq-map__status:empty {
+  display: none;
+}
+
+/* ---------- 关卡面板（Core.openModal 弹窗） ---------- */
+.pq-modal--level {
+  width: min(680px, 100%);
+  border-color: var(--pq-accent, var(--pq-gold));
+}
+.pq-level__eyebrow {
+  color: var(--pq-accent-ink);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.pq-root p.pq-level__summary {
+  color: var(--pq-ink-soft);
+}
+.pq-level__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+}
+.pq-level__stars {
+  display: inline-flex;
+  gap: 2px;
+}
+.pq-level__stars .pq-node__star {
+  width: 20px;
+  height: 20px;
+}
+.pq-level__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 16px;
+}
+.pq-level__action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
+}
+.pq-level__action-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pq-root .pq-level__action-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+.pq-root .pq-level__hint {
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-level__crossrefs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.pq-root .pq-level__secondary {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 对照章节：游戏内弹层里的经典播放器 ---------- */
+.pq-modal--deck {
+  width: min(1100px, 100%);
+}
+.pq-deck__frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 12px;
+  background: var(--pq-frame-dark);
+}
+.pq-root p.pq-deck__note {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 窄屏（≤700px：舞台 100%×100%） ---------- */
+@media (max-width: 700px) {
+  .pq-map__bar {
+    top: 10px;
+    left: 10px;
+    flex-wrap: wrap;
+  }
+  /* 立体徽章在窄屏（≤700px）收小一号：奖章 48px、铭牌 ≤150px，前沿节点完整落在 390px 内 */
+  .pq-node__badge {
+    width: 48px;
+    height: 52px;
+  }
+  .pq-node .pq-node__icon,
+  .pq-node .pq-node__lock {
+    width: 26px;
+    height: 26px;
+    margin-top: -6px;
+  }
+  .pq-node__week {
+    padding: 1px 8px;
+    font-size: 9px;
+  }
+  .pq-node__body {
+    max-width: 150px;
+    padding: 3px 7px 4px;
+  }
+  .pq-node__title {
+    font-size: 12px;
+  }
+  .pq-map__status {
+    bottom: 56px;
+  }
+  .pq-level__actions {
+    grid-template-columns: 1fr;
+  }
+  .pq-modal--level,
+  .pq-modal--deck {
+    padding: 18px 16px 16px;
+  }
+}

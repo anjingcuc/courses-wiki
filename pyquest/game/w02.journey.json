@@ -1,0 +1,114 @@
+{
+  "week": "w02",
+  "title": "环境与工具链",
+  "decks": ["w02.html"],
+  "deckTabs": [],
+  "beats": [
+    {
+      "id": "w02-b01",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "欢迎来到工匠镇——铁匠铺的锤声、工具墙上的家伙、烟囱里冒的烟，都是为远征做准备的。上周务虚讲概念，今天务实：把 AI 开发环境配好，把包管理器和 Python 环境的关系讲清楚，最后学会读报错——这是这门课的基本功。"
+    },
+    {
+      "id": "w02-b02",
+      "kind": "point",
+      "title": "把 AI 开发环境配好",
+      "body": "以 Zcode 为例（Trae / Cursor 等其他工具同理），核心是给工具配好后台模型：下载 Zcode → 选「使用 API key」暂时跳过登录 → 用校内 OpenAI 平台统一认证登录 → 添加供应商。需要拿到的三样东西：① Base URL（服务器在哪，校内是 openai.cuc.edu.cn）② API Key（控制台创建，永不过期）③ 模型 ID（比如 deepseek-cuc）。三者齐了，工具就变成 Agent 了。配好后发一句「你好」测试一下；API Key 放在工具配置里，别把账号密码写进代码。"
+    },
+    {
+      "id": "w02-b03",
+      "kind": "point",
+      "title": "包管理器：都是同一个架构",
+      "body": "在终端敲 `pip install requests`，背后是三个角色：你的终端 → 索引服务器（像一本书的目录，轻、快）→ 文件服务器（真正的包，大、可 CDN 加速）。操作系统层有 winget（Windows）/ brew（Mac）/ apt · yum（Linux），编程语言层有 pip（Python）/ npm · pnpm（Node.js）/ cargo（Rust），背后的逻辑完全一样：先查索引 → 找文件 → 下载 → 检查依赖 → 递归 → 本地安装。理解了架构，换语言换系统都不再陌生——这是「学思想而非背命令」的第一个例子。"
+    },
+    {
+      "id": "w02-b04",
+      "kind": "fieldnote",
+      "date": "2026-09-16",
+      "text": "索引服务器就是你看一本书的目录——我这本书讲了哪些内容、在多少页，对吧？索引服务器它也是一样的。你把这个 package 的名字发给我，那么索引服务器就会去告诉你：我这个服务器上有 request 八个不同的版本，把版本号返回给你；每个不同的版本给你一个链接，这个链接指向包真正存放的文件，应该就在文件服务器上。也就是说，索引服务器它只管开头的目录的部分，它并不真实地存放你包所需要的文件。",
+      "context": "讲包管理器时，在屏幕上画「终端 → 索引服务器 → 文件服务器」的三方架构"
+    },
+    {
+      "id": "w02-b05",
+      "kind": "check",
+      "q": "`pip install requests` 跑完，urllib3、charset-normalizer 这些你没点名的库也一起装上了。最合理的解释是？",
+      "opts": [
+        "pip 默认会附带几个最流行的库，方便大家",
+        "文件服务器把常用的包打成了一个压缩包一起发下来",
+        "包管理器解析 requests 声明的依赖，再对每个依赖递归走一遍「查索引 → 找文件 → 下载 → 安装」",
+        "索引服务器会随机推荐相关包"
+      ],
+      "a": 2,
+      "explain": "这正是架构里的「检查依赖 → 递归」一步：requests 在自己的元数据里声明了依赖，pip 对每个依赖再走同样的流程，直到依赖树装完。理解了这条链路，换 npm、cargo 都是同一回事。"
+    },
+    {
+      "id": "w02-b06",
+      "kind": "point",
+      "title": "Python 环境：三种选择",
+      "body": "官方安装包：python.org 下载，自带 pip，但装包要编译时很痛苦（需要本地编译环境）。Anaconda → Miniconda：Anaconda 900M+ 塞 500 个科学计算包太重；Miniconda ≈ 90M，Python + conda + 少量默认包——推荐用它上课。UV：新一代包管理器，Rust 写的、更快，虚拟环境放在项目文件夹里（conda 默认堆在 C 盘用户目录下）。推荐 Miniconda + UV 都装上。"
+    },
+    {
+      "id": "w02-b07",
+      "kind": "code",
+      "title": "虚拟环境：到底是什么",
+      "code": "# 激活后，项目里的脚本这么跑：\nuv run main.py          # UV 帮你激活虚拟环境再执行\n# 或手动：\n.venv\\Scripts\\activate  # Windows\npython main.py",
+      "note": "虚拟环境 = 项目专属的独立 Python 空间（一个 envs / .venv 文件夹）。激活环境 = 运行一堆设置环境变量的逻辑——看一眼 `activate.ps1` 就明白。UV 的虚拟环境在项目文件夹里，conda 默认堆在 C 盘。里面很干净：只有 Python + pip + 你自己装的库，这正是「我对这个环境有把握」的原因。"
+    },
+    {
+      "id": "w02-b08",
+      "kind": "check",
+      "q": "在用 UV 初始化过的项目里，`uv run main.py` 和直接 `python main.py` 的区别是？",
+      "opts": [
+        "没有区别，只是写法不同",
+        "uv run 会先把项目编译成可执行文件再运行",
+        "uv run 会把代码传到云端的环境里运行",
+        "uv run 先激活项目文件夹里的 .venv，再用这个环境执行脚本"
+      ],
+      "a": 3,
+      "explain": "虚拟环境是项目专属的独立 Python 空间；uv run 替你完成了「激活」这一步——本质是设置环境变量——所以脚本用的是项目里装的库，而不是全局环境。手动路径就是先 `.venv\\Scripts\\activate` 再 `python main.py`。"
+    },
+    {
+      "id": "w02-b09",
+      "kind": "point",
+      "title": "动手：让 AI 帮你初始化环境",
+      "body": "在桌面上建一个项目文件夹（建议英文名，比如 `python-course`），然后在 AI 工具里把需求说清楚。它会帮你建 UV 环境、初始化 Git 仓库、建好示例脚本和 README——你要懂它在干什么。给 AI 任务时越具体越好：说要 Python 几、要不要装默认包（上节课的三要素）。文件夹别用中文名——中文路径在很多工具里会有莫名其妙的坑。",
+      "code": "\"我现在这个项目想用 Python 做，用 UV 作为包管理器，帮我在本地初始化所需环境。\""
+    },
+    {
+      "id": "w02-b10",
+      "kind": "fieldnote",
+      "date": "2026-09-30",
+      "text": "AI 现在一般会反问你：你现在要把 token 给我吗，还是我先帮你写好配置，然后你待会再填？你就跟他说，你帮我写好配置，我等会再填就好了。我一般不太喜欢在会话过程中直接贴密钥，因为会话我可能会导出给别人看，对吧？我直接贴我的密钥的话非常不安全。到时候你去填就好了，在你的本地的文件夹里面留好占位符。",
+      "context": "给 AI 工具接校内自建 GitLab 的 MCP（第一个找到的已经停止维护，当场翻车重找）之后，讲 Access Token 该填在哪：设置里的环境变量，不是对话里"
+    },
+    {
+      "id": "w02-b11",
+      "kind": "code",
+      "title": "读报错：本课的基本功",
+      "code": "# 常见错误：文件找不到\nC:\\Users\\me> python hello.py\npython: can't open file 'hello.py': [Errno 2] No such file or directory\n\n# 读报错从最后一行往前读——原因：你不在 hello.py 所在的目录\nC:\\Users\\me> cd Desktop\\python-course\nC:\\Users\\me\\Desktop\\python-course> python hello.py\nHello, world!",
+      "note": "三个最常见报错：文件找不到（目录不对）、命令未找到（PATH 问题）、缩进错误。排错第一步：先看自己在哪个目录（`cd` / `dir`）。遇到报错别慌——读最后一行，它通常直接告诉你原因。"
+    },
+    {
+      "id": "w02-b12",
+      "kind": "fieldnote",
+      "date": "2026-09-16",
+      "text": "你去读报错，读报错读到最后一行，比如说 python hello.py 找不到，这个目录可能是因为你没有切换目录。没有切换目录，你看我现在在我的用户目录下，直接想去找到 hello.py 这个文件——实际上这个文件我放在桌面上了，所以你实际上是要先切换目录的。",
+      "context": "讲「读报错」时，复现同学最常见的「文件找不到」"
+    },
+    {
+      "id": "w02-b13",
+      "kind": "demo",
+      "title": "交互演示：编译 vs 解释",
+      "native": "interpreter-pipeline",
+      "hint": "点「播放」或逐步执行，观察同一段程序在 C 与 Python 两条流水线上的处理过程——为什么 Python 保存即可运行，答案就在这里。"
+    },
+    {
+      "id": "w02-b14",
+      "kind": "point",
+      "title": "工具备齐，去试炼",
+      "body": "本周课后：① 把 Zcode 配上校内平台（Base URL / API Key / 模型 ID），跑通一次对话；② 装好 Miniconda + UV，在桌面建一个英文项目文件夹，让 AI 帮你初始化环境；③ 故意在错误的目录下跑 `python hello.py`，看懂报错。下周进入语言核心——类型与数据结构：拿真实 API 返回的数据当教材。现在，工匠镇的试炼开着门：从今天的工具链里抽题，去试试你的锤子握得稳不稳。"
+    }
+  ],
+  "crossRef": ["basic"]
+}

@@ -1,0 +1,117 @@
+{
+  "week": "w03",
+  "title": "类型与数据结构",
+  "decks": ["w03.html"],
+  "deckTabs": [],
+  "beats": [
+    {
+      "id": "w03-b01",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "王城核心的广场上，数据像商队一样来来往往。从今天起，语法课的方法论：每课建立思维模型，不逐个背方法——方法查询交给 AI 和文档。本周用大模型 API 返回的真实数据当教材，学类型系统与数据结构选型：看数据先看类型，四种结构怎么选。"
+    },
+    {
+      "id": "w03-b02",
+      "kind": "code",
+      "title": "从一段 API 返回说起",
+      "code": "{\n  \"id\": \"chatcmpl-001\",          # 字符串 str\n  \"created\": 1712345678,          # 整数 int\n  \"temperature\": 0.7,             # 浮点数 float\n  \"stream\": false,               # 布尔 bool（JSON 的 false）\n  \"object\": null,                # None（JSON 的 null）\n  \"choices\": [ {...}, {...} ]     # 列表 list，里面套字典 dict\n}",
+      "note": "5 种核心类型：int / float / str / bool / NoneType，用 `type()` 随时查。思维模型：看数据先问「它是什么类型」，再决定能对它做什么。"
+    },
+    {
+      "id": "w03-b03",
+      "kind": "fieldnote",
+      "date": "2026-09-23",
+      "text": "但是我们升级了以后我们就压缩了，我们直接从一个最典型的大模型给你返回的数据，来给大家讲数据类型。什么意思？",
+      "context": "开场解释为什么不再逐个背类型，而是从一段大模型 API 返回讲起"
+    },
+    {
+      "id": "w03-b04",
+      "kind": "code",
+      "title": "类型转换与 f-string",
+      "code": "tokens = 730                          # int\ncost = 730 * 0.001 / 1000       # 自动变 float\n\n# 字符串数字陷阱：\n\"730\" + 1        # TypeError！字符串不能加数字\nint(\"730\") + 1  # 731 —— 先转换，再运算\n\n# f-string：把变量嵌进字符串\nprint(f\"本次对话 token 数 {tokens}，费用 {cost:.4f} 元\")",
+      "note": "遇到 `TypeError` 第一反应：是不是该转换类型时没转换？`{cost:.4f}` 保留 4 位小数、`{n:,}` 千分位——格式化是输出专业感的第一步。"
+    },
+    {
+      "id": "w03-b05",
+      "kind": "point",
+      "title": "四种数据结构：一句话定位",
+      "body": "list · 有序可变——排队的人：按位置存取、会增会删，聊天记录、消息列表。dict · 键值映射——通讯录：用名字找内容，查找近 O(1)，API 返回的 JSON 本体、配置。tuple · 不可变——塑封文件：定下来就不变，坐标、函数多返回值。set · 唯一无序——筛子：自动去重、快速判存在，URL 去重。选型口诀：看到数据先问「要什么操作」——按序存取用 list，按键查找用 dict，不许改用 tuple，要去重用 set。课堂辩论：去重一批 URL 用 list 还是 set？list 也能去重（逐个判断 in），但每次都要从头扫一遍 O(n)；set 天然去重、判断近 O(1)——爬虫的 `seen = set()` 是标准姿势。多轮对话历史用 list 还是 dict？对话是「按时间顺序追加」的 → list 套字典；要「按会话 ID 找历史」才在外面再套一层 dict。选型理由比结论更重要。",
+      "code": "msgs.append(m)\ncfg[\"model\"]\nx, y = pos\nseen.add(url)"
+    },
+    {
+      "id": "w03-b06",
+      "kind": "fieldnote",
+      "date": "2026-09-23",
+      "text": "那么它就像你的通讯录。为什么它像你的通讯录？大家回想一下自己的通讯录里面有什么？你打开你的任何一个手机，它的通讯录都长这样：它是用花括号括起来的，第一栏姓名冒号「安静」，手机号冒号 186 什么什么，通讯地址冒号什么什么……是不是一个通讯录？就非常像一个通讯录。",
+      "context": "讲 dict 的键值映射时"
+    },
+    {
+      "id": "w03-b07",
+      "kind": "demo",
+      "title": "3D 演示：一切皆对象 · 内存空间",
+      "native": "object-space",
+      "hint": "在 Python 里数据和行为是绑在一起的：`type(name)` 告诉你它是 str 类的一个对象，`name.upper()` 是对象自带的方法，`name[1:4]` 是切片。逐行执行代码，在 3D 内存空间里看对象诞生、名字绑定、a is b 与 a == b 的区别——可拖拽旋转、点击对象查信息卡。记住两件事：字符串不可变，所有「修改」都返回新串；== 比较值，is 比较身份，判断 None 一律用 is。"
+    },
+    {
+      "id": "w03-b08",
+      "kind": "fieldnote",
+      "date": "2026-09-23",
+      "text": "a 和 e 的值是否相等？那肯定是相等的。但是 a is e？——不是的。就相当于你们俩都叫安静，但是你们俩身份证不一样，对吧？你们俩的 ID 不一样，所以你们俩不是同一个人。",
+      "context": "在 3D 内存空间演示里对比 a is e 与 a == e 时"
+    },
+    {
+      "id": "w03-b09",
+      "kind": "check",
+      "q": "name = \"hello\"，执行 name.upper() 之后，name 本身的值是？",
+      "opts": [
+        "报错：字符串不能调用方法",
+        "None，方法没有返回值",
+        "\"HELLO\"，原串被就地改成了大写",
+        "\"hello\"，字符串不可变，upper 返回的是一个新字符串"
+      ],
+      "a": 3,
+      "explain": "字符串不可变——所有「修改」操作都是返回新字符串，原串不变。想保留结果就要接住返回值：`name = name.upper()`。"
+    },
+    {
+      "id": "w03-b10",
+      "kind": "playground",
+      "title": "动手：消息列表的统计与提取",
+      "code": "messages = [\n    {\"role\": \"user\",      \"content\": \"你好\"},\n    {\"role\": \"assistant\", \"content\": \"你好！有什么可以帮你？\"},\n    {\"role\": \"user\",      \"content\": \"什么是列表推导式\"},\n    {\"role\": \"assistant\", \"content\": \"一种紧凑的列表生成写法\"},\n    {\"role\": \"user\",      \"content\": \"举个例子？\"},\n]\n\n# 1) 字典计数：每个角色说了几句话\ncount = {}\nfor m in messages:\n    count[m[\"role\"]] = count.get(m[\"role\"], 0) + 1\nprint(\"各角色发言数:\", count)\n\n# 2) 推导式：一行提取所有用户提问\nquestions = [m[\"content\"] for m in messages if m[\"role\"] == \"user\"]\nprint(\"用户提问:\", questions)\n\n# 3) 练习：用 max + key 找出最长的一条消息\n# 提示：max(messages, key=lambda m: len(m[\"content\"]))",
+      "expect": "各角色发言数: {'user': 3, 'assistant': 2}\n用户提问: ['你好', '什么是列表推导式', '举个例子？']"
+    },
+    {
+      "id": "w03-b11",
+      "kind": "code",
+      "title": "推导式：边遍历边加工",
+      "code": "# 普通写法\nquestions = []\nfor m in messages:\n    if m[\"role\"] == \"user\":\n        questions.append(m[\"content\"])\n\n# 推导式：一行等价\nquestions = [m[\"content\"] for m in messages if m[\"role\"] == \"user\"]\n#            ↑拿什么          ↑从哪遍历            ↑只要谁",
+      "note": "读法：对每个 m（来自 messages），如果满足条件，就取 m 的 content。AI 生成的代码里到处是推导式——必须能读懂，写不熟练没关系。"
+    },
+    {
+      "id": "w03-b12",
+      "kind": "check",
+      "q": "`questions = [m[\"content\"] for m in messages if m[\"role\"] == \"user\"]` 这行里，`if m[\"role\"] == \"user\"` 起的作用是？",
+      "opts": [
+        "过滤：只对满足条件的元素取 content，其余跳过",
+        "把所有元素的 role 都改成 user",
+        "决定结果列表的排序方式",
+        "循环结束后再统一判断一次"
+      ],
+      "a": 0,
+      "explain": "推导式读三段——拿什么（m[\"content\"]）、从哪遍历（for m in messages）、只要谁（if 条件）。if 是过滤器，等价于普通 for 循环里先 if 判断再 append。"
+    },
+    {
+      "id": "w03-b13",
+      "kind": "demo",
+      "title": "Manim 风格演示：Base64 编码原理",
+      "native": "base64-encoder",
+      "hint": "字节 → 比特流 → 6 位重排 → 查表的每一步动画，支持自定义输入实时重算——经典作业「手搓 Base64」的算法本质，先混个眼熟。"
+    },
+    {
+      "id": "w03-b14",
+      "kind": "scene",
+      "art": "capital",
+      "caption": "王城核心 · 城堡广场。看数据先看类型，四种结构各就各位——试炼在广场另一头等你，去吧。"
+    }
+  ],
+  "crossRef": ["data-types-basic", "data-types-advanced"]
+}

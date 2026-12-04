@@ -1,0 +1,93 @@
+{
+  "week": "w06",
+  "title": "HTTP 与数据获取",
+  "decks": ["w06.html"],
+  "deckTabs": [],
+  "beats": [
+    {
+      "id": "w06-b01",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "港口渔村，码头上的渔网和灯塔。你从 W2 就在调大模型 API——今天揭开它底下的面纱：HTTP 请求-响应模型。然后用 requests 调真实 API、爬真实网页，并回答一个 AI 回答不了的问题：该不该爬？"
+    },
+    {
+      "id": "w06-b02",
+      "kind": "point",
+      "title": "HTTP：互联网的说话方式",
+      "body": "客户端（浏览器或你的代码）发请求 → 服务器处理 → 响应（状态码 + JSON/HTML）。请求四要素：方法（GET 取数据 / POST 提交）、URL（去哪拿）、请求头（我是谁，User-Agent…）、请求体（POST 带的数据）。状态码口诀：2xx 成功（200 OK）；4xx 你错了（404 没找到 / 429 太频繁）；5xx 服务器错了（500 内部错误）。"
+    },
+    {
+      "id": "w06-b03",
+      "kind": "code",
+      "title": "现场实测：F12 Network 面板",
+      "code": "GET /v1/now?city=beijing  HTTP/1.1        # ← 请求行\nHost: api.weather.cn\nUser-Agent: Mozilla/5.0 ...              # ← 你是谁（爬虫要伪装的就是它）\n\nHTTP/1.1 200 OK                          # ← 响应：成功\nContent-Type: application/json\n\n{\"city\": \"北京\", \"temp\": \"26℃\", \"aqi\": 42}  # ← JSON：字典的模样",
+      "note": "打开任意网站 → F12 → Network → 刷新，找请求、看响应。恍然大悟时刻：`client.chat.completions.create()` 底层就是一个 HTTP POST——openai SDK 只是帮你把 HTTP 细节包装好了。"
+    },
+    {
+      "id": "w06-b04",
+      "kind": "code",
+      "title": "requests：五分钟上手",
+      "code": "import requests\n\nresp = requests.get(\n    \"https://api.example.com/now\",\n    params={\"city\": \"beijing\"},       # 查询参数自动拼接\n    headers={\"Authorization\": \"Bearer sk-...\"},  # 认证放请求头\n    timeout=10,                             # 一定要设超时！\n)\nresp.status_code      # 200\ndata = resp.json()      # JSON 响应 → Python 字典\ndata[\"temp\"]           # 逐层取值",
+      "note": "错误处理三连：网络超时 / 状态码异常 / JSON 解析失败——try/except 分别接住。课堂演示调用 3 个公开 API：天气 / 名言 / 假数据，结构各不相同，练逐层取值。"
+    },
+    {
+      "id": "w06-b05",
+      "kind": "check",
+      "q": "resp = requests.get(url) 返回 200，但调用 resp.json() 时抛出异常。最可能的原因是？",
+      "opts": [
+        "响应体不是合法 JSON——比如服务器返回了一个 HTML 错误页",
+        "网络超时",
+        "状态码是 4xx",
+        "没有设置 timeout"
+      ],
+      "a": 0,
+      "explain": "这是「错误三连」里的 JSON 解析失败：200 只说明请求成功，响应体是什么要看 Content-Type 或原文。网络超时根本拿不到 resp，4xx 则是状态码异常那一类——三类错误要分别接住。"
+    },
+    {
+      "id": "w06-b06",
+      "kind": "playground",
+      "title": "动手：处理无文档的 API 响应",
+      "code": "import json\n\n# 模拟 requests.get(...).json() 的返回\ndata = json.loads('''\n{\"code\": 0, \"data\": {\"list\": [\n    {\"name\": \"DeepSeek\", \"tokens\": 730},\n    {\"name\": \"Kimi\", \"tokens\": null}\n]}}\n''')\n\n# 1) 探索：type() + keys()\nprint(type(data), list(data.keys()))\n\n# 2) 逐层取值 + .get() 安全兜底（null → None）\nitems = data[\"data\"][\"list\"]\nfor it in items:\n    # get 第二个参数：键不存在时的默认值\n    print(it.get(\"name\"), it.get(\"tokens\", 0))\n\n# 3) 练习：统计 tokens 非空记录的平均值\n# 提示：先过滤 None，再 sum/len",
+      "expect": "<class 'dict'> ['code', 'data']\nDeepSeek 730\nKimi None"
+    },
+    {
+      "id": "w06-b07",
+      "kind": "code",
+      "title": "没有 API 怎么办：网页爬取",
+      "code": "from bs4 import BeautifulSoup\nimport requests\n\nhtml = requests.get(\"https://quotes.toscrape.com\", timeout=10).text\nsoup = BeautifulSoup(html, \"html.parser\")\n\nfor q in soup.select(\"span.text\"):        # CSS 选择器：class=\"text\" 的 span\n    print(q.get_text()[:30])",
+      "note": "三步流程，核心代码只有五行：requests 拿 HTML → BeautifulSoup 解析 → select 提取。CSS 选择器速记：`.class` / `#id` / `tag`——F12 右键检查定位元素。靶场演示：quotes.toscrape.com 爬名言 + 作者 + 标签。动态页面（Ajax 渲染）用 Selenium / Playwright——细节可以交给 AI，需求描述和审查是你的事。"
+    },
+    {
+      "id": "w06-b08",
+      "kind": "point",
+      "title": "爬虫伦理三问",
+      "body": "① 能不能爬？先访问 `域名/robots.txt` 看是否允许；尊重网站条款与个人信息保护法。② 该不该爬？加 `time.sleep()`、避开高峰——你的每次请求都是别人的服务器成本；课堂演示过请求过快被封 IP 的真实案例。③ 用来干什么？学习研究可以；商用、转卖、爬隐私数据不行。AI 能一键生成爬虫代码，但「该不该」只有人能回答。伦理三问没有标准答案——讨论比结论重要。"
+    },
+    {
+      "id": "w06-b09",
+      "kind": "check",
+      "q": "目标站点的 robots.txt 明确 Disallow 了 /api/，而 AI 已经生成好了抓取 /api/ 的代码。接下来应该？",
+      "opts": [
+        "代码能跑就跑，robots.txt 只是建议",
+        "改成半夜再爬，避开管理员",
+        "不发请求——换允许的路径或找官方 API；代码能跑不等于该爬",
+        "把 User-Agent 伪装成浏览器再试"
+      ],
+      "a": 2,
+      "explain": "伦理三问的第一问就是「能不能爬」：robots.txt 是站点主人划的边界。AI 能一键生成代码，但「该不该」只有人能回答——伪装 UA 或挑时间都绕不开这条边界。"
+    },
+    {
+      "id": "w06-b10",
+      "kind": "point",
+      "title": "课后与下周",
+      "body": "本周课后：拓展阅读「Web 演进 × 爬虫技术」——用七个交互主题串起 HTTP、HTML 与抓取路线；练习调一个公开 API（天气 / 名言），格式化输出三个字段。下周 W7「数据可视化与工程化起步」：拿到手的数据怎么「说话」——Pandas 筛选统计 + Matplotlib 画图；再解决「装库把环境搞坏」的虚拟环境。"
+    },
+    {
+      "id": "w06-b11",
+      "kind": "scene",
+      "art": "harbor",
+      "caption": "港口渔村 · 灯塔下。HTTP 的潮汐看懂了，渔网（requests）也补好了——试炼在码头尽头，去吧。"
+    }
+  ],
+  "crossRef": ["web-and-crawler", "crawler"]
+}

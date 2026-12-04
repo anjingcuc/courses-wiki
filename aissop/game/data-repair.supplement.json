@@ -1,0 +1,71 @@
+{
+  "levelId": "data-repair",
+  "questions": [
+    {
+      "id": "maintain-absolute-path",
+      "q": "Windows 中判断绝对路径的关键特征是什么？",
+      "opts": [
+        "必须从驱动器根目录开始并逐级定位目标",
+        "只能由文件名组成",
+        "必须随当前目录变化",
+        "只能使用 .. 表示"
+      ],
+      "a": 0,
+      "explain": "“绝对路径”小节说明绝对路径从驱动器根目录开始，逐级包含各层目录，最终唯一指向文件或目录。",
+      "intelRef": "paths"
+    },
+    {
+      "id": "maintain-relative-path",
+      "q": "关于相对路径，哪项描述符合原正文？",
+      "opts": [
+        "以当前目录为基点，可使用 . 和 .. 定位",
+        "必须包含驱动器根目录且永远唯一",
+        "与当前目录完全无关",
+        "只能用于网络地址"
+      ],
+      "a": 0,
+      "explain": "相对路径以当前目录为基点，利用 . 和 .. 访问其他位置；当前目录变化时，同一目标可能需要不同的相对路径。",
+      "intelRef": "paths"
+    },
+    {
+      "id": "maintain-cd-parent",
+      "q": "在 cmd 或 PowerShell 中，命令 cd ..\\ 的作用是什么？",
+      "opts": ["切换到上一级目录", "格式化当前磁盘", "切换到当前驱动器根目录", "显示 DNS 地址"],
+      "a": 0,
+      "explain": "“路径切换”的代码示例中，cd ..\\ 用于切换到上一级目录；cd \\ 才是切换到当前驱动器根目录。",
+      "intelRef": "paths"
+    },
+    {
+      "id": "maintain-drive-partition",
+      "q": "日常所说的“C 盘”在磁盘管理中更准确地指什么？",
+      "opts": ["驱动器号为 C: 的分区", "一种文件扩展名", "一个 DNS 服务器", "一条 NTFS 文件记录"],
+      "a": 0,
+      "explain": "“驱动器”小节指出，Windows 将磁盘划分为不同区域并为分区分配驱动器号，所谓 C 盘实际是驱动器号为 C: 的分区。",
+      "intelRef": "disks"
+    },
+    {
+      "id": "maintain-ntfs-default",
+      "q": "原正文所述 Windows 单个磁盘分区通常默认采用哪种文件系统？",
+      "opts": ["NTFS", "HTTP", "SMTP", "DHCP"],
+      "a": 0,
+      "explain": "“NTFS 文件系统”说明 Windows 在单个磁盘分区上默认采用 NTFS 组织管理文件，较老机器还可能使用 FAT32。",
+      "intelRef": "filesystem"
+    },
+    {
+      "id": "maintain-file-record-markers",
+      "q": "按照原正文，$MFT 中每条文件记录的起止标志是什么？",
+      "opts": ["以 FILE 开头，以 FFFFFFFF 结束", "以 HTTP 开头，以 DNS 结束", "以 C: 开头，以 NTFS 结束", "以 0x00 开头，以 0x01 结束"],
+      "a": 0,
+      "explain": "“文件记录”小节直接给出记录边界：每条文件记录以 FILE 开头，以 FFFFFFFF 结束。",
+      "intelRef": "filesystem"
+    },
+    {
+      "id": "maintain-cidr-mask",
+      "q": "IPv4 地址 10.66.4.122/24 中，/24 对应的子网掩码是什么？",
+      "opts": ["255.255.255.0", "0.0.0.0", "255.0.0.0", "255.255.0.255"],
+      "a": 0,
+      "explain": "“子网”正文以该地址为例：前 24 位是网络前缀，对应子网掩码 255.255.255.0，CIDR 写法为 10.66.4.122/24。",
+      "intelRef": "network"
+    }
+  ]
+}

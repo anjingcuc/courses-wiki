@@ -1,0 +1,639 @@
+/* 《智域守望》视觉 T06：细边框切角玻璃面板、描边按钮、本地 Rajdhani 与五级反馈动效的样式。
+   与 aissop-game.css 等基础样式分开存放：这里只做外观重做，不改动任何结构、角色、可访问名称与文案。
+   玻璃面板配方（可滚动的面板也适用，不依赖伪元素）：
+     - 1px 细霓虹描边走 border（直边），两个对角的斜线用背景里的对角渐变瓦片沿裁剪边画出；
+     - 切角用 clip-path 多边形；半透明玻璃质感来自 backdrop-filter 毛玻璃 + 低不透明度渐变底；
+     - 内侧高光用 inset box-shadow；clip-path 会裁掉外侧阴影，所以面板不再画外阴影。 */
+
+/* ---------- 本地字体：Rajdhani 500 / 700（SIL OFL 1.1，许可见 assets/fonts/rajdhani/OFL.txt）----------
+   只取拉丁与数字子集，中文继续走站内黑体 Noto Sans SC：按字形回退，不整体换字体。 */
+@font-face {
+  font-family: "Rajdhani";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../assets/fonts/rajdhani/rajdhani-500-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Rajdhani";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../assets/fonts/rajdhani/rajdhani-700-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+.zg-root {
+  --zg-num: "Rajdhani", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --zg-edge: rgba(84, 244, 255, 0.55);
+  --zg-edge-soft: rgba(84, 244, 255, 0.28);
+  --zg-glass: linear-gradient(160deg, rgba(14, 32, 60, 0.76), rgba(5, 10, 26, 0.68));
+  --zg-chamfer: 20px;
+}
+
+/* ---------- 玻璃面板 ----------
+   大面板（主菜单、节点详情、对话框、补给站卡片、档案面板、实验室卡片与场景、裂隙结算、异常信号、题目卡）用 20px 切角，
+   面板内的小卡片（成就、复盘条目、关卡记录、设置行、选项卡、实验场景入口）用 10px 切角与更轻的毛玻璃，形成层次。 */
+.zg-menu-panel,
+.zg-node-detail,
+.zg-dialog,
+.zg-shop-item,
+.zg-archive-panel,
+.zg-lab-card,
+.zg-lab-challenge,
+.zg-lab-inspector,
+.zg-rift-chip-box,
+.zg-rift-result-summary,
+.zg-anomaly-brief,
+.zg-anomaly-reward,
+.zg-anomaly-panel,
+.zg-question,
+.zg-result-summary,
+.zg-drop-pending,
+.zg-starboost-status {
+  border: 1px solid var(--zg-edge);
+  border-radius: 0;
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
+    var(--zg-glass);
+  clip-path: polygon(var(--zg-chamfer) 0, 100% 0, 100% calc(100% - var(--zg-chamfer)), calc(100% - var(--zg-chamfer)) 100%, 0 100%, 0 var(--zg-chamfer));
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(84, 244, 255, 0.08);
+  animation: zg-panel-open 200ms ease-out both;
+}
+.zg-achievement,
+.zg-review-item,
+.zg-archive-level,
+.zg-setting-row,
+.zg-option,
+.zg-rift-chip,
+.zg-anomaly-cache-item,
+.zg-lab-modes,
+.zg-lab-topology {
+  --zg-chamfer: 10px;
+  border: 1px solid var(--zg-edge-soft);
+  border-radius: 0;
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge-soft) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge-soft) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
+    linear-gradient(160deg, rgba(12, 28, 52, 0.62), rgba(5, 10, 26, 0.5));
+  clip-path: polygon(var(--zg-chamfer) 0, 100% 0, 100% calc(100% - var(--zg-chamfer)), calc(100% - var(--zg-chamfer)) 100%, 0 100%, 0 var(--zg-chamfer));
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: zg-panel-open 200ms ease-out both;
+}
+/* 状态色仍由各模块的语义类表达：这里只保证它们落在新的描边上。 */
+.zg-root .zg-review-item.is-wrong { --zg-edge-soft: rgba(255, 131, 157, 0.6); border-left-width: 3px; border-left-color: #ff839d; }
+.zg-root .zg-review-item.is-correct { --zg-edge-soft: rgba(104, 239, 187, 0.5); border-left-width: 3px; border-left-color: #68efbb; }
+.zg-achievement.is-unlocked { border-color: rgba(84, 244, 255, 0.85); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 22px rgba(84, 244, 255, 0.14); }
+.zg-achievement.is-claimed { border-color: rgba(131, 244, 197, 0.6); }
+.zg-option:has(input:checked) { border-color: var(--zg-gold); background: linear-gradient(160deg, rgba(60, 46, 16, 0.5), rgba(20, 16, 6, 0.4)); box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+.zg-setting-row { cursor: pointer; }
+/* 对话框与遮罩一起淡入；节点详情在地图右侧展开。 */
+.zg-modal-backdrop { animation: zg-backdrop-in 200ms ease-out both; }
+.zg-tutorial {
+  --zg-chamfer: 12px;
+  position: absolute;
+  border: 1px solid var(--zg-edge);
+  border-left: 3px solid var(--zg-gold);
+  border-radius: 0;
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-gold) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
+    linear-gradient(160deg, rgba(14, 30, 54, 0.86), rgba(6, 12, 28, 0.8));
+  clip-path: polygon(var(--zg-chamfer) 0, 100% 0, 100% calc(100% - var(--zg-chamfer)), calc(100% - var(--zg-chamfer)) 100%, 0 100%, 0 var(--zg-chamfer));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  animation: zg-panel-open 200ms ease-out both;
+}
+/* 面板打开：约 200ms 的展开加淡入。 */
+@keyframes zg-panel-open {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes zg-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- 描边按钮：1px 霓虹描边代替实心色块 ----------
+   高 36–40px（主按钮 44px），7px 切角；悬停描边发亮并有扫描线（::after 伪元素动画），按下约 120ms 的位移。
+   clip-path 会裁掉 outline 与外侧阴影，所以键盘焦点环改画在内侧（金色 inset 描边），仍然清晰可见。 */
+/* 切角玻璃按钮：排除地图上的三个投影元素——地标标签（.zg-node）、异常信号入口（.zg-anomaly-entry）与星尘彩蛋（.zg-stardust）。
+   它们的位置来自 aissop-game.css 的 is-projected 规则（position:absolute + 由 --project-x/y 合成的 transform）或各自样式表；
+   这里的 position: relative 会把异常入口拖离投影锚点（静止时只是碰巧落在内容原点上）。
+   :not() 用选择器列表写法，排除项不抬高特异性（仍是 0,2,1）：区域视图条按下态（.zg-region-button[aria-pressed]，0,3,0）等规则原有的层叠关系不变。 */
+.zg-root button:not(.zg-node, .zg-anomaly-entry, .zg-stardust) {
+  --zg-btn-chamfer: 7px;
+  --zg-btn-fill: linear-gradient(180deg, rgba(12, 28, 52, 0.6), rgba(6, 14, 30, 0.5));
+  --zg-btn-edge: rgba(84, 244, 255, 0.5);
+  position: relative;
+  min-height: 38px;
+  padding: 0 18px;
+  border: 1px solid var(--zg-btn-edge);
+  border-radius: 0;
+  color: #dff9ff;
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-btn-edge) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-btn-edge) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    var(--zg-btn-fill);
+  clip-path: polygon(var(--zg-btn-chamfer) 0, 100% 0, 100% calc(100% - var(--zg-btn-chamfer)), calc(100% - var(--zg-btn-chamfer)) 100%, 0 100%, 0 var(--zg-btn-chamfer));
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font: 500 15px/1.2 var(--zg-num);
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 10px rgba(84, 244, 255, 0.28);
+  transition: transform 120ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease, background 150ms ease;
+}
+.zg-root button::after {
+  content: none;
+}
+/* 悬停 / 按压的位移重置不作用于任何投影元素：它们的位置来自投影 transform（--project-x/y），清掉 transform 会把元素甩回地图左上角——
+   异常入口被甩离指针后失去悬停又弹回，于是每帧在两处之间振荡，鼠标永远点不中。
+   这两条保持链式 :not()（特异性随排除项累加）：改用列表写法会把特异性从 0,5,1 降到 0,4,1，让 .zg-primary:hover（0,5,0）意外胜出。 */
+.zg-root button:hover:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust) {
+  --zg-btn-edge: var(--zg-cyan);
+  transform: none;
+  color: #ffffff;
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.35), inset 0 0 20px rgba(84, 244, 255, 0.16);
+}
+/* 扫描线：悬停时一条横向光带自上而下扫过，约 500ms 一轮；星尘彩蛋与异常信号入口是圆钮（各自的样式表给出悬停反馈），不参与。 */
+.zg-root button:hover:not(:disabled):not(.zg-anomaly-entry, .zg-stardust)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 45%;
+  background: linear-gradient(180deg, transparent, rgba(84, 244, 255, 0.28), transparent);
+  pointer-events: none;
+  animation: zg-scan 500ms linear infinite;
+}
+@keyframes zg-scan {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(260%); }
+}
+.zg-root button:active:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust) {
+  transform: translateY(1px) scale(0.985);
+  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.6), inset 0 0 26px rgba(84, 244, 255, 0.28);
+}
+/* 地标标签的焦点由建筑轮廓上的 .zg-focus-ring 表达（aissop-game.css），标签自身不加内阴影环。 */
+.zg-root button:focus-visible:not(.zg-node) {
+  outline: none;
+  border-color: var(--zg-gold);
+  box-shadow: inset 0 0 0 2px var(--zg-gold);
+}
+/* 主按钮：更高的 44px、更亮的青色描边与淡淡的青色玻璃底，仍是描边而非实心块。 */
+.zg-root .zg-primary {
+  min-height: 44px;
+  border-color: var(--zg-cyan) !important;
+  color: #f3ffff !important;
+  --zg-btn-edge: var(--zg-cyan);
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-cyan) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-cyan) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    linear-gradient(180deg, rgba(84, 244, 255, 0.2), rgba(84, 244, 255, 0.06)) !important;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  box-shadow: inset 0 0 22px rgba(84, 244, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.zg-root .zg-primary:hover:not(:disabled):not(.zg-node) {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.7), inset 0 0 26px rgba(84, 244, 255, 0.32);
+}
+.zg-root .zg-danger {
+  --zg-btn-edge: #ff839d;
+}
+.zg-root .zg-hall-entry {
+  --zg-btn-edge: rgba(255, 211, 106, 0.7);
+  color: #ffe9b8;
+}
+.zg-root .zg-starboost-use {
+  --zg-btn-edge: rgba(255, 211, 106, 0.7);
+}
+.zg-root .zg-intel-locate,
+.zg-root .zg-rift-entry {
+  --zg-btn-edge: rgba(201, 156, 255, 0.8);
+}
+/* 地图区域视图条：与顶栏同属细带控件，高 36px。 */
+.zg-root .zg-region-button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgba(84, 244, 255, 0.4);
+  border-radius: 0;
+  color: #d5f7ff;
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), rgba(84, 244, 255, 0.4) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    linear-gradient(135deg, transparent calc(50% - 1px), rgba(84, 244, 255, 0.4) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    rgba(7, 16, 34, 0.72);
+  --zg-btn-edge: rgba(84, 244, 255, 0.4);
+  font-size: 12px;
+  transition: transform 120ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease, background 150ms ease;
+}
+.zg-root .zg-region-button:hover {
+  --zg-btn-edge: var(--zg-cyan);
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.4), inset 0 0 14px rgba(84, 244, 255, 0.2);
+}
+.zg-root .zg-region-button:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+.zg-root .zg-region-button[aria-pressed="true"] {
+  color: #f3ffff;
+  border-color: var(--zg-cyan);
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-cyan) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-cyan) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    linear-gradient(180deg, rgba(84, 244, 255, 0.26), rgba(84, 244, 255, 0.08));
+  box-shadow: inset 0 0 14px rgba(84, 244, 255, 0.25);
+}
+.zg-root .zg-region-overview[aria-pressed="true"] {
+  color: #fff4d6;
+  border-color: var(--zg-gold);
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-gold) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-gold) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
+    linear-gradient(180deg, rgba(255, 211, 106, 0.26), rgba(255, 211, 106, 0.08));
+  box-shadow: inset 0 0 14px rgba(255, 211, 106, 0.25);
+}
+
+/* 窄屏：品牌文字可换行、顶栏整体可换行，操作按钮落到品牌下方而不是溢出视口（390px 下六个按钮仍可点）；
+   首次引导条回到文档流（aissop-game.css 的窄屏规则特异性低于本文件的桌面规则）。
+   星尘彩蛋的定位（桌面绝对定位、窄屏回到文档流）全部由 aissop-achievements.css 给出：它已被排除在描边按钮重置之外，这里不再需要补丁。 */
+@media (max-width: 700px) {
+  .zg-root .zg-topbar {
+    flex-wrap: wrap;
+  }
+  .zg-root .zg-brand-small {
+    white-space: normal;
+  }
+  .zg-root .zg-tutorial {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    width: 100%;
+    margin: 14px 0 0;
+  }
+}
+
+/* ---------- 顶栏：细带 + 图标 HUD ---------- */
+.zg-topbar {
+  justify-content: flex-start;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 4px 6px 4px 14px;
+  border: 1px solid var(--zg-edge-soft);
+  border-radius: 0;
+  background:
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge-soft) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / 10px 10px no-repeat border-box,
+    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge-soft) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / 10px 10px no-repeat border-box,
+    linear-gradient(90deg, rgba(10, 22, 44, 0.62), rgba(10, 22, 44, 0.3));
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.zg-topbar-actions {
+  gap: 8px;
+  margin-left: 12px;
+}
+.zg-brand-small {
+  color: var(--zg-cyan);
+  font: 700 15px/1.2 var(--zg-num);
+  letter-spacing: 0.14em;
+  text-shadow: 0 0 12px rgba(84, 244, 255, 0.35);
+  white-space: nowrap;
+}
+/* HUD：金币 / 星级 / 道具三格，图标 + Rajdhani 小字号数字；由反馈模块挂进每一块顶栏。 */
+.zg-hud {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  margin-right: 4px;
+}
+.zg-hud-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border: 1px solid rgba(84, 244, 255, 0.22);
+  background: rgba(8, 20, 40, 0.55);
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  color: #d5f7ff;
+}
+.zg-hud-item svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.zg-hud-item b {
+  font: 700 15px/1 var(--zg-num);
+  letter-spacing: 0.04em;
+}
+.zg-hud-item[data-hud-coins] { color: var(--zg-gold); }
+.zg-hud-item[data-hud-stars] { color: #ffe9b8; }
+.zg-hud-item[data-hud-items] { color: #d9c2ff; }
+.zg-hud-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- 字体：数字与英文标签用 Rajdhani，中文按字形回退到站内黑体 Noto Sans SC ---------- */
+.zg-eyebrow,
+.zg-node-marker,
+.zg-node-state,
+.zg-starboost-node-stars,
+.zg-starboost-display,
+.zg-starboost-result-display,
+.zg-map-best,
+.zg-archive-best,
+.zg-result-score,
+.zg-result-stars,
+.zg-shop-balance,
+.zg-shop-price,
+.zg-hall-summary,
+.zg-lab-progress,
+.zg-lab-balance,
+.zg-lab-scene-number,
+.zg-rift-timer,
+.zg-rift-result-score,
+.zg-achievement-progress-text,
+.zg-achievement-tier,
+.zg-achievement-badge,
+.zg-drop-outcome,
+.zg-anomaly-meta,
+.zg-intel-nav span,
+.zg-resource-status,
+.zg-tutorial-dots,
+.zg-tutorial-title {
+  font-family: var(--zg-num);
+}
+.zg-eyebrow {
+  font-weight: 700;
+}
+.zg-result-score,
+.zg-shop-balance,
+.zg-rift-result-score {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.zg-rift-timer,
+.zg-node-marker,
+.zg-achievement-badge {
+  font-family: var(--zg-num);
+  font-weight: 700;
+}
+
+/* ---------- 五级反馈动效 ----------
+   庆祝层由 aissop-feedback.js 挂在舞台上（.zg-feedback-layer，不响应指针）；时长由各层自己的动画承载，
+   data-duration 记录约定时长供核对。减少动态效果下模块不创建庆祝层，.zg-reduced-motion 再兜底关闭全部动画。 */
+.zg-feedback-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  pointer-events: none;
+}
+/* 一级 · 成就解锁（约 2.5s）：全屏暗化 → 光环扩散 → 徽章从中心 3D 翻出 → 金色粒子爆发 → 名号浮现。 */
+.zg-celebration {
+  --celebrate: var(--zg-gold);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 4, 12, 0.72);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: zg-celebration-dim 2500ms ease-in-out both;
+}
+.zg-celebration.is-intro { --celebrate: var(--zg-cyan); }
+.zg-celebration.is-stage { --celebrate: #ff9d6b; }
+.zg-celebration.is-lab { --celebrate: var(--zg-violet); }
+.zg-celebration.is-mastery { --celebrate: var(--zg-gold); }
+@keyframes zg-celebration-dim {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.zg-celebration-halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 180px;
+  height: 180px;
+  margin: -90px 0 0 -90px;
+  border: 2px solid var(--celebrate);
+  border-radius: 50%;
+  box-shadow: 0 0 48px color-mix(in srgb, var(--celebrate) 55%, transparent), inset 0 0 32px color-mix(in srgb, var(--celebrate) 30%, transparent);
+  animation: zg-halo 1500ms ease-out 120ms both;
+}
+@keyframes zg-halo {
+  from { transform: scale(0.4); opacity: 1; }
+  to { transform: scale(3.4); opacity: 0; }
+}
+.zg-celebration-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 150px;
+  height: 150px;
+  border: 2px solid var(--celebrate);
+  color: var(--celebrate);
+  background: rgba(10, 12, 24, 0.72);
+  font: 700 78px/1 var(--zg-num);
+  text-shadow: 0 0 26px color-mix(in srgb, var(--celebrate) 80%, transparent);
+  clip-path: polygon(26px 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%, 0 26px);
+  box-shadow: inset 0 0 48px color-mix(in srgb, var(--celebrate) 28%, transparent);
+  animation: zg-badge-flip 950ms cubic-bezier(0.2, 0.8, 0.2, 1) 100ms both;
+}
+@keyframes zg-badge-flip {
+  0% { transform: perspective(900px) rotateY(90deg) scale(0.4); opacity: 0; }
+  55% { transform: perspective(900px) rotateY(-14deg) scale(1.08); opacity: 1; }
+  78% { transform: perspective(900px) rotateY(6deg) scale(1.02); }
+  100% { transform: perspective(900px) rotateY(0deg) scale(1); opacity: 1; }
+}
+.zg-celebration-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+.zg-celebration-particle {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--zg-gold);
+  box-shadow: 0 0 10px rgba(255, 211, 106, 0.9);
+  animation: zg-particle 1300ms cubic-bezier(0.1, 0.7, 0.3, 1) calc(260ms + var(--delay, 0ms)) both;
+}
+.zg-celebration-particle:nth-child(3n) {
+  width: 5px;
+  height: 5px;
+  background: #fff6dc;
+}
+@keyframes zg-particle {
+  0% { transform: rotate(var(--angle)) translateX(0) scale(0.3); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: rotate(var(--angle)) translateX(var(--distance, 160px)) scale(1); opacity: 0; }
+}
+.zg-celebration-title {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 118px);
+  transform: translateX(-50%);
+  text-align: center;
+  white-space: nowrap;
+  animation: zg-title-rise 800ms ease-out 520ms both;
+}
+@keyframes zg-title-rise {
+  from { opacity: 0; transform: translate(-50%, 18px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.zg-celebration-kicker {
+  display: block;
+  color: var(--celebrate);
+  font: 700 18px/1.5 var(--zg-num);
+  letter-spacing: 0.42em;
+}
+.zg-celebration-name {
+  display: block;
+  color: #fff6dc;
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.25;
+  text-shadow: 0 0 32px color-mix(in srgb, var(--celebrate) 60%, transparent);
+}
+.zg-celebration-sub {
+  display: block;
+  margin-top: 6px;
+  color: #ffe9b8;
+  font-size: 20px;
+}
+/* 二级 · 升星（结算页，约 1.8s）：三颗星先以灰色静止，依次点亮为金色并弹一下，每颗点亮时向外扩一圈冲击波。 */
+.zg-result-stars .zg-star {
+  position: relative;
+  display: inline-block;
+  color: #5f7189;
+  font: 700 26px/1 var(--zg-num);
+  transition: color 300ms ease, text-shadow 300ms ease, transform 300ms ease;
+}
+.zg-result-stars .zg-star.is-unearned {
+  color: #3a4a60;
+}
+.zg-result-stars .zg-star.is-lit {
+  color: var(--zg-gold);
+  text-shadow: 0 0 16px rgba(255, 211, 106, 0.85);
+  animation: zg-star-pop 500ms ease-out both;
+}
+.zg-result-stars .zg-star.is-lit::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--zg-gold);
+  border-radius: 50%;
+  animation: zg-star-wave 650ms ease-out both;
+}
+@keyframes zg-star-pop {
+  0% { transform: scale(0.6); }
+  55% { transform: scale(1.3); }
+  100% { transform: scale(1.12); }
+}
+@keyframes zg-star-wave {
+  from { transform: scale(1); opacity: 0.95; }
+  to { transform: scale(4.6); opacity: 0; }
+}
+
+/* ---------- 三级：道具掉落（约 1.5s）----------
+   光柱从天而降把道具送到面板上，道具悬浮旋转，顶边按品级描边（固定道具青 / I 蓝 / II 紫 / III 金）。
+   道具名是面板上已有的公开文字，这里只是把它包进揭示层。 */
+.zg-drop-result.zg-drop-reveal {
+  position: relative;
+  padding-top: 14px;
+  overflow: visible;
+}
+.zg-drop-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 16px 10px 20px;
+  border: 1px solid rgba(84, 244, 255, 0.28);
+  border-top: 3px solid rgb(213, 247, 255);
+  border-radius: 4px 4px 12px 12px;
+  background: linear-gradient(180deg, rgba(12, 30, 55, 0.92), rgba(6, 16, 32, 0.96));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: zg-drop-arrive 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.zg-drop-item[data-grade="I"] { border-top-color: rgb(154, 216, 255); }
+.zg-drop-item[data-grade="II"] { border-top-color: rgb(201, 156, 255); }
+.zg-drop-item[data-grade="III"] { border-top-color: rgb(255, 211, 106); }
+.zg-drop-beam {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  width: 2px;
+  height: 160px;
+  margin-left: -1px;
+  transform-origin: 50% 100%;
+  background: linear-gradient(180deg, transparent, currentColor 55%, #ffffff);
+  opacity: 0;
+  filter: blur(0.4px) drop-shadow(0 0 6px currentColor);
+  animation: zg-drop-beam 1500ms ease-out both;
+  pointer-events: none;
+}
+.zg-drop-glyph {
+  font-size: 22px;
+  line-height: 1;
+  color: currentColor;
+  animation: zg-drop-float 1500ms ease-in-out both;
+}
+.zg-drop-item-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+@keyframes zg-drop-arrive {
+  0% { transform: translateY(-18px) scale(0.92); opacity: 0; }
+  60% { transform: translateY(3px) scale(1.03); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes zg-drop-beam {
+  0% { transform: scaleY(0); opacity: 0; }
+  18% { transform: scaleY(1); opacity: 1; }
+  70% { transform: scaleY(1); opacity: 0.7; }
+  100% { transform: scaleY(0.2); opacity: 0; }
+}
+@keyframes zg-drop-float {
+  0% { transform: translateY(6px) rotateX(70deg) scale(0.8); }
+  45% { transform: translateY(-4px) rotateX(0deg) rotate(12deg) scale(1.08); }
+  100% { transform: translateY(0) rotate(0deg) scale(1); }
+}
+.zg-reduced-motion .zg-drop-beam,
+.zg-reduced-motion .zg-drop-glyph {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zg-drop-beam,
+  .zg-drop-glyph {
+    animation: none;
+  }
+}

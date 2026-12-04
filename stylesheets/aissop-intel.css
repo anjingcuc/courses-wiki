@@ -1,0 +1,358 @@
+/* 《智域守望》情报站（视觉 T07，ADR-0003 §12）：深色全息外壳包裹浅色纸面内容窗。
+   原课件是白底黑字、solarized-light 代码、六成白底截图的 reveal 讲稿；首版把正文强行反相成深底浅字，
+   试玩者反映“啥也看不见”。现在外壳沿用游戏面板的深蓝与青色描边，正文窗回到暖白纸面，
+   原稿文字、表格、代码、截图都按浅色主题呈现。所有文字按 WCAG 2.x 相对亮度计算均达 AA（≥4.5:1）。
+   本文件只覆盖 .zg-intel 及其内容；面板与按钮的基础样式仍由 aissop-game.css 负责。 */
+
+.zg-intel {
+  /* 纸面：暖白。solarized-light 的 base3 作为代码块底色，正文墨色取 base02 及其柔化版。 */
+  --zg-intel-paper: #fdfcf7;
+  --zg-intel-paper-line: #d9d2c0;
+  --zg-intel-paper-soft: #f1ead6;
+  --zg-intel-ink: #073642;
+  --zg-intel-ink-soft: #3b4f58;
+  --zg-intel-muted: #576d74;
+  --zg-intel-link: #1e6ea6;
+  --zg-intel-ok: #1f6f4a;
+  --zg-intel-warn: #c2410c;
+  --zg-intel-warn-tint: rgba(194, 65, 12, 0.08);
+  --zg-intel-danger: #b3261e;
+  --zg-intel-code-bg: #fdf6e3;
+  --zg-intel-code-line: #e6dfcb;
+  --zg-intel-code-ink: #5a6d75;
+  /* 外壳：与游戏面板同色系（深蓝底 + 青色描边），警示用琥珀。 */
+  --zg-intel-shell: rgba(9, 20, 38, 0.92);
+  --zg-intel-shell-line: rgba(84, 244, 255, 0.35);
+  --zg-intel-shell-text: #edf8ff;
+  --zg-intel-shell-muted: #8ca8c7;
+  --zg-intel-alert-line: #ff9f43;
+  --zg-intel-alert-text: #ffe2bd;
+  --zg-intel-alert-bg: rgba(87, 43, 19, 0.45);
+  gap: 14px;
+  padding: 28px 44px;
+}
+
+/* ---------- 外壳：标题行、来源说明、状态提示、翻页控件 ---------- */
+
+.zg-intel-heading {
+  padding: 12px 20px;
+  border: 1px solid var(--zg-intel-shell-line);
+  border-radius: 12px;
+  background: var(--zg-intel-shell);
+}
+.zg-intel-heading h2 {
+  color: var(--zg-intel-shell-text);
+  font-size: 28px;
+  letter-spacing: 0.04em;
+}
+.zg-intel-heading p {
+  color: var(--zg-intel-shell-muted);
+  font-size: 15px;
+}
+.zg-intel-source-note {
+  margin: 0;
+  padding: 8px 18px;
+  border-left: 3px solid var(--zg-cyan);
+  border-radius: 0 10px 10px 0;
+  color: var(--zg-intel-shell-muted);
+  background: rgba(9, 20, 38, 0.72);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.zg-intel-notice {
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--zg-intel-shell-line);
+  border-left: 4px solid var(--zg-cyan);
+  border-radius: 10px;
+  color: #c9f6ff;
+  background: var(--zg-intel-shell);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.zg-intel-nav {
+  padding: 10px 14px;
+  border: 1px solid var(--zg-intel-shell-line);
+  border-radius: 12px;
+  background: var(--zg-intel-shell);
+}
+.zg-intel-nav span {
+  color: var(--zg-intel-shell-muted);
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+/* 行动安全边界：外壳里的琥珀警示框（纸面之上、内容窗之外），让玩家翻页时先看到约束再看到原始说明。 */
+.zg-intel-safety {
+  display: block;
+  margin: 0;
+  padding: 12px 18px 12px 16px;
+  border: 1px solid var(--zg-intel-alert-line);
+  border-left: 5px solid var(--zg-intel-alert-line);
+  border-radius: 10px;
+  color: var(--zg-intel-alert-text);
+  background: var(--zg-intel-alert-bg);
+  font-size: 16px;
+  line-height: 1.6;
+  box-shadow: 0 0 18px rgba(255, 159, 67, 0.18);
+}
+
+/* ---------- 纸面内容窗 ---------- */
+
+.zg-intel-card {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 36px;
+  border: 1px solid var(--zg-intel-paper-line);
+  border-radius: 14px;
+  color: var(--zg-intel-ink-soft);
+  background: var(--zg-intel-paper);
+  /* 纸面外的一圈青色细描边把内容窗嵌进全息外壳；内顶一道高光让纸面略有厚度。 */
+  box-shadow:
+    0 0 0 1px rgba(84, 244, 255, 0.22),
+    0 14px 34px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  font-size: 20px;
+  line-height: 1.75;
+  scrollbar-color: #c9c2b0 var(--zg-intel-paper);
+}
+.zg-intel-source-heading {
+  margin: 0 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--zg-intel-paper-line);
+  color: var(--zg-intel-ink);
+  font-size: 26px;
+  line-height: 1.3;
+}
+.zg-intel-source-heading.zg-level-1 {
+  font-size: 32px;
+}
+.zg-intel-source-heading.zg-level-2 {
+  font-size: 28px;
+}
+.zg-intel-card p {
+  margin: 14px 0;
+}
+.zg-intel-card ul,
+.zg-intel-card ol {
+  margin: 12px 0;
+  padding-left: 1.5em;
+}
+.zg-intel-card li {
+  margin: 8px 0;
+}
+.zg-intel-card strong {
+  color: var(--zg-intel-ink);
+  font-weight: 700;
+}
+/* 原稿唯一的内联红色（16 处）映射为警示橙红：在暖白纸面上 5.0:1，底色不加染色，保证 AA 余量。 */
+.zg-intel-card mark.zg-intel-warn {
+  padding: 0 2px;
+  color: var(--zg-intel-warn);
+  background: none;
+  text-decoration: underline;
+  text-decoration-color: rgba(194, 65, 12, 0.4);
+  text-underline-offset: 3px;
+}
+.zg-intel-card mark.zg-intel-warn strong {
+  color: inherit;
+}
+.zg-intel-card small {
+  font-size: 0.85em;
+}
+.zg-intel-card a {
+  color: var(--zg-intel-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.zg-intel-card a:hover {
+  color: #174f78;
+}
+.zg-intel-card a:focus-visible {
+  outline: 3px solid var(--zg-intel-link);
+  outline-offset: 2px;
+}
+.zg-intel-card table {
+  width: 100%;
+  margin: 18px 0;
+  border-collapse: collapse;
+  font-size: 18px;
+  line-height: 1.6;
+}
+.zg-intel-card th,
+.zg-intel-card td {
+  padding: 10px 14px;
+  border: 1px solid var(--zg-intel-paper-line);
+  text-align: left;
+  vertical-align: top;
+}
+.zg-intel-card th {
+  color: var(--zg-intel-ink);
+  background: var(--zg-intel-paper-soft);
+  font-weight: 700;
+}
+.zg-intel-card tbody tr:nth-child(even) td {
+  background: #faf7ee;
+}
+
+/* 图片直接放在纸面上：浅底截图 1px 细边框与轻微投影，与暖白纸面自然相融；
+   深底截图（CMD / BIOS 等，加载后由像素判定写入 figure 的 data-tone="dark"）带圆角与深色边框，
+   外圈一道青色细描边，呈现为嵌入全息外壳的显示器画面。 */
+.zg-intel-figure {
+  margin: 20px auto;
+  text-align: center;
+}
+.zg-intel-figure img {
+  display: inline-block;
+  max-width: min(100%, 760px);
+  max-height: 430px;
+  border: 1px solid var(--zg-intel-paper-line);
+  border-radius: 2px;
+  box-shadow: 0 2px 8px rgba(60, 45, 20, 0.14);
+  object-fit: contain;
+}
+.zg-intel-figure[data-tone="dark"] img {
+  border: 1px solid #1b2431;
+  border-radius: 8px;
+  background: #0b1020;
+  box-shadow:
+    0 0 0 4px #1b2431,
+    0 0 0 5px rgba(84, 244, 255, 0.35),
+    0 10px 22px rgba(10, 20, 40, 0.35);
+}
+.zg-video-figure video {
+  display: block;
+  width: min(100%, 760px);
+  max-height: 420px;
+  margin: 0 auto 12px;
+  border: 1px solid #1b2431;
+  border-radius: 8px;
+  background: #020611;
+  box-shadow:
+    0 0 0 4px #1b2431,
+    0 0 0 5px rgba(84, 244, 255, 0.35),
+    0 10px 22px rgba(10, 20, 40, 0.35);
+}
+.zg-video-figure > a {
+  display: inline-block;
+}
+
+/* 代码：行内代码是浅米色底的小标签；代码块用 solarized-light 底色，强调色见下方 .token 规则。 */
+.zg-intel-card code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--zg-intel-ink);
+  background: var(--zg-intel-paper-soft);
+  font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+  font-size: 0.92em;
+}
+.zg-intel-card pre {
+  margin: 18px 0;
+  padding: 18px 20px;
+  overflow-x: auto;
+  border: 1px solid var(--zg-intel-code-line);
+  border-radius: 10px;
+  color: var(--zg-intel-code-ink);
+  background: var(--zg-intel-code-bg);
+  white-space: pre;
+  tab-size: 4;
+  scrollbar-color: #d9d2c0 var(--zg-intel-code-bg);
+}
+.zg-intel-card pre code {
+  padding: 0;
+  color: inherit;
+  background: none;
+  font-size: 17px;
+  line-height: 1.6;
+}
+.zg-intel-card pre ::selection {
+  color: var(--zg-intel-code-bg);
+  background: var(--zg-intel-ink);
+}
+
+/* 语法高亮：solarized-light 的 token 分组与色相，各色相在 #fdf6e3 底上按比例加深到 ≥5:1
+   （原配色 comment #93a1a1、blue #268bd2、cyan #2aa198、green #859900、yellow #b58900 在浅底上只有 2.2–3.4:1，达不到 AA）。
+   base1→#626c6c、base0→#606c6d、base01→#576d74、base00→#5a6d75、yellow→#866500、orange→#b74414、
+   magenta→#be3175、blue→#1e6ea6、cyan→#1f766f、green→#627100。 */
+.zg-intel-card .token.comment,
+.zg-intel-card .token.prolog,
+.zg-intel-card .token.doctype,
+.zg-intel-card .token.cdata {
+  color: #626c6c;
+  font-style: italic;
+}
+.zg-intel-card .token.punctuation {
+  color: #576d74;
+}
+.zg-intel-card .token.namespace {
+  opacity: 1;
+}
+.zg-intel-card .token.property,
+.zg-intel-card .token.tag,
+.zg-intel-card .token.boolean,
+.zg-intel-card .token.number,
+.zg-intel-card .token.constant,
+.zg-intel-card .token.symbol,
+.zg-intel-card .token.deleted {
+  color: #be3175;
+}
+.zg-intel-card .token.selector,
+.zg-intel-card .token.attr-name,
+.zg-intel-card .token.string,
+.zg-intel-card .token.char,
+.zg-intel-card .token.builtin,
+.zg-intel-card .token.inserted {
+  color: #1f766f;
+}
+.zg-intel-card .token.operator,
+.zg-intel-card .token.entity,
+.zg-intel-card .token.url {
+  color: #627100;
+  background: none;
+}
+.zg-intel-card .token.atrule,
+.zg-intel-card .token.attr-value,
+.zg-intel-card .token.keyword {
+  color: #1e6ea6;
+}
+.zg-intel-card .token.function {
+  color: #866500;
+}
+.zg-intel-card .token.regex,
+.zg-intel-card .token.important,
+.zg-intel-card .token.variable {
+  color: #b74414;
+}
+.zg-intel-card .token.important,
+.zg-intel-card .token.bold {
+  font-weight: 700;
+}
+.zg-intel-card .token.italic {
+  font-style: italic;
+}
+
+/* 资源信号：原课件的附件在纸面内按纸面色系呈现“校验中 / 可用 / 缺失 / 未接入”。 */
+.zg-intel-card .zg-resource-probe,
+.zg-intel-card .zg-resource-ready,
+.zg-intel-card .zg-resource-status {
+  margin-left: 12px;
+  color: var(--zg-intel-muted);
+  font-size: 14px;
+}
+.zg-intel-card .zg-resource-ready {
+  color: var(--zg-intel-ok);
+}
+.zg-intel-card .zg-signal-missing {
+  padding: 18px;
+  border: 1px dashed var(--zg-intel-warn);
+  border-radius: 10px;
+  color: var(--zg-intel-warn);
+  background: var(--zg-intel-warn-tint);
+}
+.zg-intel-card .zg-signal-blocked {
+  border: 1px solid var(--zg-intel-danger);
+  border-radius: 6px;
+  color: var(--zg-intel-danger);
+  background: rgba(179, 38, 30, 0.08);
+}

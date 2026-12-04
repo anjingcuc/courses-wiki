@@ -1,0 +1,1594 @@
+/* 《智域守望》1600×900 逻辑舞台与 DOM 界面。 */
+body.zg-active {
+  overflow: hidden;
+}
+body.zg-active .md-header,
+body.zg-active .md-tabs,
+body.zg-active .md-footer,
+body.zg-active .md-sidebar,
+body.zg-active .md-top {
+  display: none;
+}
+body.zg-active .md-main__inner,
+body.zg-active .md-content,
+body.zg-active .md-content__inner {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.zg-root {
+  --zg-cyan: #54f4ff;
+  --zg-blue: #5187ff;
+  --zg-violet: #b987ff;
+  --zg-gold: #ffd36a;
+  --zg-ink: #050816;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  color: #edf8ff;
+  background:
+    radial-gradient(circle at 50% 40%, #3a5a8c 0, #2a4470 52%, #1c2c52 100%);
+  font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+.zg-root *,
+.zg-root *::before,
+.zg-root *::after {
+  box-sizing: border-box;
+}
+.zg-root button,
+.zg-root input {
+  font: inherit;
+}
+.zg-root button {
+  min-height: 46px;
+  border: 1px solid rgba(84, 244, 255, 0.45);
+  border-radius: 10px;
+  padding: 0.7rem 1.2rem;
+  color: #effdff;
+  background: rgba(12, 30, 55, 0.92);
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+.zg-root button:hover {
+  transform: translateY(-2px);
+  border-color: var(--zg-cyan);
+  background: rgba(22, 58, 89, 0.96);
+}
+.zg-root button:focus-visible,
+.zg-root a:focus-visible,
+.zg-root input:focus-visible {
+  outline: 3px solid var(--zg-gold);
+  outline-offset: 4px;
+}
+.zg-root button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+.zg-primary {
+  border-color: var(--zg-cyan) !important;
+  color: #03121b !important;
+  background: linear-gradient(135deg, #9affff, #54d8ff) !important;
+  font-weight: 800;
+  box-shadow: 0 0 28px rgba(84, 244, 255, 0.24);
+}
+.zg-frame {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.zg-stage {
+  position: relative;
+  width: 1600px;
+  height: 900px;
+  overflow: hidden;
+  transform-origin: top left;
+  border: 1px solid rgba(113, 222, 255, 0.28);
+  border-radius: 20px;
+  background:
+    linear-gradient(rgba(84, 244, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(84, 244, 255, 0.025) 1px, transparent 1px),
+    radial-gradient(circle at 72% 16%, rgba(107, 72, 188, 0.3), transparent 36%),
+    #050817;
+  background-size: 40px 40px, 40px 40px, auto, auto;
+  box-shadow: 0 0 80px rgba(0, 0, 0, 0.65), inset 0 0 90px rgba(48, 112, 170, 0.08);
+}
+.zg-screen-host,
+.zg-screen {
+  width: 100%;
+  height: 100%;
+}
+.zg-screen {
+  position: relative;
+  padding: 56px 64px;
+}
+.zg-menu {
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+.zg-menu::before,
+.zg-menu::after {
+  content: "";
+  position: absolute;
+  width: 560px;
+  height: 560px;
+  border: 1px solid rgba(84, 244, 255, 0.12);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.zg-menu::after {
+  width: 720px;
+  height: 720px;
+  border-color: rgba(185, 135, 255, 0.09);
+}
+.zg-menu-panel {
+  position: relative;
+  z-index: 1;
+  width: 780px;
+  padding: 58px 68px;
+  border: 1px solid rgba(84, 244, 255, 0.26);
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgba(12, 25, 51, 0.94), rgba(8, 10, 29, 0.94));
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.45);
+}
+.zg-eyebrow {
+  color: var(--zg-cyan);
+  font-size: 18px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+.zg-root .zg-title {
+  margin: 16px 0 8px;
+  color: #f3fdff;
+  -webkit-text-fill-color: #f3fdff;
+  font-size: 88px;
+  line-height: 1.08;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 36px rgba(84, 244, 255, 0.32);
+}
+.zg-subtitle {
+  margin: 0 0 34px;
+  color: #9eb4d3;
+  font-size: 20px;
+  letter-spacing: 0.12em;
+}
+.zg-menu-actions {
+  display: grid;
+  gap: 14px;
+  width: 360px;
+  margin: 34px auto 0;
+}
+.zg-menu-actions .zg-primary {
+  min-height: 64px;
+  font-size: 23px;
+}
+.zg-menu-alert {
+  margin: 0 0 6px;
+  padding: 18px 22px;
+  border: 1px solid #ffadc0;
+  border-left-width: 5px;
+  border-radius: 12px;
+  color: #ffe2ea;
+  background: rgba(97, 22, 45, 0.38);
+  font-size: 17px;
+  line-height: 1.7;
+}
+.zg-menu-alert strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #ffd3de;
+  font-size: 19px;
+}
+.zg-menu-alert p {
+  margin: 0;
+}
+.zg-menu-note {
+  margin: 26px 0 0;
+  color: #758ca9;
+  font-size: 15px;
+}
+.zg-topbar {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.zg-brand-small {
+  color: var(--zg-cyan);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.zg-topbar-actions {
+  display: flex;
+  gap: 12px;
+}
+.zg-map {
+  padding-top: 34px;
+}
+.zg-map-title {
+  margin: 20px 0 4px;
+  font-size: 40px;
+}
+.zg-map-caption {
+  margin: 0;
+  color: #93abc9;
+}
+.zg-map-field {
+  position: absolute;
+  inset: 220px 64px 56px;
+  border: 1px solid rgba(84, 244, 255, 0.16);
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 30% 60%, rgba(42, 108, 157, 0.2), transparent 55%);
+}
+.zg-render-host {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.zg-render-host canvas,
+.zg-render-host svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.zg-node {
+  --node-a: #a9ffff;
+  --node-b: #66bfff;
+  --node-accent: #54f4ff;
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  grid-template-rows: 1fr auto;
+  column-gap: 12px;
+  align-items: center;
+  width: 212px;
+  min-height: 104px !important;
+  padding: 14px 14px;
+  border: 2px solid var(--node-accent);
+  color: #06111e !important;
+  background: linear-gradient(135deg, var(--node-a), var(--node-b)) !important;
+  text-align: left;
+  box-shadow: 0 0 34px color-mix(in srgb, var(--node-accent) 38%, transparent);
+}
+/* 基础按钮规则 `.zg-root button` 的特异性更高；节点用 14px 内边距让五字节点名单行显示。 */
+.zg-root .zg-node {
+  padding: 14px;
+}
+.zg-root .zg-node-archive {
+  border-style: dotted;
+  border-width: 3px;
+}
+.zg-node-rift {
+  --node-a: #a9ffff;
+  --node-b: #66bfff;
+  --node-accent: #54f4ff;
+}
+.zg-node-gate {
+  --node-a: #fff0ae;
+  --node-b: #ffad67;
+  --node-accent: #ffd36a;
+}
+.zg-node-district {
+  --node-a: #a9d4ff;
+  --node-b: #8791ff;
+  --node-accent: #80aaff;
+}
+.zg-node-repair {
+  --node-a: #e7c2ff;
+  --node-b: #83e4d0;
+  --node-accent: #c99cff;
+}
+.zg-node-foundry {
+  --node-a: #ffe0a8;
+  --node-b: #ff7f72;
+  --node-accent: #ff9c66;
+}
+.zg-node-workshop {
+  --node-a: #ffd0ed;
+  --node-b: #b987ff;
+  --node-accent: #f472b6;
+}
+.zg-node-mirror {
+  --node-a: #b5ffe8;
+  --node-b: #58c9d6;
+  --node-accent: #6ee7b7;
+}
+.zg-node-boot {
+  --node-a: #f3f7b5;
+  --node-b: #a9d94e;
+  --node-accent: #cbe866;
+}
+.zg-node-tower {
+  --node-a: #ffc9d9;
+  --node-b: #6d7cff;
+  --node-accent: #ff6f9f;
+}
+/* 暗潮深渊：疫区的病态荧光绿、猎手核心的猩红准星、旧世界档案的泛黄刻板。 */
+.zg-node-plague {
+  --node-a: #c9ff9c;
+  --node-b: #3d1a6e;
+  --node-accent: #7dff6a;
+}
+.zg-node-hunter {
+  --node-a: #ff9eb8;
+  --node-b: #8a1038;
+  --node-accent: #ff3d7f;
+}
+.zg-node-archive {
+  --node-a: #f5e3b8;
+  --node-b: #7a5a2a;
+  --node-accent: #d9a85c;
+  border-style: dotted;
+  border-width: 3px;
+}
+.zg-node-archive.is-next {
+  animation: zg-archive-glow 2.6s ease-in-out infinite;
+}
+@keyframes zg-archive-glow {
+  0%, 100% { box-shadow: 0 0 22px rgba(217, 168, 92, 0.35); }
+  50% { box-shadow: 0 0 52px rgba(255, 233, 168, 0.8); }
+}
+.zg-node-marker {
+  display: grid;
+  grid-row: 1 / 3;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border: 2px solid rgba(4, 18, 35, 0.55);
+  border-radius: 50%;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 17px;
+  font-weight: 900;
+}
+.zg-node-gate .zg-node-marker {
+  border-radius: 8px 8px 18px 18px;
+  border-style: double;
+  border-width: 4px;
+}
+.zg-node-district .zg-node-marker {
+  border-radius: 5px;
+  box-shadow: inset 8px 0 rgba(5, 22, 48, 0.12), inset -8px 0 rgba(5, 22, 48, 0.12);
+}
+.zg-node-repair .zg-node-marker {
+  border-radius: 16px 4px 16px 4px;
+}
+.zg-node-foundry .zg-node-marker {
+  border-radius: 4px 4px 14px 14px;
+  box-shadow: inset 0 8px rgba(68, 20, 20, 0.14);
+}
+.zg-node-workshop .zg-node-marker {
+  border-radius: 14px;
+  border-style: dashed;
+}
+.zg-node-mirror .zg-node-marker {
+  border-radius: 50% 12px 50% 12px;
+  transform: rotate(-8deg);
+}
+.zg-node-boot .zg-node-marker {
+  border-radius: 10px 10px 24px 24px;
+  border-style: double;
+  border-width: 4px;
+  box-shadow: inset 0 -9px rgba(5, 22, 48, 0.16);
+}
+.zg-node-tower .zg-node-marker {
+  border-radius: 6px;
+  box-shadow: inset 0 10px rgba(5, 22, 48, 0.18), inset 0 -16px rgba(5, 22, 48, 0.1);
+}
+.zg-node-plague .zg-node-marker {
+  border-radius: 50% 50% 50% 4px;
+  border-style: dashed;
+  transform: rotate(-12deg);
+  box-shadow: inset 0 0 10px rgba(61, 26, 110, 0.5);
+}
+.zg-node-hunter .zg-node-marker {
+  border-radius: 50%;
+  border-style: double;
+  border-width: 5px;
+  box-shadow: 0 0 0 4px rgba(138, 16, 56, 0.35), inset 0 0 8px rgba(138, 16, 56, 0.4);
+}
+.zg-node-archive .zg-node-marker {
+  border-radius: 3px;
+  font-size: 14px;
+  box-shadow: inset 0 -6px rgba(59, 42, 18, 0.22), inset 0 6px rgba(59, 42, 18, 0.1);
+}
+.zg-node-name {
+  align-self: end;
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.25;
+}
+.zg-node-state {
+  align-self: start;
+  color: rgba(4, 18, 35, 0.72);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+.zg-node.is-locked {
+  border-style: dashed;
+  filter: saturate(0.48) brightness(0.72);
+  box-shadow: none;
+}
+.zg-node.is-completed {
+  filter: saturate(0.78) brightness(0.86);
+}
+.zg-node.is-next {
+  animation: zg-node-pulse 2.2s ease-in-out infinite;
+}
+.zg-node.is-selected {
+  outline: 4px solid #fff;
+  outline-offset: 5px;
+}
+@keyframes zg-node-pulse {
+  0%, 100% { box-shadow: 0 0 22px color-mix(in srgb, var(--node-accent) 25%, transparent); }
+  50% { box-shadow: 0 0 54px color-mix(in srgb, var(--node-accent) 68%, transparent); }
+}
+
+/* ---------- 视觉 T02：三维投影驱动的地标标签 ----------
+   投影层每帧把建筑顶部的投影写进 --project-x/--project-y，标签、异常入口与星尘彩蛋由此贴附在建筑上；
+   选中环与键盘焦点环画在建筑轮廓（.zg-focus-ring 凸包），标签自身不再出矩形框。SVG 降级与窄屏没有投影，沿用各自布局。 */
+/* 用透明度而非 visibility 隐藏：标签仍可读、可被定位器命中，只是等投影就位后再显形。 */
+.zg-map-field.zg-map-pending .zg-node,
+.zg-map-field.zg-map-pending .zg-anomaly-entry,
+.zg-map-field.zg-map-pending .zg-stardust {
+  opacity: 0;
+}
+.zg-render-host canvas {
+  pointer-events: auto;
+}
+.zg-focus-rings {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.zg-focus-ring {
+  visibility: hidden;
+  fill: rgba(255, 255, 255, 0.08);
+  stroke: #ffffff;
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.zg-focus-ring.is-selected {
+  visibility: visible;
+}
+.zg-focus-ring.is-focused {
+  visibility: visible;
+  fill: rgba(255, 211, 106, 0.12);
+  stroke: var(--zg-gold);
+}
+.zg-focus-ring.is-tutorial {
+  visibility: visible;
+  stroke: var(--zg-gold);
+  animation: zg-focus-ring-pulse 1.4s ease-in-out infinite;
+}
+@keyframes zg-focus-ring-pulse {
+  0%, 100% { stroke-width: 3; }
+  50% { stroke-width: 7; }
+}
+/* 桌面端地图区域裁切：平移缩放时离开区域的地标标签在边缘被裁掉，而不是飘到标题区上。 */
+@media (min-width: 701px) {
+  .zg-map-field {
+    overflow: hidden;
+  }
+  .zg-map-field.is-projected [data-projected][data-project-place] {
+    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, -50%);
+  }
+  .zg-map-field.is-projected [data-projected][data-project-place="above"] {
+    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, -100%);
+  }
+  .zg-map-field.is-projected [data-projected][data-project-place="below"] {
+    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, 0);
+  }
+  /* 投影标签收窄到建筑上方的空隙：放不下相邻两列的间距就会被邻居盖住；完成后的补星记录收成单行，不往上顶到后排。
+     等距插画降级（T08）复用同一套紧凑标签：底边中点贴在剪影顶部的锚点上（left/top 由锚点换算为百分比）。 */
+  .zg-map-field.is-projected .zg-node,
+  .zg-map-field.is-illustrated .zg-node {
+    width: 140px;
+    min-height: 44px !important;
+    grid-template-columns: 28px 1fr;
+    column-gap: 6px;
+    padding: 6px 8px;
+    transition: box-shadow 140ms ease, border-color 140ms ease, filter 140ms ease;
+  }
+  .zg-map-field.is-illustrated .zg-node {
+    transform: translate(-50%, -100%);
+  }
+  /* 投影标签的 hover 不做位移反馈：它的位置由 transform 精确贴在建筑锚点上，若 hover 时再 translateY(-2px)，
+     鼠标相对位置随之改变、可能离开标签、又回落、再进入——hover 自激振荡，元素每帧都在动（实测 y 在 2px 间跳变），
+     既让真实用户的指针抖动，也让 Playwright 永远判为"不稳定"而拒绝点击。悬停反馈改由上方 transition 的
+     box-shadow / border-color / filter 承担。 */
+  .zg-map-field.is-projected .zg-node:hover {
+    transform: translate(var(--project-x, 0px), var(--project-y, 0px)) translate(-50%, -100%);
+  }
+  .zg-map-field.is-illustrated .zg-node:hover {
+    transform: translate(-50%, -100%) translateY(-2px);
+  }
+  .zg-map-field.is-projected .zg-node .zg-node-marker,
+  .zg-map-field.is-illustrated .zg-node .zg-node-marker {
+    width: 28px;
+    height: 28px;
+    font-size: 11px;
+  }
+  .zg-map-field.is-projected .zg-node-name,
+  .zg-map-field.is-illustrated .zg-node-name {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .zg-map-field.is-projected .zg-node-state,
+  .zg-map-field.is-illustrated .zg-node-state {
+    font-size: 10px;
+    line-height: 1.1;
+    letter-spacing: 0.08em;
+  }
+  .zg-map-field.is-projected .zg-starboost-node-record,
+  .zg-map-field.is-illustrated .zg-starboost-node-record {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
+    margin-top: 3px;
+    padding-top: 3px;
+  }
+  .zg-map-field.is-projected .zg-starboost-node-stars,
+  .zg-map-field.is-projected .zg-starboost-node-badges,
+  .zg-map-field.is-illustrated .zg-starboost-node-stars,
+  .zg-map-field.is-illustrated .zg-starboost-node-badges {
+    font-size: 9px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .zg-map-field.is-projected .zg-starboost-node-badges,
+  .zg-map-field.is-illustrated .zg-starboost-node-badges {
+    gap: 3px;
+  }
+  .zg-map-field.is-projected .zg-starboost-node-badges > span,
+  .zg-map-field.is-illustrated .zg-starboost-node-badges > span {
+    padding: 0 4px;
+    font-size: 9px;
+  }
+  .zg-map-field.is-projected .zg-rift-node-badge,
+  .zg-map-field.is-illustrated .zg-rift-node-badge {
+    right: 6px;
+    top: -8px;
+    font-size: 10px;
+  }
+  /* 焦点环与选中环都画在建筑轮廓上（插画降级画在剪影上），标签自身只保留一枚柔和的光晕。
+     下一目标的脉冲同样关掉：它动的是 box-shadow，但 outline-offset 参与盒子边缘，Playwright 会把
+     呼吸中的标签判为"不稳定"而拒绝点击；"下一目标"由轮廓环的 is-next 状态表达。 */
+  .zg-map-field.is-projected .zg-node.is-selected,
+  .zg-map-field.is-projected .zg-node.is-tutorial-target,
+  .zg-map-field.is-projected .zg-node.is-next,
+  .zg-map-field.is-illustrated .zg-node.is-selected,
+  .zg-map-field.is-illustrated .zg-node.is-tutorial-target,
+  .zg-map-field.is-illustrated .zg-node.is-next {
+    outline: none;
+    animation: none;
+  }
+  .zg-map-field.is-projected .zg-node:focus-visible,
+  .zg-map-field.is-illustrated .zg-node:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--zg-gold), 0 0 34px color-mix(in srgb, var(--node-accent) 38%, transparent);
+  }
+}
+/* ---------- 视觉 T08：等距插画降级 ----------
+   WebGL 不可用时的地图：三大区域各一个 <g>、十二处地标各一条剪影路径（aissop-map-illustration.js）。
+   剪影按区域取描边色，锁定时淡出并改为虚线，下一目标脉动，选中 / 引导 / 键盘焦点画在剪影轮廓上；
+   旧世界档案在全通主线前被迷雾封住，解封后迷雾散尽。 */
+.zg-iso-region[data-region="dawn"] { --iso-edge: #54f4ff; --iso-sil: #0b2438; }
+.zg-iso-region[data-region="system"] { --iso-edge: #8fa8ff; --iso-sil: #0d1330; }
+.zg-iso-region[data-region="abyss"] { --iso-edge: #ff3d7f; --iso-sil: #200a1c; }
+.zg-iso-landmark {
+  fill: var(--iso-sil);
+  stroke: var(--iso-edge);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--iso-edge) 45%, transparent));
+  transition: filter 200ms ease, opacity 200ms ease, stroke-width 200ms ease;
+}
+.zg-iso-landmark[data-state="locked"] {
+  opacity: 0.6;
+  stroke-dasharray: 5 4;
+  filter: none;
+}
+.zg-iso-landmark[data-state="completed"] {
+  opacity: 0.85;
+}
+.zg-iso-landmark.is-next {
+  animation: zg-iso-pulse 2.2s ease-in-out infinite;
+}
+.zg-iso-landmark.is-selected,
+.zg-iso-landmark.is-tutorial-target,
+.zg-iso-landmark.is-focused {
+  stroke: #ffffff;
+  stroke-width: 2.5;
+}
+.zg-iso-landmark.is-focused {
+  stroke: var(--zg-gold);
+}
+@keyframes zg-iso-pulse {
+  0%, 100% { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--iso-edge) 35%, transparent)); }
+  50% { filter: drop-shadow(0 0 14px color-mix(in srgb, var(--iso-edge) 85%, transparent)); }
+}
+.zg-render-host svg[data-archive-sealed="true"] .zg-iso-landmark.is-sealed {
+  opacity: 0.4;
+  filter: none;
+}
+.zg-render-host svg[data-archive-sealed="false"] .zg-iso-fog {
+  display: none;
+}
+@media (max-width: 700px) {
+  .zg-map-field.is-illustrated .zg-render-host {
+    position: relative;
+    inset: auto;
+    height: 220px;
+    border-radius: 16px;
+  }
+}
+/* ---------- 视觉 T03：区域视图条 ----------
+   曙光港区 / 系统中枢 / 暗潮深渊 与地图总览。贴在地图区域右上角，详情面板最高只到它下方。 */
+.zg-region-bar {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.zg-root .zg-region-button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(84, 244, 255, 0.4);
+  border-radius: 6px;
+  color: #d5f7ff;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  background: rgba(7, 16, 34, 0.72);
+  backdrop-filter: blur(6px);
+  transition: border-color 140ms ease, box-shadow 140ms ease, color 140ms ease;
+}
+.zg-root .zg-region-button:hover {
+  border-color: var(--zg-cyan);
+  box-shadow: 0 0 14px rgba(84, 244, 255, 0.35);
+}
+.zg-root .zg-region-button[aria-pressed="true"] {
+  color: #06111e;
+  border-color: var(--zg-cyan);
+  background: linear-gradient(135deg, #a9ffff, #66bfff);
+}
+.zg-root .zg-region-overview[aria-pressed="true"] {
+  background: linear-gradient(135deg, #ffe9a8, #ffd36a);
+  border-color: var(--zg-gold);
+}
+/* 区域视图里其它区域的地标标签淡出：镜头已聚焦本区，远处的名字只作方位提示，不与本区抢眼；仍可点击、键盘可达。 */
+.zg-map-field:not(.zg-map-pending)[data-view="dawn"] .zg-node:not([data-region="dawn"]),
+.zg-map-field:not(.zg-map-pending)[data-view="system"] .zg-node:not([data-region="system"]),
+.zg-map-field:not(.zg-map-pending)[data-view="abyss"] .zg-node:not([data-region="abyss"]) {
+  opacity: 0.3;
+  transition: opacity 200ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zg-map-field .zg-node {
+    transition: none;
+  }
+}
+.zg-node-detail {
+  position: absolute;
+  z-index: 3;
+  right: 4%;
+  bottom: 4%;
+  width: 390px;
+  /* 详情随补星记录与裂隙入口变高；最高到区域视图条下方，超过时在面板内滚动，不遮挡顶栏操作。 */
+  max-height: calc(96% - 56px);
+  overflow-y: auto;
+  padding: 28px;
+  border: 1px solid rgba(84, 244, 255, 0.38);
+  border-radius: 18px;
+  background: rgba(7, 18, 38, 0.94);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+.zg-node-detail h3 {
+  margin: 12px 0 6px;
+  color: #f0fbff;
+  font-size: 34px;
+}
+.zg-node-detail .zg-node-chapter {
+  color: #d5e6f8;
+  font-weight: 700;
+}
+.zg-node-detail p {
+  color: #a9bdd4;
+  line-height: 1.6;
+}
+.zg-node-detail button {
+  width: 100%;
+  margin-top: 14px;
+}
+.zg-intel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 32px 48px;
+}
+.zg-loading {
+  margin: auto;
+  color: var(--zg-cyan);
+  font-size: 24px;
+}
+.zg-intel-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+}
+.zg-intel-heading h2 {
+  margin: 0;
+  font-size: 30px;
+}
+.zg-intel-heading p {
+  margin: 0;
+  color: #8ca8c7;
+  font-size: 15px;
+}
+.zg-intel-source-note {
+  margin: 0 0 10px;
+  color: #8ca8c7;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.zg-intel-card {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 28px 36px;
+  border: 1px solid rgba(100, 173, 221, 0.25);
+  border-radius: 18px;
+  color: #e3edf8;
+  background: rgba(9, 20, 38, 0.92);
+  font-size: 20px;
+  line-height: 1.75;
+  scrollbar-color: #35617b #091426;
+}
+.zg-intel-source-heading {
+  margin: 0 0 20px;
+  color: #f0fbff;
+  font-size: 32px;
+  line-height: 1.3;
+}
+.zg-intel-source-heading strong,
+.zg-intel-card strong {
+  color: #8ff8ff;
+}
+.zg-intel-card p {
+  margin: 14px 0;
+}
+.zg-intel-card a {
+  color: var(--zg-cyan);
+  text-underline-offset: 4px;
+}
+.zg-intel-card li {
+  margin: 8px 0;
+}
+.zg-intel-card pre {
+  overflow-x: auto;
+  padding: 22px;
+  border-left: 4px solid var(--zg-cyan);
+  border-radius: 10px;
+  background: #030814;
+  white-space: pre;
+}
+.zg-intel-card code {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  color: #c7f9ff;
+}
+.zg-intel-card table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 18px 0;
+}
+.zg-intel-card th,
+.zg-intel-card td {
+  padding: 12px 16px;
+  border: 1px solid #294862;
+  text-align: left;
+}
+.zg-intel-card th {
+  color: #9bf8ff;
+  background: #102842;
+}
+.zg-intel-figure {
+  margin: 18px auto;
+  text-align: center;
+}
+.zg-intel-figure img {
+  max-width: min(100%, 760px);
+  max-height: 430px;
+  border-radius: 12px;
+  object-fit: contain;
+}
+.zg-signal-missing {
+  padding: 28px;
+  border: 1px dashed #ffbb6e;
+  border-radius: 12px;
+  color: #ffdcaa;
+  background: rgba(73, 43, 19, 0.35);
+}
+.zg-resource-status {
+  display: inline-block;
+  margin-left: 14px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+/* 真实样本附件：与“信号缺失”（文件不存在）不同，这里是刻意不接入，用红色实线边框区分。 */
+.zg-signal-blocked {
+  border: 1px solid #ff6f9f;
+  border-radius: 10px;
+  color: #ffd0dd;
+  background: rgba(90, 15, 60, 0.4);
+}
+.zg-archive-note {
+  padding: 12px 16px;
+  border-left: 4px solid #d9a85c;
+  border-radius: 8px;
+  color: #e8d9b5;
+  background: rgba(122, 90, 42, 0.18);
+  line-height: 1.6;
+}
+.zg-archive-legacy {
+  border-left: 4px solid #d9a85c;
+}
+.zg-resource-probe,
+.zg-resource-ready {
+  margin-left: 12px;
+  color: #8ca8c7;
+  font-size: 14px;
+}
+.zg-resource-ready {
+  color: #83f4c5;
+}
+.zg-video-figure video {
+  display: block;
+  width: min(100%, 760px);
+  max-height: 420px;
+  margin: 0 auto 14px;
+  border-radius: 12px;
+  background: #020611;
+}
+.zg-video-figure > a {
+  display: inline-block;
+}
+.zg-intel-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.zg-intel-nav span {
+  color: #617e9d;
+  font-family: Consolas, monospace;
+  font-size: 13px;
+}
+.zg-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgba(1, 3, 12, 0.78);
+  backdrop-filter: blur(8px);
+}
+.zg-dialog {
+  width: min(560px, calc(100% - 40px));
+  padding: 32px;
+  border: 1px solid rgba(84, 244, 255, 0.4);
+  border-radius: 18px;
+  background: #0b1428;
+  box-shadow: 0 24px 90px #000;
+}
+.zg-dialog h2 {
+  margin: 0 0 12px;
+  color: #f2fdff;
+  font-size: 30px;
+}
+.zg-dialog p {
+  color: #adc0d7;
+  line-height: 1.75;
+}
+.zg-setting-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 1px solid #31526d;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.zg-setting-row input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--zg-cyan);
+}
+.zg-dialog-actions {
+  display: grid;
+  gap: 12px;
+  margin-top: 24px;
+}
+.zg-danger {
+  border-color: #ff839d !important;
+  color: #ffdce4 !important;
+}
+.zg-noscript {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 16px;
+  padding: 40px;
+  background: #050816;
+}
+.zg-noscript a {
+  color: var(--zg-cyan);
+}
+
+.zg-map-best {
+  color: var(--zg-gold);
+  font-weight: 700;
+}
+.zg-trial {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 34px 70px;
+}
+.zg-trial-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.zg-trial-heading h2 {
+  margin: 0;
+  font-size: 32px;
+}
+.zg-trial-heading p {
+  color: #98b2cf;
+}
+.zg-trial-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.zg-intel-locate {
+  border-color: var(--zg-cyan);
+  color: var(--zg-cyan);
+}
+.zg-assisted,
+.zg-assisted-badge {
+  color: #ffd36a;
+  font-weight: 800;
+}
+.zg-clue-hint {
+  margin: 0;
+  padding: 12px 18px;
+  border-left: 4px solid var(--zg-cyan);
+  color: #d5f8ff;
+  background: rgba(15, 48, 68, 0.75);
+}
+.zg-question {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 30px 40px;
+  border: 1px solid rgba(84, 244, 255, 0.25);
+  border-radius: 20px;
+  background: rgba(7, 17, 36, 0.94);
+}
+.zg-question legend {
+  padding: 0 12px;
+  color: var(--zg-cyan);
+  font-size: 17px;
+  letter-spacing: 0.12em;
+}
+.zg-question-title {
+  margin: 0 0 26px;
+  font-size: 31px;
+  line-height: 1.45;
+}
+.zg-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.zg-option {
+  display: grid;
+  grid-template-columns: 30px 42px 1fr;
+  align-items: center;
+  min-height: 90px;
+  padding: 16px 20px;
+  border: 1px solid #294a66;
+  border-radius: 14px;
+  color: #dceeff;
+  background: #0b1b31;
+  cursor: pointer;
+}
+.zg-option:hover {
+  border-color: var(--zg-cyan);
+}
+.zg-option:has(input:checked) {
+  border-color: var(--zg-gold);
+  background: #17324b;
+  box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.3);
+}
+.zg-option input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--zg-gold);
+}
+.zg-option-marker {
+  color: var(--zg-cyan);
+  font-size: 21px;
+  font-weight: 900;
+}
+.zg-option-text {
+  font-size: 19px;
+  line-height: 1.5;
+}
+.zg-trial-nav,
+.zg-result-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.zg-trial-nav span {
+  color: #8098b4;
+  font-size: 15px;
+}
+.zg-result {
+  height: 100%;
+  overflow-y: auto;
+  padding: 42px 70px;
+  scrollbar-color: #35617b #091426;
+}
+.zg-result h2 {
+  margin: 10px 0 20px;
+  font-size: 42px;
+}
+.zg-result-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding: 24px 28px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 16px;
+  background: #0b1930;
+}
+.zg-result-score {
+  color: #f4fdff;
+  font-size: 40px;
+}
+.zg-result-stars {
+  color: var(--zg-gold);
+  font-size: 24px;
+}
+.zg-perfect-badge {
+  padding: 8px 14px;
+  border: 1px solid var(--zg-gold);
+  border-radius: 999px;
+  color: #241900;
+  background: var(--zg-gold);
+  font-weight: 900;
+}
+.zg-reward {
+  color: #8dffcf;
+  font-size: 20px;
+}
+.zg-best {
+  color: #a9bfd8;
+}
+.zg-review-title {
+  margin: 28px 0 12px;
+  font-size: 28px;
+}
+.zg-review-list {
+  display: grid;
+  gap: 12px;
+}
+.zg-root .zg-review-item {
+  padding: 16px 20px;
+  border: 1px solid #2a465f;
+  border-radius: 12px;
+  background: #091527;
+}
+.zg-root .zg-review-item.is-wrong {
+  border-left: 5px solid #ff839d;
+}
+.zg-root .zg-review-item.is-correct {
+  border-left: 5px solid #68efbb;
+}
+.zg-root .zg-review-item summary {
+  margin: 0;
+  padding: 6px 0;
+  color: #e6f4ff;
+  background: transparent;
+  box-shadow: none;
+  font-size: 18px;
+  cursor: pointer;
+}
+.zg-root .zg-review-item p {
+  color: #afc4da;
+  line-height: 1.65;
+}
+.zg-root .zg-review-item .zg-explanation {
+  color: #d5e7f6;
+}
+.zg-result-actions {
+  margin-top: 26px;
+}
+
+.zg-map-notice {
+  color: #83f4c5;
+  font-weight: 800;
+}
+.zg-shop {
+  overflow-y: auto;
+  padding: 38px 64px;
+}
+.zg-shop-balance {
+  color: var(--zg-gold);
+  font-size: 28px;
+  font-weight: 900;
+}
+.zg-shop-note {
+  color: #93abc9;
+}
+.zg-shop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  margin-top: 28px;
+}
+.zg-shop-item {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid rgba(84, 244, 255, 0.28);
+  border-radius: 18px;
+  background: rgba(8, 20, 39, 0.96);
+}
+.zg-shop-item h3,
+.zg-shop-item p {
+  margin: 0;
+}
+.zg-shop-item h3 {
+  color: #effdff;
+  font-size: 28px;
+}
+.zg-shop-item p {
+  color: #a9bfd7;
+  line-height: 1.6;
+}
+.zg-shop-price {
+  color: var(--zg-gold);
+  font-size: 24px;
+}
+.zg-shop-item button {
+  margin-top: auto;
+}
+
+.zg-archive {
+  padding: 40px 64px;
+  overflow-y: auto;
+}
+.zg-archive-panel {
+  width: min(900px, 100%);
+  margin: 40px auto 0;
+  padding: 40px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 20px;
+  background: rgba(8, 20, 39, 0.96);
+}
+.zg-archive-panel h2 {
+  margin: 0 0 12px;
+  font-size: 42px;
+}
+.zg-archive-panel p {
+  color: #a9bfd7;
+  line-height: 1.7;
+}
+.zg-archive-best {
+  color: var(--zg-gold) !important;
+  font-size: 24px;
+  font-weight: 800;
+}
+.zg-archive-panel > button {
+  display: block;
+  width: 100%;
+  margin: 24px 0;
+}
+.zg-file-label {
+  display: block;
+  margin-bottom: 10px;
+  color: #dceeff;
+  font-weight: 700;
+}
+.zg-archive-panel input[type="file"] {
+  width: 100%;
+  padding: 16px;
+  border: 1px dashed #4c718d;
+  border-radius: 12px;
+  color: #cde3f7;
+  background: #071426;
+  cursor: pointer;
+}
+.zg-archive-status {
+  color: #83f4c5 !important;
+}
+.zg-archive-error {
+  color: #ffadc0 !important;
+}
+.zg-intel-safety {
+  display: block;
+  margin: 16px 0 22px;
+  padding: 16px 20px;
+  border: 1px solid #d88b50;
+  border-left-width: 5px;
+  border-radius: 10px;
+  color: #ffe2bd;
+  background: rgba(87, 43, 19, 0.36);
+  font-size: 17px;
+  line-height: 1.7;
+}
+.zg-archive-levels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 24px 0;
+}
+.zg-archive-level {
+  padding: 16px 18px;
+  border: 1px solid #294862;
+  border-radius: 12px;
+  background: #091527;
+}
+.zg-archive-level h3 {
+  margin: 0 0 8px;
+  color: #a9f7ff;
+  font-size: 20px;
+}
+.zg-archive-level p {
+  margin: 6px 0;
+  font-size: 15px;
+}
+.zg-archive-level-status {
+  color: #83f4c5 !important;
+}
+
+@media (max-width: 700px) {
+  .zg-frame {
+    inset: 0;
+    width: 100% !important;
+    height: 100% !important;
+    transform: none;
+  }
+  .zg-stage {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 0;
+    transform: none !important;
+  }
+  .zg-screen {
+    min-height: 100%;
+    height: auto;
+    padding: 24px 18px;
+    overflow-y: auto;
+  }
+  .zg-menu {
+    min-height: 100%;
+  }
+  .zg-menu-panel {
+    width: 100%;
+    padding: 36px 22px;
+  }
+  .zg-title {
+    font-size: clamp(42px, 14vw, 64px);
+  }
+  .zg-subtitle {
+    font-size: 15px;
+  }
+  .zg-menu-actions {
+    width: 100%;
+  }
+  .zg-menu::before,
+  .zg-menu::after {
+    display: none;
+  }
+  .zg-map-field {
+    position: relative;
+    inset: auto;
+    display: grid;
+    gap: 14px;
+    min-height: 620px;
+    margin-top: 28px;
+    padding: 24px 18px;
+    align-content: center;
+  }
+  /* 窄屏没有镜头可运：区域视图条并入标签列表的流（排在最前），不再浮在首个节点上方把它盖住。 */
+  .zg-map-field .zg-region-bar {
+    position: relative;
+    top: auto;
+    right: auto;
+    order: -1;
+    margin-bottom: 4px;
+  }
+  .zg-node {
+    position: relative;
+    left: auto !important;
+    top: auto !important;
+    width: 100%;
+    min-height: 82px !important;
+    transform: none;
+  }
+  .zg-node:hover {
+    transform: translateY(-2px);
+  }
+  .zg-node-detail {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    margin: 8px 0;
+  }
+  .zg-archive-levels,
+  .zg-shop-grid {
+    grid-template-columns: 1fr;
+  }
+  .zg-shop-item {
+    padding: 22px;
+  }
+  .zg-trial-tools,
+  .zg-topbar-actions {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zg-root *,
+  .zg-root *::before,
+  .zg-root *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+.zg-reduced-motion *,
+.zg-reduced-motion *::before,
+.zg-reduced-motion *::after {
+  scroll-behavior: auto !important;
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ---------- T15：首次引导、金币反馈、设置扩展与全屏 ---------- */
+/* 引导条横贯标题区：顶栏之下、节点区域之上（1600×900 舞台 y≈92–292，节点从 y≈295 开始），不遮挡任何节点。 */
+.zg-tutorial {
+  position: absolute;
+  z-index: 6;
+  left: 64px;
+  right: 64px;
+  top: 92px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 28px;
+  align-items: center;
+  padding: 16px 22px;
+  border: 1px solid rgba(255, 211, 106, 0.55);
+  border-left: 6px solid var(--zg-gold);
+  border-radius: 16px;
+  color: #f4f8ff;
+  background: rgba(10, 16, 34, 0.96);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+}
+.zg-tutorial-actions {
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+.zg-tutorial-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.zg-tutorial-title {
+  color: var(--zg-gold);
+  font-size: 19px;
+  letter-spacing: 0.08em;
+}
+.zg-tutorial-dots {
+  color: var(--zg-gold);
+  letter-spacing: 0.3em;
+}
+.zg-tutorial-text,
+.zg-tutorial-question,
+.zg-tutorial-feedback {
+  margin: 0 0 12px;
+  line-height: 1.65;
+}
+.zg-tutorial-question {
+  font-weight: 800;
+}
+.zg-tutorial-feedback:empty {
+  display: none;
+}
+.zg-tutorial-feedback.is-wrong {
+  color: #ffadc0;
+}
+.zg-tutorial-feedback.is-correct {
+  color: #83f4c5;
+}
+.zg-tutorial-choices {
+  display: flex;
+  gap: 12px;
+}
+.zg-root .zg-tutorial-choices button {
+  min-width: 120px;
+}
+.zg-root .zg-tutorial-choices button[aria-pressed="true"] {
+  border-color: var(--zg-gold);
+  box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.4);
+}
+.zg-tutorial [hidden] {
+  display: none;
+}
+/* 引导高亮：节点用金色描边脉冲，详情按钮用同色描边；状态不只依赖颜色，文案同步说明。 */
+.zg-root .zg-node.is-tutorial-target {
+  outline: 4px solid var(--zg-gold);
+  outline-offset: 6px;
+  animation: zg-tutorial-pulse 1.4s ease-in-out infinite;
+}
+.zg-root .zg-tutorial-target {
+  border-color: var(--zg-gold) !important;
+  box-shadow: 0 0 0 3px rgba(255, 211, 106, 0.35);
+}
+@keyframes zg-tutorial-pulse {
+  0%, 100% { outline-offset: 6px; }
+  50% { outline-offset: 10px; }
+}
+.zg-coin-toast {
+  position: absolute;
+  z-index: 40;
+  top: 92px;
+  right: 88px;
+  padding: 12px 20px;
+  border: 1px solid var(--zg-gold);
+  border-radius: 999px;
+  color: #241900;
+  background: var(--zg-gold);
+  font-size: 22px;
+  font-weight: 900;
+  box-shadow: 0 0 32px rgba(255, 211, 106, 0.45);
+  animation: zg-coin-pop 1800ms ease-out forwards;
+  pointer-events: none;
+}
+@keyframes zg-coin-pop {
+  0% { opacity: 0; transform: translateY(-12px) scale(0.85); }
+  12% { opacity: 1; transform: translateY(0) scale(1.04); }
+  22% { transform: scale(1); }
+  78% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+.zg-audio-status {
+  margin: 14px 0 0;
+  padding: 12px 16px;
+  border-left: 4px solid var(--zg-cyan);
+  border-radius: 8px;
+  color: #d5f8ff;
+  background: rgba(15, 48, 68, 0.75);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.zg-setting-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}
+.zg-dialog > .zg-setting-row {
+  margin-top: 14px;
+}
+/* 视觉 T08：设置里的单选组（渲染档位）——沿用设置行的切角玻璃小卡片，图例在左、四个单选在右，
+   状态行说明当前生效的档位与它开关了什么。 */
+.zg-dialog > fieldset.zg-setting-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 18px;
+  min-width: 0;
+  margin: 14px 0 0;
+  padding: 12px 16px;
+  cursor: default;
+}
+.zg-setting-legend {
+  float: none;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  color: #f2fdff;
+  font-size: 17px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.zg-setting-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.zg-setting-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.zg-setting-choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--zg-cyan);
+}
+.zg-setting-status {
+  margin: 10px 2px 0;
+  color: #adc0d7;
+  font-size: 14px;
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .zg-dialog > fieldset.zg-setting-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .zg-setting-legend {
+    white-space: normal;
+  }
+}
+@media (max-width: 700px) {
+  .zg-tutorial {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 14px 0 0;
+  }
+  .zg-tutorial-actions {
+    justify-items: stretch;
+  }
+  .zg-tutorial-actions > button {
+    width: 100%;
+  }
+  .zg-coin-toast {
+    top: 72px;
+    right: 18px;
+    font-size: 18px;
+  }
+}

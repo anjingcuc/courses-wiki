@@ -76,8 +76,9 @@
  *   unlock() → { pending, active, banner, reduced, flying }   演出状态：待演出的关卡 / 正在演出的关卡 / 横幅在不在 /
  *                                是否动效减弱 / 视口是否在飞（WebGL 与 SVG 地图、有无动效减弱都可读）
  *   destroy()                    立即拆掉场景并落回 SVG
- *   loadThree() → Promise<THREE>  站点唯一一份 three.min.js 的加载 Promise（模块级缓存，同页只请求一次）；
- *                                其它模块（#83 原生演示）要用 THREE 时走这里，不要再起第二份脚本
+ *   loadThree() → Promise<THREE>  站点唯一一份 three（r185 ES Modules，import map 解析到本地 vendor/three/）的加载 Promise
+ *                                （模块级缓存，同页只请求一次；resolve 模块命名空间，调用方按 THREE.XXX 取用）；
+ *                                其它模块（#83 原生演示）要用 THREE 时走这里，不要再起第二份导入
  *
  * 解锁演出怎么触发（#68，模块级，WebGL / SVG 都生效）
  *   PyQuestTrial.onResult({ game, id, result })：result.firstAttempt 且下一关已因主线解锁开放 → 武装
@@ -121,7 +122,8 @@
  *   draw call：地形 2 + 海 1 + 穹顶 1 + 道具桶 3 + 底垫 / 旗 2 + 接触阴影 / 光池 2 + 云层 / 萤火 / 炊烟 / 鸟 4 + 描边 ≈ 25。
  *
  * 资源纪律
- *   只懒加载站点唯一的一份 javascripts/vendor/three.min.js（r149，全局 THREE），
+ *   只懒加载站点唯一的一份 three（r185 ES Modules：import map 把 "three" 解析到本地 javascripts/vendor/three/，
+ *   与智域守望共用；动态 import 取回模块命名空间，不挂全局），
  *   Promise 缓存在模块级：同页反复进地图只请求一次；Three 模块脚本本身只执行一次。
  *   销毁：取消动画帧、断开全部 observer、移除监听、dispose 几何体 / 材质 / 贴图 / 渲染目标、
  *   renderer.dispose()、renderer.forceContextLoss()、移除画布。
@@ -138,13 +140,17 @@
   if (!Core || !Campaign || !Map) { console.error("[pyquest] core.js / campaign.js / map.js 未加载"); return; }
 
   var WORLD = Campaign.WORLD;
-  var THREE_URL = "javascripts/vendor/three.min.js";
   var STAGE = { width: 1600, height: 900 };   // GDD §4：舞台逻辑坐标
   var FOV = 35;                                // GDD §6：透视 FOV 35°（决定推拉距离）
   var TILT_DETAIL = 38, TILT_OVERVIEW = 55;    // 俯角：细节 38°、总览 55°
   var PARALLAX_DEG = 3;                        // 指针视差：±3° 偏航 / 俯仰
   var FLY_SECONDS = 1.2;                       // 进图相机飞行时长
   var MAX_PIXEL_RATIO = 1.5;
+  // 灯强（r185 物理光照）：r149 的灯强 1.0 / 0.55 是「传统光照」口径（着色器里给灯色乘 π），r155 起默认物理单位。
+  // 道具 / 底垫是 MeshToonMaterial，线性空间里做光照再 sRGB 输出，同一数值会暗一截：以迁移前的 r149 截图为基线
+  // （细节 / 魔导塔 / 底垫 / 总览四个机位，静态档逐像素比对），在 ×π 的基础上扫描灯强，MSE 最优的一族是
+  // 平行光 ≈ 2π、半球光 ≈ 0.4π（整幅 MSE：细节 3.6 / 魔导塔 4.9 / 底垫 6.5 / 总览 0.6；×π 不调时 20 / 24 / 35 / 2.8）
+  var LIGHT_SUN = Math.PI * 2.0, LIGHT_FILL = Math.PI * 0.4;
   var HEIGHT_MIN = -32, HEIGHT_SPAN = 448;     // 高度图 8 位编码：h = r·448 − 32（覆盖海 −24 … 峰 400）
   var SEA_DEPTH = -24;
   var LIGHT_COLOR = [1.0, 0.94, 0.84], INK = 0x1f1a17;
@@ -229,7 +235,7 @@
   var RIVER_PATH = [[2150, 1150], [1950, 1500], [1600, 1800], [1380, 2050], [1300, 2350], [1100, 2500], [900, 2570], [650, 2620], [400, 2650], [200, 2680]];
   var ROAD_SUBDIV = 4; // 道路：相邻节点间 Catmull-Rom 再细分 4 段
 
-  var threePromise = null;   // 模块级：同一页面只请求一次 three.min.js
+  var threePromise = null;   // 模块级：同一页面只请求一次 three（r185 ES Modules）
   var webglProbe = null;     // null = 未探测；{ ok, isWebGL2, maxTextureSize, vertexUnits, gpu }
   var fieldCache = null;     // 高度图数据（纯数据，跨进图复用）
   var current = null;        // 当前挂载的场景
@@ -588,23 +594,19 @@
     return { name: "high", source: "heuristic" };
   }
 
-  /* ---------- 懒加载唯一的 three.min.js ---------- */
+  /* ---------- 懒加载唯一的 three（r185 ES Modules，与智域守望共用） ---------- */
 
+  // 裸模块名 "three" 由主题层 import map（overrides/main.html）解析到站点本地的 javascripts/vendor/three/three.module.min.js；
+  // 经典脚本里用动态 import 取回模块命名空间（不挂 window.THREE 全局）。模块级缓存：同一页面反复进图、对象空间演示
+  // 都复用同一个 Promise，模块只请求一次；加载失败 reject 并清掉缓存，下一次调用重新尝试。
   function loadThree() {
     if (threePromise) return threePromise;
-    threePromise = new Promise(function (resolve, reject) {
-      if (window.THREE && window.THREE.WebGLRenderer) { resolve(window.THREE); return; }
-      var root = Core.siteRoot || "";
-      if (!root) { reject(new Error("PyQuestCore.siteRoot 为空")); return; }
-      var script = document.createElement("script");
-      script.src = root + THREE_URL;
-      script.onload = function () {
-        script.remove();
-        if (window.THREE && window.THREE.WebGLRenderer) resolve(window.THREE);
-        else { threePromise = null; reject(new Error("three.min.js 没有暴露 THREE.WebGLRenderer")); }
-      };
-      script.onerror = function () { script.remove(); threePromise = null; reject(new Error("three.min.js 加载失败")); };
-      document.head.appendChild(script);
+    threePromise = import("three").then(function (THREE) {
+      if (THREE && typeof THREE.WebGLRenderer === "function") return THREE;
+      throw new Error("three 模块没有导出 WebGLRenderer");
+    }).catch(function (error) {
+      threePromise = null;
+      throw new Error("three 加载失败：" + (error && error.message ? error.message : error));
     });
     return threePromise;
   }
@@ -1038,7 +1040,7 @@
     renderer.setPixelRatio(this.pixelRatio);
     renderer.setClearColor(horizonColor(), 1);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap; // r185：PCFSoftShadowMap 已并入 PCFShadowMap（软 PCF；旧值会警告并自动降级）
     renderer.shadowMap.autoUpdate = false; // 只在视图 / 俯角变化时重绘阴影贴图
     renderer.shadowMap.needsUpdate = true;
     renderer.info.autoReset = false;       // 一帧含多个 pass：手动清零，state() 读到的是整帧总数
@@ -1050,7 +1052,7 @@
     this.scene = scene;
     this.camera = new THREE.PerspectiveCamera(FOV, STAGE.width / STAGE.height, 1, 10000);
 
-    // 高度图纹理（两张 RGBA8 DataTexture）
+    // 高度图纹理（两张 RGBA8 DataTexture；高度 / AO / 法线 / 河道都是数据，保持 NoColorSpace，不按 sRGB 解码）
     var fieldTex = new THREE.DataTexture(data.fieldBytes, GRID.nx, GRID.ny, THREE.RGBAFormat, THREE.UnsignedByteType);
     var normalTex = new THREE.DataTexture(data.normalBytes, GRID.nx, GRID.ny, THREE.RGBAFormat, THREE.UnsignedByteType);
     [fieldTex, normalTex].forEach(function (t) { t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.flipY = false; t.needsUpdate = true; });
@@ -1137,6 +1139,9 @@
         canvas.width = canvas.height = size;
         canvas.getContext("2d").drawImage(img, 0, 0, size, size);
         var texture = new THREE.CanvasTexture(canvas);
+        // 色彩空间按用途标注（r185 默认 sRGB 输出）：石 / 木贴到道具的 MeshToonMaterial.map，走内置色彩管线，须按 sRGB 解码，
+        // 否则整张图被当成线性值再编码、发白；草 / 岩 / 沙 / 雪与水面只在自写着色器里直接采样输出，不解码（数据贴图口径）
+        texture.colorSpace = (name === "stone" || name === "wood") ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.generateMipmaps = true;
         self.textures.push(texture);
         self.applyTexture(name, texture);
@@ -1175,6 +1180,7 @@
             canvas.width = w; canvas.height = h;
             canvas.getContext("2d").drawImage(img, 0, 0, w, h);
             var texture = new THREE.CanvasTexture(canvas);
+            texture.colorSpace = THREE.NoColorSpace; // 云图只被自写着色器（云层 / 穹顶 / 地形云影）直接采样，不按 sRGB 解码
             texture.wrapS = texture.wrapT = THREE.RepeatWrapping; texture.minFilter = THREE.LinearFilter; texture.magFilter = THREE.LinearFilter; texture.generateMipmaps = false;
             self.textures.push(texture);
             self.skyTexture = texture; self.skySize = [w, h];
@@ -1198,6 +1204,9 @@
     this.width = width;
     this.height = height;
     this.renderer.setSize(width, height, false); // 画布由 CSS 铺满视口，不写内联宽高
+    // r185 起 setSize 把画布像素向下取整、把 GL 视口四舍五入：逻辑尺寸 × 像素比带小数时视口会比绘图缓冲宽 1px，画面被微拉伸。
+    // 把视口钉回画布的像素尺寸（与对象空间演示 native-objects.js 同一处理）
+    this.renderer.setViewport(0, 0, this.renderer.domElement.width / this.pixelRatio, this.renderer.domElement.height / this.pixelRatio);
     if (this.inkTarget) this.inkTarget.setSize(Math.max(1, Math.round(width * this.pixelRatio / 2)), Math.max(1, Math.round(height * this.pixelRatio / 2)));
     this.overviewScale = Math.min(width / WORLD.width, height / WORLD.height);
     this.syncView(true);
@@ -1318,7 +1327,10 @@
   Scene.prototype.applyLight = function () {
     var cur = this.mood.current, fog = this.scene.fog.color, sun = this.shared.uSun.value;
     var HZ = horizonColor(), H = [((HZ >> 16) & 255) / 255, ((HZ >> 8) & 255) / 255, (HZ & 255) / 255];
-    fog.setRGB(H[0] * cur.fog[0], H[1] * cur.fog[1], H[2] * cur.fog[2]);
+    // r185：渲染器把雾色按「输出色彩空间」（sRGB）换算后再上传 fogColor，内置材质在 sRGB 编码之后才混雾；地形 / 海是自写
+    // 着色器，在原始数值上混雾、不做输出编码。所以这里按 sRGB 数值给雾色（setRGB 的第 4 个参数）：渲染器换算回来的
+    // uniform 正是 r149 时的原值，两套着色器看到的雾色一致，远景海 / 北岸不再发白
+    fog.setRGB(H[0] * cur.fog[0], H[1] * cur.fog[1], H[2] * cur.fog[2], this.THREE.SRGBColorSpace);
     this.renderer.setClearColor(fog, 1);
     sun.set(LIGHT_COLOR[0] * cur.sun[0], LIGHT_COLOR[1] * cur.sun[1], LIGHT_COLOR[2] * cur.sun[2]);
     if (this.light && this.light.isDirectionalLight) this.light.color.setRGB(sun.x, sun.y, sun.z);
@@ -1445,19 +1457,21 @@
 
   /* ---------- 平行光（暖色 + 软阴影） ---------- */
 
+  // 灯强按 r185 物理光照重标定（见文件头 LIGHT_SUN / LIGHT_FILL）：r149 的「传统光照」在着色器里给灯色乘 π，r155 起默认
+  // 物理单位，同一数值会暗 π 倍。这两盏灯只照道具 / 底垫（MeshToonMaterial）；地形、海、天空是自写着色器，不吃它们
   Scene.prototype.buildLight = function () {
     var THREE = this.THREE;
-    var light = new THREE.DirectionalLight(0xfff0d8, 1.0);
+    var light = new THREE.DirectionalLight(0xfff0d8, LIGHT_SUN);
     light.castShadow = true;
     light.shadow.mapSize.set(this.shadowSize, this.shadowSize);
     light.shadow.bias = -0.0004;
     light.shadow.normalBias = 1.5;
-    light.shadow.radius = 2;
+    light.shadow.radius = 1; // r185 的 PCFShadowMap 把 radius 用作采样半径（r149 的 PCFSoftShadowMap 不读它）：保持 1 才与原来的软边宽度一致（2 时相对基线 MSE 翻倍）
     this.light = light;
     this.scene.add(light);
     this.scene.add(light.target);
     // 天光补光：场景只有一盏平行光时，落在阴影里的道具面会漆黑一团（卡通道具没有环境光项）；半球光给阴影面留一层冷 / 暖底色
-    this.fill = new THREE.HemisphereLight(0xe6f0ff, 0x8a7a5a, 0.55);
+    this.fill = new THREE.HemisphereLight(0xe6f0ff, 0x8a7a5a, LIGHT_FILL);
     this.scene.add(this.fill);
   };
 
@@ -1500,8 +1514,7 @@
       [a, b, c, a, c, d].forEach(function (p) { push(p[0], p[1], p[2], color, ph, n, 0); });
     }
     specs.forEach(function (spec, index) {
-      var n = [spec.x, spec.y], color = new THREE.Color(spec.color || "#e3a33b");
-      var rgb = [color.r, color.g, color.b], dark = [0.14, 0.11, 0.09], ph = index * 1.3;
+      var n = [spec.x, spec.y], flag = srgbColor(THREE, spec.color || "#e3a33b"), rgb = [flag.r, flag.g, flag.b], dark = [0.14, 0.11, 0.09], ph = index * 1.3;
       // 旗杆（两片交叉的细长方片，正面永远可见）
       quad([-1.5, 0, 0], [1.5, 0, 0], [1.5, 64, 0], [-1.5, 64, 0], dark, 0, n);
       quad([0, 0, -1.5], [0, 0, 1.5], [0, 64, 1.5], [0, 64, -1.5], dark, 0, n);
@@ -1736,6 +1749,10 @@
   };
   var ROOF_BY_REGION = { camp: C.roofCamp, forge: C.roofCamp, crown: C.roofCrown, harbor: C.roofHarbor, fort: C.roofFort, spire: C.roofSpire, lair: C.wastesDark, triumph: C.gold };
   function accentColor(THREE, region) { return new THREE.Color(Campaign.REGIONS[region].accent); }
+  // 旗 / 接触阴影 / 地面光池是自写着色器：直接输出顶点色，不经 r185 的 sRGB 输出编码。THREE.Color 从色值构造时已由
+  // ColorManagement 转到线性工作色彩空间，这里取回 sRGB 数值（= r149 时的原值），这些自绘元素才与迁移前同色
+  // （线性值直接输出会把接触阴影压成近黑、旗色变暗发闷）。道具顶点色走 MeshToonMaterial，不在此列
+  function srgbColor(THREE, value) { return new THREE.Color(value).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace); }
 
   // ---------- 几何工具 ----------
   function mat(THREE, x, y, z, rx, ry, rz, sx, sy, sz) {
@@ -2381,7 +2398,7 @@
         [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) {
           pos.push(q[0], q[1], 0); uv.push((q[0] + 1) / 2, (q[1] + 1) / 2);
           anchor.push(c.x, c.y, c.z); size.push(c.r);
-          var col = new THREE.Color(c.color === undefined ? 0x1f1a17 : c.color); color.push(col.r, col.g, col.b);
+          var col = srgbColor(THREE, c.color === undefined ? 0x1f1a17 : c.color); color.push(col.r, col.g, col.b);
           anim.push(c.rate ? 1 : 0, c.phase || 0, c.rate || 0, c.amp === undefined ? 0.42 : c.amp);
         });
         idx.push(n, n + 1, n + 2, n + 2, n + 1, n + 3); n += 4;
@@ -2477,7 +2494,13 @@
   // uAnim：1 = 动画；0 = 静态模式（动效减弱）——旗面 / 浮沉 / 火苗的位移归零，道具回到静止姿态（发光随冻结的时钟停在常量）
   var GLSL_PROP_PARS_VERTEX = "attribute vec3 aAnchor; attribute vec4 aAnim;\nuniform float uKz; uniform float uTime; uniform float uAnim; varying float vGlow;\n";
   var GLSL_PROP_PARS_FRAGMENT = "uniform vec3 uGlow; varying float vGlow;\n";
-  var GLSL_PROP_EMISSIVE = "#ifdef USE_COLOR\n  totalEmissiveRadiance += vColor.rgb * vGlow * uGlow * 1.6;\n#endif"; // 发光色随地区光色 / 黄昏程度（#68）
+  // 发光色随地区光色 / 黄昏程度（#68），按 r149 的口径在 sRGB 数值空间里相乘（顶点色 × 忽明忽暗 × 地区光色 × 1.6），
+  // 再转回线性交给内置管线的输出编码：r185 的 vColor 已是线性值，直接相乘会让亮黄的窗灯发橙、火苗发暗
+  var GLSL_PROP_EMISSIVE = [
+    "#ifdef USE_COLOR",
+    "  totalEmissiveRadiance += sRGBTransferEOTF(vec4(sRGBTransferOETF(vec4(vColor.rgb, 1.0)).rgb * vGlow * uGlow * 1.6, 1.0)).rgb;",
+    "#endif",
+  ].join("\n");
   var GLSL_PROP_BEGIN_VERTEX = [
     "vec3 transformed = vec3(position);",
     "float pqType = aAnim.x;",
@@ -2536,7 +2559,10 @@
       scene.overrideMaterial = this.inkMaterial;
       renderer.setRenderTarget(this.inkTarget);
       var clear = renderer.getClearColor(new this.THREE.Color()), alpha = renderer.getClearAlpha();
-      renderer.setClearColor(0x8080ff, 1); // 背景 = 朝向相机的法线：道具轮廓处处都有梯度
+      // 背景 = 朝向相机的法线（0, 0, 1 → 0x8080ff）：正对相机的面与背景无梯度，不生假边。r185 的 setClearColor 会把颜色换算到
+      // 「当前输出色彩空间」再清除，画进渲染目标时那是线性工作空间——十六进制色值先被当成 sRGB 解码，R / G 落到 55，
+      // 背景法线不再朝向相机、轮廓处处饱和，墨线粗一倍。所以按线性工作空间直接给 0.5 / 0.5 / 1，法线缓冲里存的正是 0x8080ff
+      renderer.setClearColor(this.inkClear || (this.inkClear = new this.THREE.Color().setRGB(0.5, 0.5, 1)), 1);
       renderer.clear();
       renderer.render(scene, this.camera);
       scene.overrideMaterial = null;
@@ -3006,8 +3032,8 @@
     },
     unlock: unlockState,
     destroy: function () { if (current) current.destroy(); },
-    // 站点唯一的一份 three.min.js 的加载 Promise（模块级缓存）：原生演示页（#83 native-objects.js）优先走这里，
-    // 整页只请求一次 three.min.js、只有一个 THREE 全局；three 不可用时 reject
+    // 站点唯一的一份 three（r185 ES Modules）的加载 Promise（模块级缓存）：原生演示页（#83 native-objects.js）优先走这里，
+    // 整页只请求一次 three、共用同一个模块命名空间（不挂 window.THREE 全局）；three 不可用时 reject
     loadThree: loadThree,
   };
   // active 是只读快照：用 getter 保持「离开地图即 false」的即时性

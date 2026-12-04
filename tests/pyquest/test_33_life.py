@@ -21,7 +21,7 @@ from playwright.sync_api import Page, expect
 
 from test_08_map import GAME, cleared_level, node, read_view
 from test_09_trial import ARCHIVE_KEY, base_archive, back_to_map, enter_trial, play, settle, start_game as start_game_motion
-from test_11_map3d import CANVAS, INSTRUMENT_WEBGL, enter_map_webgl, map3d, open_game, wait_camera_settled, wait_textures_settled
+from test_11_map3d import CANVAS, INSTRUMENT_WEBGL, enter_map_webgl, map3d, open_game, three_requests, wait_camera_settled, wait_textures_settled
 
 
 pytestmark = pytest.mark.pyquest
@@ -461,5 +461,5 @@ def test_five_entries_and_leaves_leak_no_contexts_or_orphan_banners(pyquest_page
     page.wait_for_function("window.__pqWebgl.lost === window.__pqWebgl.created", timeout=20_000)  # forceContextLoss 的 lost 事件可能晚一拍
     ledger = page.evaluate("window.__pqWebgl")
     assert ledger == {"created": 7, "lost": 7}, f"WebGL 上下文账本 {ledger}"
-    assert len([u for u in network_log if "three.min.js" in u]) == 1
+    assert len(three_requests(network_log)) == 1
     assert len([u for u in network_log if "/javascripts/pyquest/map3d.js" in u]) == 1

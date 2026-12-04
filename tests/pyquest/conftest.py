@@ -21,6 +21,9 @@ PREFIX = "/courses-wiki/"
 
 # 游戏自身的样式/脚本一旦加载失败必须让测试失败（而不是被当作无关的 404 忽略）
 _PYQUEST_ASSET = re.compile(r"/(javascripts/pyquest|stylesheets/pyquest|javascripts/pyquest-loader)")
+# 三维库（站点本地的 r185 ES Modules，地图与对象空间共用）缺失（4xx）同样判失败；但它是进图时才动态导入的，
+# 「进图后立刻跳转 / 重载」的用例会主动中止这次在途导入——被中止的请求（requestfailed）不算它
+_PYQUEST_LIB = re.compile(r"/javascripts/vendor/three/")
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -120,7 +123,7 @@ def pyquest_page(page, request, network_log):
     page.on(
         "response",
         lambda res: diagnostics.append(f"http {res.status}: {res.url}")
-        if res.status >= 400 and _PYQUEST_ASSET.search(res.url)
+        if res.status >= 400 and (_PYQUEST_ASSET.search(res.url) or _PYQUEST_LIB.search(res.url))
         else None,
     )
     page.on(

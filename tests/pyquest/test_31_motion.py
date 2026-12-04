@@ -57,11 +57,16 @@ def test_native_demos_ask_PyQuestMotion_whether_motion_is_reduced() -> None:
 
 
 def test_map3d_loadThree_is_the_only_three_loader() -> None:
-    """接缝（源码）：站点唯一一份 three.min.js 的加载只在 map3d.js 里（模块级 Promise）；原生对象空间演示复用
-    PyQuestMap3D.loadThree，不再自带一套 <script> 注入兜底。"""
-    loaders = [p.name for p in JS_DIR.glob("*.js") if 'three.min.js"' in p.read_text(encoding="utf-8") and "var THREE_URL" in p.read_text(encoding="utf-8")]
-    assert loaders == ["map3d.js"], loaders
-    objects = (JS_DIR / "native-objects.js").read_text(encoding="utf-8")
+    """接缝（源码）：站点唯一的一份 three 由 map3d.js 以动态 import("three") 加载（主题层 import map 把裸模块名解析到
+    本地 vendor/three/ 的 r185 ES Modules；模块级 Promise）；pyquest 下不再有任何文件引用 r149 的 three.min.js UMD 全局；
+    原生对象空间演示复用 PyQuestMap3D.loadThree，不自带一套 <script> 注入兜底。"""
+    sources = {p.name: p.read_text(encoding="utf-8") for p in JS_DIR.glob("*.js")}
+    importers = [name for name, text in sources.items() if 'import("three")' in text]
+    assert importers == ["map3d.js"], importers
+    stale = [name for name, text in sources.items() if "three.min.js" in text]
+    assert stale == [], f"这些文件仍引用 r149 的 three.min.js：{stale}"
+    assert "var THREE_URL" not in sources["map3d.js"], "three 不再有脚本 URL 可注入"
+    objects = sources["native-objects.js"]
     assert "loadThree()" in objects and "createElement(\"script\")" not in objects
 FIRST_TRIAL_THREE_STARS = 200  # test_09：首次试炼 70 + 首达 2 星 30 + 首达 3 星 60 + 首次完美 40
 

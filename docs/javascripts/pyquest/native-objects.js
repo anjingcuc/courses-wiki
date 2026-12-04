@@ -3,7 +3,7 @@
  *
  * 按 docs/python/demos/objects.html（只读原件）的全部教学交互在游戏内重制，不含 iframe、不改原件：
  *   - three.js 的三维「内存空间」（羊皮纸网格地面 + 墨线描边的发光对象球 + 浮空名字标签），
- *     复用站点唯一的一份 THREE r149（地图 map3d.js 的加载器；见下「THREE 的加载」）；
+ *     复用站点唯一的一份 THREE（r185 ES Modules，地图 map3d.js 的加载器；见下「THREE 的加载」）；
  *   - 代码行输入 / 预设语句（原件 objects_demo.py 的 8 行 + 换绑 / is、== 4 行）逐条执行：
  *     `a = "hello"` 对象诞生 + 名字连线；`b = a` 别名（两个名字、一个对象）；`a = "world"` 换绑
  *     （a 的线换到新对象，b 仍连着老对象）；`c = "hello"` 值相等、身份不同的第二个对象；
@@ -21,10 +21,11 @@
  *   - 失去全部名字的对象在画布里变虚影（原件没有，用来讲「垃圾」）；id() 沿用原件的计数方式。
  *   - 原件的 GSAP 动画换成自写的缓动（出生回弹、连线生长、换绑时线从老对象滑到新对象）。
  *
- * THREE 的加载（一个页面只有一份 three.min.js / 一个 THREE 全局）
- *   走 PyQuestMap3D.loadThree（map3d.js 导出的模块级缓存 Promise：已加载直接复用、与地图共用同一次请求）；
+ * THREE 的加载（一个页面只有一份 three：r185 ES Modules，不挂全局）
+ *   走 PyQuestMap3D.loadThree（map3d.js 导出的模块级缓存 Promise：map3d.js 里对裸模块名 "three" 的动态 import，
+ *   由 import map 解析到站点本地的 vendor/three/；已加载直接复用、与地图共用同一次请求）；
  *   map3d.js 缺席时 reject → 容器显示错误态。加载前先探测 WebGL（探测用的上下文立刻归还）：没有 WebGL
- *   就不下载 600 KB，容器显示错误。
+ *   就不下载 three，容器显示错误。
  *
  * 宿主
  *   PyQuestNative.register({ id: "object-space", title: "对象空间", mount(container, ctx) → Promise<cleanup> })
@@ -70,6 +71,12 @@
   var STACK_WIDTH = 520;   // 容器逻辑宽度低于此值：单列（窄屏纵向列）
   var WIDE_WIDTH = 820;    // 达到此值：画布 + 侧栏两栏；两者之间（旅程演示列 ≈ 554px）为 mid：画布满宽、侧栏两栏
   var MAX_PIXEL_RATIO = 1.5; // 画布像素比上限（与地图渲染器同一口径，GDD §6）
+  // 灯强按 r185 物理光照重标定：r149 的「传统光照」在着色器里给灯色乘 π，r155 起默认物理单位，同一数值会暗 π 倍。
+  // 场景全是 MeshToonMaterial（对象 / 名牌 / 连线），线性空间里做光照再 sRGB 输出：以迁移前的 r149 截图为基线
+  // （执行原件 8 行语句后的静态画面，逐像素比对）扫描灯强，MSE 最优的一族是平行光 ≈ 1.6π、半球光 ≈ 0.6π
+  // （整幅 MSE 1.5；只把原值乘 π 而不重调时 20 以上）。紫色 rim 在 r149 走线性截断衰减（距离 14 处 ≈ 0.4 × (1 − 14/60)²），
+  // r185 改为平方反比，换成同一距离上等效的坎德拉值（0.225 × π × 14²）；它对画面影响很小（20–100 之间 MSE 不变）
+  var LIGHT_FILL = Math.PI * 0.6, LIGHT_KEY = Math.PI * 1.6, LIGHT_RIM = Math.PI * 0.4 * 14 * 14 * Math.pow(1 - 14 / 60, 2);
   var HOME = { theta: 0.55, phi: 1.12, r: 15.5 };   // 原件的初始机位方向（球坐标：方位角 / 极角 / 距离），距离拉近一档让小画布里也看得清
   var LOOK_AT = { x: 0.8, y: 0.3, z: 0 };        // 名字列（x −7.5）与堆（x 至 +9）的视觉中心
   var PHI_MIN = 0.25, PHI_MAX = 2.6, R_MIN = 9, R_MAX = 46;
@@ -116,7 +123,7 @@
   ];
 
   /* ============================================================
-   * 唯一的一份 three.min.js：复用地图渲染器的模块级加载 Promise
+   * 唯一的一份 three（r185 ES Modules）：复用地图渲染器的模块级加载 Promise
    * ============================================================ */
   function loadThree() {
     var map3d = window.PyQuestMap3D;
@@ -124,7 +131,7 @@
     return Promise.reject(new Error("三维渲染器不可用：map3d.js 未加载。"));
   }
 
-  // WebGL 探测：没有 WebGL 就不下载 600 KB 的 three.min.js（探测用的上下文立刻归还，不占浏览器的上下文配额）
+  // WebGL 探测：没有 WebGL 就不下载 three（探测用的上下文立刻归还，不占浏览器的上下文配额）
   var webglOk = null;
   function hasWebGL() {
     if (webglOk) return true;
@@ -438,6 +445,10 @@
       var scale = ctx.game && ctx.game.scale > 0 ? ctx.game.scale : 1;  // 舞台缩放：画布按真实设备像素渲染
       renderer.setPixelRatio(clamp((window.devicePixelRatio || 1) * scale, 1, MAX_PIXEL_RATIO));
       renderer.setSize(w, h, false);
+      // r185 起 setSize 把画布像素向下取整、把 GL 视口四舍五入：CSS 尺寸 × 像素比带小数时（舞台缩放 × 设备像素比常如此），
+      // 视口比绘图缓冲宽 / 高出 1px，画面被拉伸约 0.1%、边缘错开半个像素。把视口钉回画布的像素尺寸
+      var pr = renderer.getPixelRatio(), cv = renderer.domElement;
+      renderer.setViewport(0, 0, cv.width / pr, cv.height / pr);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       kick();
@@ -663,6 +674,7 @@
       g.fillStyle = colorCss;
       g.fillText(text, c.width / 2, c.height / 2 + 1);
       var tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace; // 文字 / 名牌是颜色贴图，走内置 SpriteMaterial 的色彩管线：按 sRGB 解码后墨色才是墨色（不标会被当线性值再编码、发灰）
       tex.minFilter = THREE.LinearFilter;
       var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
       sp.scale.set(height * c.width / c.height, height, 1);
@@ -687,6 +699,7 @@
       g.fillStyle = grad;
       g.fillRect(0, 0, 128, 128);
       var tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace; // 光晕是颜色贴图（白色径向渐变，标记与否像素相同；与文字贴图同一口径）
       tex.minFilter = THREE.LinearFilter;
       return tex;
     }
@@ -710,15 +723,16 @@
       camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
       raycaster = new THREE.Raycaster();
       pointer = new THREE.Vector2();
-      scene.add(new THREE.HemisphereLight(0xfff6e0, PARCHMENT_DEEP, 0.6));
-      var key = new THREE.DirectionalLight(0xfff0d0, 0.8);
+      scene.add(new THREE.HemisphereLight(0xfff6e0, PARCHMENT_DEEP, LIGHT_FILL));
+      var key = new THREE.DirectionalLight(0xfff0d0, LIGHT_KEY);
       key.position.set(6, 10, 8);
       scene.add(key);
-      var rim = new THREE.PointLight(0x6b3fa0, 0.4, 60);   // 王城紫的轮廓光（原件的紫色 rim）
+      var rim = new THREE.PointLight(0x6b3fa0, LIGHT_RIM, 60);   // 王城紫的轮廓光（原件的紫色 rim）
       rim.position.set(-8, -4, -10);
       scene.add(rim);
-      // 三阶卡通色阶（与地图道具同一 gradientMap 形状）
+      // 三阶卡通色阶（与地图道具同一 gradientMap 形状）；色阶是数据（亮度档位），不做 sRGB 解码
       gradientMap = new THREE.DataTexture(new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat);
+      gradientMap.colorSpace = THREE.NoColorSpace;
       gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter;
       gradientMap.needsUpdate = true;
       // 羊皮纸地面 + 网格

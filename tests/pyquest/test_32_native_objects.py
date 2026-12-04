@@ -3,7 +3,7 @@
 把 docs/python/demos/objects.html（一切皆对象 · 内存空间）的全部教学交互在《蟒蛇远征》内重制（不含 iframe、
 不改原件）：在 three.js 的三维内存空间里逐条执行语句——`a = "hello"` 让对象诞生、名字连过去；`b = a` 两个名字
 一个对象；`a = "world"` 换绑（旧对象还有人连着）；`c = "hello"` 值相等、身份不同的两个对象；`is` / `==` 判定
-芯片；原件的列表 / append / 浮点数语句；拖拽旋转、点击对象看信息卡。复用地图加载的唯一一份 THREE 全局。
+芯片；原件的列表 / append / 浮点数语句；拖拽旋转、点击对象看信息卡。复用地图加载的唯一一份 THREE（r185 ES Modules）。
 
 接缝（seam，与 #83 工单一致）
   seam 1（浏览器）：课程旅程 W03 的 demo 节拍带 native=object-space → div.pq-native[data-pq-native=object-space]
@@ -12,7 +12,7 @@
   seam 2（浏览器）：实验室场景 m2-objects 在操作区挂同一原生演示；验证题与奖励逻辑不变（答对 +50 仅一次）
   seam 3（纯数据）：schema.validate_journey —— demo 节拍带 native 时按 NATIVE_SOURCE 映射满足「课件嵌入演示
                      必须由 demo 节拍承接」的规则
-  seam 4（浏览器）：进出演示 5 次不留 WebGL 上下文，整页只请求一份 three.min.js
+  seam 4（浏览器）：进出演示 5 次不留 WebGL 上下文，整页只请求一份 three（站点本地的 r185 ES Modules）
   保真：原件在第二个页面里被驱动到同一状态（原件 8 行脚本的前 5 行 / 全部 8 行），与原生演示并列截图到
          test-results/screenshots/native/，并复制到仓库外的 checkpoints/native/
 
@@ -48,6 +48,7 @@ import pytest
 from playwright.sync_api import Locator, Page, expect
 
 from schema import validate_journey  # type: ignore[import-not-found]
+from test_11_map3d import three_requests  # noqa: I001 - 同目录模块
 from test_12_labs import load_fixture  # noqa: I001 - 同目录模块
 from test_20_rag_lab import import_fixture_and_continue  # noqa: I001 - 同目录模块
 from test_23_skin import GAME, enter_map, journey, open_journey  # noqa: I001 - 同目录模块
@@ -681,7 +682,7 @@ def test_lab_scene_mounts_the_native_demo_and_keeps_its_reward_logic(pyquest_pag
 def test_without_webgl_the_container_shows_an_error_and_never_downloads_three(
     pyquest_page: Page, pyquest_url: str, network_log: list[str]
 ) -> None:
-    """getContext('webgl*') 返回 null：容器进入 error 态并说明原因（不是一片空白），不请求 three.min.js，不抛未处理错误。"""
+    """getContext('webgl*') 返回 null：容器进入 error 态并说明原因（不是一片空白），不下载 three，不抛未处理错误。"""
     pyquest_page.add_init_script(
         "(() => { const orig = HTMLCanvasElement.prototype.getContext;"
         " HTMLCanvasElement.prototype.getContext = function (type, ...args) { return /^webgl/i.test(String(type)) ? null : orig.call(this, type, ...args); }; })();"
@@ -692,7 +693,7 @@ def test_without_webgl_the_container_shows_an_error_and_never_downloads_three(
     host = region.locator(f"[data-pq-beat='{BEAT}'] [data-pq-native='{NATIVE}']")
     expect(host).to_have_attribute("data-pq-native-state", "error", timeout=15_000)
     expect(host.locator("[data-pq-native-status] [role=alert]")).to_contain_text("WebGL")
-    assert [u for u in network_log if "three.min.js" in u] == [], "没有 WebGL 就不下载 Three.js"
+    assert three_requests(network_log) == [], "没有 WebGL 就不下载 Three.js"
 
 
 # ---------------------------------------------------------------- seam 4：上下文账本
@@ -702,13 +703,14 @@ def test_entering_and_leaving_five_times_leaks_no_contexts_and_loads_three_once(
     pyquest_page: Page, pyquest_url: str, network_log: list[str]
 ) -> None:
     """进出对象空间 5 次（换拍离开、再换回）：每次离开画布干净拆除、PyQuestNative.active() 为空、文档里没有孤儿画布；
-    每个 WebGL 上下文创建后都被释放（至多剩地图自己那一个）；整页只请求过一次 three.min.js。"""
+    每个 WebGL 上下文创建后都被释放（至多剩地图自己那一个）；整页只请求过一次 three。对象空间拿到的是地图那份 r185 的
+    模块命名空间（PyQuestMap3D.loadThree 的同一个 Promise），页面上没有 window.THREE 全局。"""
     page = pyquest_page
     page.add_init_script(INSTRUMENT_WEBGL)
     enter_map(page, pyquest_url, "archive-w01-w02-done.json")
     region = open_journey(page, WEEK)
-    three_requests = [u for u in network_log if "three.min.js" in u]
-    assert len(three_requests) <= 1, "地图进图最多请求一份 three.min.js"
+    module_requests = three_requests(network_log)
+    assert len(module_requests) <= 1, "地图进图最多请求一份 three"
 
     for _ in range(5):
         region.locator("[data-pq-journey-tick]").nth(BEAT_INDEX).click()
@@ -725,9 +727,10 @@ def test_entering_and_leaving_five_times_leaks_no_contexts_and_loads_three_once(
     ledger = page.evaluate("window.__pqWebgl")
     assert ledger["created"] >= 5, "5 次进入各建了一个上下文"
     assert ledger["created"] - ledger["lost"] <= 1, f"WebGL 上下文账本 {ledger}：只允许地图自己那一个还在"
-    assert len([u for u in network_log if "three.min.js" in u]) == len(three_requests), "演示不另请求 Three.js"
-    assert len([u for u in network_log if "three.min.js" in u]) <= 1, "整页最多一份 three.min.js"
-    assert page.evaluate("() => typeof THREE === 'object' && THREE.REVISION === '149'"), "唯一的一份 THREE r149"
+    assert len(three_requests(network_log)) == len(module_requests), "演示不另请求 Three.js"
+    assert len(three_requests(network_log)) == 1, "整页请求过一份 three（WebGL 可用，地图进图时取回）"
+    assert page.evaluate("PyQuestMap3D.loadThree().then(T => [T.REVISION, typeof T.WebGLRenderer])") == ["185", "function"], "唯一的一份 THREE r185"
+    assert page.evaluate("typeof window.THREE") == "undefined", "模块命名空间导入，不挂 window.THREE 全局"
 
 
 # ---------------------------------------------------------------- 保真：与原件并列截图

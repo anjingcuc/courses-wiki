@@ -33,6 +33,16 @@ STAGE_W, STAGE_H = 1600, 900  # 舞台逻辑像素（GDD §4）
 SCREENSHOTS = Path(__file__).parent.parent.parent / "test-results" / "screenshots"
 MB = 1024 * 1024
 
+# 三维库：主题层 import map（overrides/main.html）把裸模块名 "three" 解析到站点本地的 ES Modules
+# javascripts/vendor/three/three.module.min.js（r185，与智域守望共用同一份）——它再导入同目录的 three.core.min.js；
+# 模块映射缓存后同一文档只请求一次，反复进图 / 对象空间演示都不再下载
+THREE_MODULE = "/javascripts/vendor/three/three.module.min.js"
+
+
+def three_requests(network_log: list[str]) -> list[str]:
+    """页面对三维库入口模块的请求（test_32 / test_33 的上下文账本用例共用）。"""
+    return [url for url in network_log if url.endswith(THREE_MODULE)]
+
 # WebGL 关闭：HTMLCanvasElement.getContext 对 webgl* 一律返回 null（走 SVG 路径）
 NO_WEBGL = """
 (() => {
@@ -323,7 +333,7 @@ def test_heightmap_matches_the_gdd_landmarks(pyquest_page: Page, pyquest_url: st
 
 
 def test_webgl_unavailable_falls_back_to_svg_and_main_flow_still_works(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
-    """WebGL 关：不建画布、不请求 three.min.js，SVG 大陆照常卷动 / 总览 / 开面板；高度图仍可查询（纯数据）。"""
+    """WebGL 关：不建画布、不下载 three，SVG 大陆照常卷动 / 总览 / 开面板；高度图仍可查询（纯数据）。"""
     pyquest_page.add_init_script(NO_WEBGL)
     start_game(pyquest_page, pyquest_url)
     region = pyquest_page.get_by_role("region", name="地图", exact=True)
@@ -337,7 +347,28 @@ def test_webgl_unavailable_falls_back_to_svg_and_main_flow_still_works(pyquest_p
     region.get_by_role("button", name="总览", exact=True).click()
     _, _, scale = wait_view_settled(pyquest_page)
     assert scale == pytest.approx(900 / 4320, abs=0.005)
-    assert [u for u in network_log if "three.min.js" in u] == [], "WebGL 不可用时连 Three.js 都不该下载"
+    assert three_requests(network_log) == [], "WebGL 不可用时连 Three.js 都不该下载"
+
+
+# ---------------------------------------------------------------- 三维库：本地 r185 ES Modules，单次加载
+
+
+def test_three_is_the_vendored_r185_module_requested_once_without_a_global(pyquest_page: Page, pyquest_url: str, network_log: list[str]) -> None:
+    """三维库与智域守望共用同一份 r185：进图 2 次（回主菜单再继续）整页只请求一次入口模块 three.module.min.js（import map 解析）；
+    PyQuestMap3D.loadThree() resolve 的是模块命名空间（原生对象空间演示经它拿到同一份 THREE），不再往 window.THREE 挂全局；
+    三维库在控制台不发警告（PCFSoftShadowMap 已并入 PCFShadowMap：旧值会警告并自动降级，须直接用新值）。"""
+    page = pyquest_page
+    warnings: list[str] = []
+    page.on("console", lambda message: warnings.append(message.text) if message.type == "warning" else None)
+    enter_map_webgl(page, pyquest_url)
+    page.get_by_role("button", name="返回主菜单", exact=True).click()
+    page.wait_for_function("PyQuestMap3D.active === false")
+    page.get_by_role("button", name="继续游戏", exact=True).click()
+    page.wait_for_function("PyQuestMap3D.active === true")
+    assert len(three_requests(network_log)) == 1, network_log
+    assert page.evaluate("typeof window.THREE") == "undefined", "模块命名空间导入后不再需要 window.THREE 全局"
+    assert page.evaluate("PyQuestMap3D.loadThree().then(T => [T.REVISION, typeof T.WebGLRenderer])") == ["185", "function"]
+    assert [text for text in warnings if "THREE" in text] == [], f"三维库发出警告：{warnings}"
 
 
 # ---------------------------------------------------------------- 视口驱动相机
@@ -460,7 +491,7 @@ def test_system_reduced_motion_renders_a_static_3d_scene(pyquest_page: Page, pyq
     assert overview["camera"]["tilt"] == pytest.approx(55, abs=0.6), "总览俯角即时落在 55°"
     assert_nodes_on_projected_anchors(page, "静态 · 总览") == 16
     assert_idle_frames_are_frozen(page, "静态 · 总览")
-    assert len([u for u in network_log if "three.min.js" in u]) == 1
+    assert len(three_requests(network_log)) == 1, "Three.js 照常只请求一份"
 
 
 def test_webgl_unavailable_under_reduced_motion_still_falls_back_to_svg(pyquest_page: Page, pyquest_url: str) -> None:
@@ -508,7 +539,7 @@ def test_user_reduced_motion_toggle_switches_static_and_animated_3d_in_place(pyq
     assert_camera_follows_view(page)
     page.keyboard.press("Escape")
     assert page.evaluate("window.__pqWebgl") == ledger, "原地切换不新建、不丢失 WebGL 上下文"
-    assert len([u for u in network_log if "three.min.js" in u]) == 1
+    assert len(three_requests(network_log)) == 1, "Three.js 照常只请求一份"
 
 
 def test_os_reduced_motion_change_at_runtime_flips_static_and_animated_in_place(pyquest_page: Page, pyquest_url: str) -> None:
@@ -819,5 +850,5 @@ def test_repeated_entries_via_instant_navigation_leak_no_contexts_and_load_three
     page.wait_for_function("window.__pqWebgl.lost === window.__pqWebgl.created")
     ledger = page.evaluate("window.__pqWebgl")
     assert ledger == {"created": 7, "lost": 7}, f"WebGL 上下文账本 {ledger}"
-    assert len([u for u in network_log if "three.min.js" in u]) == 1, "同一页面反复进图只请求一份 Three.js"
+    assert len(three_requests(network_log)) == 1, "同一页面反复进图只请求一份 Three.js"
     assert len([u for u in network_log if "/javascripts/pyquest/map3d.js" in u]) == 1, "模块脚本只执行一次"

@@ -1,4 +1,4 @@
-"""sync-week-map.py — week-map.json 单一事实源 → 四处静态消费点同步器。
+"""sync-week-map.py — week-map.json 单一事实源 → 五处静态消费点同步器。
 
 背景：ADR-0001 / issue #15。改映射只改 week-map.json，然后跑本脚本；
 --check 模式校验漂移（有差异退出码 1），供提交前/CI 使用。
@@ -8,6 +8,10 @@
   B. docs/python/v2/slides/wXX.html 顶栏对照按钮  <!-- WEEKMAP:BEGIN button --> … <!-- WEEKMAP:END button -->
   C. docs/python/v2/mX.md           页脚周次对照  <!-- WEEKMAP:BEGIN footer --> … <!-- WEEKMAP:END footer -->
   D. material/slideshow.html        播放器反向映射 // WEEKMAP:BEGIN legacy-map … // WEEKMAP:END legacy-map
+  E. docs/javascripts/pyquest/campaign.js 《蟒蛇远征》关卡表元数据（chapters + 每周 title / summary / 对照章节）
+                                    /* WEEKMAP:BEGIN pyquest */ … /* WEEKMAP:END pyquest */
+     区内是一个 JSON 字面量（也是合法 JS）：var WEEKMAP = {…}；坐标 / 地区 / 课件等游戏专属数据留在区外，
+     campaign.js 运行时把两者合并成 PyQuestCampaign.LEVELS。
 """
 
 import json
@@ -26,6 +30,8 @@ def load_map():
 WM = load_map()
 WEEKS = WM["weeks"]
 CHAPTERS = WM["chapters"]
+
+CONSUMER_COUNT = 5  # A–E；--check 的 OK 文案与测试据此
 
 
 def wnum(w):  # "w05" -> 5
@@ -131,6 +137,54 @@ def gen_legacy_map_block():
     )
 
 
+# ---------- E. 《蟒蛇远征》关卡表元数据（campaign.js 的 WEEKMAP 区） ----------
+
+CAMPAIGN_BEGIN = "/* WEEKMAP:BEGIN pyquest */"
+CAMPAIGN_END = "/* WEEKMAP:END pyquest */"
+# 无 marker 时的插入锚点：地区表注释行（元数据区放在地区表之前，与关卡表的阅读顺序一致）
+CAMPAIGN_ANCHOR = "  /* ---------- 地区（GDD §2"
+
+
+def campaign_weeks():
+    """关卡表需要的每周元数据：id / 周序号 / 标题 / 摘要 / 主次对照章节（字段名与 campaign.js 关卡记录一致）。"""
+    return [
+        {
+            "id": w["week"], "week": wnum(w), "title": w["title"], "summary": w["summary"],
+            "primaryCrossRef": w["primary"], "secondaryCrossRef": list(w["secondary"]),
+        }
+        for w in WEEKS
+    ]
+
+
+def gen_campaign_block():
+    """JSON 字面量（也是合法 JS 对象字面量）：chapters 一行一章、weeks 一行一周，便于阅读与 diff。"""
+    chapters = ",\n".join(
+        "      " + json.dumps(slug, ensure_ascii=False) + ": " + json.dumps(chapter, ensure_ascii=False)
+        for slug, chapter in CHAPTERS.items()
+    )
+    weeks = ",\n".join("      " + json.dumps(week, ensure_ascii=False) for week in campaign_weeks())
+    return (
+        f"{CAMPAIGN_BEGIN}\n"
+        "  var WEEKMAP = {\n"
+        '    "chapters": {\n' + chapters + "\n    },\n"
+        '    "weeks": [\n' + weeks + "\n    ]\n"
+        "  };\n"
+        f"{CAMPAIGN_END}"
+    )
+
+
+def sync_campaign(text):
+    begin, end = CAMPAIGN_BEGIN, CAMPAIGN_END
+    block = gen_campaign_block()
+
+    def bootstrap(t):
+        index = t.find(CAMPAIGN_ANCHOR)
+        assert index >= 0, "campaign.js 缺少 WEEKMAP 标记，且找不到地区表锚点注释；请手工放置 marker"
+        return t[:index] + block + "\n\n" + t[index:]
+
+    return replace_marked(text, begin, end, block, bootstrap)
+
+
 # ---------- 通用 marker 替换 ----------
 
 def replace_marked(text, begin, end, block, bootstrap):
@@ -223,6 +277,9 @@ def collect():
     p = os.path.join(ROOT, "material", "slideshow.html")
     out[p] = sync_player(open(p, encoding="utf-8").read())
 
+    p = os.path.join(ROOT, "docs", "javascripts", "pyquest", "campaign.js")
+    out[p] = sync_campaign(open(p, encoding="utf-8").read())
+
     return out
 
 
@@ -242,7 +299,7 @@ def main():
             for d in diff:
                 print(" ", os.path.relpath(d, ROOT))
             sys.exit(1)
-        print("OK: 4 类消费点与 week-map.json 一致，无漂移")
+        print(f"OK: {CONSUMER_COUNT} 类消费点与 week-map.json 一致，无漂移")
     else:
         print(f"synced {len(diff)} file(s)" if diff else "OK: already in sync")
         for d in diff:

@@ -1,0 +1,238 @@
+/* ============================================================
+ * menu.css — 主菜单与面板屏（冒险档案 / 设置 / 关于）
+ * 所有元素都在 1600×900 逻辑坐标内排版，再由舞台整体缩放。
+ * 注意：标题/段落规则带 .pq-root + 元素名，以压过 Material 的
+ *       .md-typeset h1/h2/p（特异度 0,1,1）默认排版。
+ * ============================================================ */
+
+/* ---------- 主菜单 ---------- */
+.pq-menu {
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  text-align: center;
+  background:
+    radial-gradient(ellipse at 50% 110%, color-mix(in srgb, var(--pq-camp) 22%, transparent), transparent 55%),
+    radial-gradient(ellipse at 50% -10%, color-mix(in srgb, var(--pq-river) 16%, transparent), transparent 50%);
+}
+/* 标题：古铜金字浮雕（gold-ink 在羊皮纸上达 AA；高光在上、暗边在下） */
+.pq-root h1.pq-menu__title {
+  font-size: 88px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.1;
+  color: var(--pq-gold-ink);
+  text-shadow: 0 1px 0 color-mix(in srgb, var(--pq-white) 60%, transparent), 0 -1px 0 var(--pq-brass);
+}
+.pq-root p.pq-menu__subtitle {
+  margin: 8px 0 36px;
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  color: var(--pq-ink-soft);
+}
+/* 操作板是木 / 钢 chrome 板（chrome.css），按钮坐在板上 */
+.pq-menu__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 340px;
+}
+.pq-menu__actions .pq-btn {
+  min-height: 50px;
+}
+.pq-menu__actions .pq-btn--primary {
+  min-height: 58px;
+  font-size: 20px;
+}
+.pq-root p.pq-menu__note {
+  margin-top: 32px;
+  font-size: 15px;
+  color: var(--pq-ink-soft);
+}
+@media (max-width: 700px), (max-height: 520px) {
+  .pq-menu {
+    padding: 24px 20px;
+  }
+  .pq-root h1.pq-menu__title {
+    font-size: 44px;
+  }
+  .pq-root p.pq-menu__subtitle {
+    font-size: 17px;
+    margin-bottom: 20px;
+  }
+  .pq-menu__actions {
+    width: 100%;
+    max-width: 320px;
+  }
+}
+
+/* ---------- 面板屏通用 ---------- */
+.pq-archive,
+.pq-settings,
+.pq-about {
+  gap: 16px;
+  padding: 40px 48px;
+}
+.pq-root h2.pq-screen__title {
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.pq-root p.pq-screen__lead {
+  max-width: 760px;
+  font-size: 18px;
+  color: var(--pq-ink-soft);
+}
+.pq-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+.pq-root .pq-about p + * {
+  margin-top: 10px;
+}
+@media (max-width: 700px) {
+  .pq-archive,
+  .pq-settings,
+  .pq-about {
+    padding: 20px;
+  }
+  .pq-root h2.pq-screen__title {
+    font-size: 28px;
+  }
+  .pq-root p.pq-screen__lead {
+    font-size: 16px;
+  }
+}
+
+/* ---------- 冒险档案 ---------- */
+.pq-archive__facts {
+  display: grid;
+  gap: 6px;
+  max-width: 560px;
+}
+.pq-archive__row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  padding: 8px 14px;
+  border: 1px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
+}
+.pq-root .pq-archive__row dt {
+  color: var(--pq-ink-soft);
+  font-weight: 400;
+}
+.pq-root .pq-archive__row dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 设置 ---------- */
+.pq-settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+}
+.pq-switch {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
+}
+.pq-switch__input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--pq-forest);
+  cursor: pointer;
+}
+.pq-switch__text {
+  display: flex;
+  flex-direction: column;
+}
+.pq-switch__label {
+  font-weight: 600;
+}
+.pq-switch__hint {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-switch__input:disabled {
+  cursor: not-allowed;
+}
+.pq-switch__input:disabled + .pq-switch__text {
+  opacity: 0.55;
+}
+.pq-root p.pq-settings__note {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- 设置 · 皮肤：已拥有的化身皮肤，穿戴中的高亮 ---------- */
+.pq-settings__skins {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
+}
+.pq-root p.pq-settings__legend {
+  font-weight: 600;
+}
+.pq-root p.pq-settings__hint {
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-settings__skin-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pq-skin-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 14px 4px 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-white) 55%, transparent);
+  color: var(--pq-ink);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background var(--pq-dur-press) ease, border-color var(--pq-dur-press) ease;
+}
+.pq-skin-choice:hover {
+  background: var(--pq-white);
+}
+.pq-skin-choice svg.pq-skin-choice__icon {
+  width: 30px;
+  height: 40px;
+}
+.pq-skin-choice__name {
+  font-weight: 600;
+}
+.pq-root span.pq-skin-choice__state {
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-skin-choice.is-active {
+  border-color: var(--pq-forest);
+  background: color-mix(in srgb, var(--pq-forest) 12%, transparent);
+}
+.pq-root .pq-skin-choice.is-active .pq-skin-choice__state {
+  color: var(--pq-forest);
+  font-weight: 600;
+}

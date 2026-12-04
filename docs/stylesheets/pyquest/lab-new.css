@@ -1,0 +1,362 @@
+/* ============================================================
+ * lab-new.css — 新建实验场景（#56）：提问工坊（拼装 / 诊断）· 人肉 ReAct
+ * 只给场景操作区里的自建组件排版（.pq-pw-* / .pq-pd-* / .pq-rx-*）；
+ * 屏幕骨架（简报 / 侧栏 / 反馈 / 解析 / radio 题）沿用 labs.css。
+ * 所有元素都在 1600×900 逻辑坐标内排版，再由舞台整体缩放；
+ * 窄屏（≤700px）重排为纵向滚动列。规则只挂在 .pq-root 下。
+ * ============================================================ */
+
+/* ---------- 通用：操作区根节点（可内部滚动，不撑破舞台） ---------- */
+.pq-root .pq-pw,
+.pq-root .pq-pd,
+.pq-root .pq-rx {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  overflow: auto;
+}
+
+/* ---------- ① 好问题三要素拼装 ---------- */
+.pq-root .pq-pw__preview {
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-gold) 12%, transparent);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+.pq-root .pq-pw__slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.pq-root .pq-pw__slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 150px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 2px dashed var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-parchment) 35%, transparent);
+  transition: border-color var(--pq-dur-focus), background var(--pq-dur-focus);
+}
+.pq-root .pq-pw__slot[data-pq-filled="true"] {
+  border-style: solid;
+  background: color-mix(in srgb, var(--pq-white) 60%, transparent);
+}
+.pq-root .pq-pw__slot.is-drop {
+  border-color: var(--pq-forest);
+  background: color-mix(in srgb, var(--pq-forest) 12%, transparent);
+}
+.pq-root .pq-pw__slot-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--pq-forest);
+}
+.pq-root .pq-pw__slot-ask {
+  font-size: 12.5px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-pw__slot-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+.pq-root .pq-pw__chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--pq-forest);
+  background: color-mix(in srgb, var(--pq-forest) 8%, transparent);
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: grab;
+}
+.pq-root .pq-pw__chip-text {
+  flex: 1;
+  min-width: 0;
+}
+.pq-root .pq-pw__return {
+  flex: none;
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.pq-root .pq-pw__place:disabled {
+  visibility: hidden; /* 保留占位，槽位高度不跳；没拿起卡片时不可达 */
+}
+.pq-root .pq-pw__bin-title {
+  font-size: 13px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-pw__bin {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
+}
+.pq-root .pq-pw__card {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: var(--pq-white);
+  color: var(--pq-ink);
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.45;
+  text-align: left;
+  cursor: grab;
+  transition: transform var(--pq-dur-press), box-shadow var(--pq-dur-press), border-color var(--pq-dur-press);
+}
+.pq-root .pq-pw__card[hidden] {
+  display: none; /* 作者样式里的 display 会压过 UA 的 [hidden]，必须显式关掉 */
+}
+.pq-root .pq-pw__card:hover:not(:disabled) {
+  border-color: var(--pq-gold);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--pq-ink) 10%, transparent);
+}
+.pq-root .pq-pw__card.is-picked {
+  border-color: var(--pq-forest);
+  background: color-mix(in srgb, var(--pq-forest) 10%, transparent);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--pq-ink) 14%, transparent);
+}
+.pq-root .pq-pw__rules {
+  margin: 0;
+  padding: 10px 12px 10px 30px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-white) 50%, transparent);
+  list-style: none;
+}
+.pq-root .pq-pw__rule {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-pw__rule + .pq-pw__rule {
+  margin-top: 4px;
+}
+.pq-root .pq-pw__rule-mark {
+  flex: none;
+  width: 1.2em;
+  font-weight: 800;
+  color: var(--pq-danger);
+}
+.pq-root .pq-pw__rule[data-pq-ok="true"] .pq-pw__rule-mark {
+  color: var(--pq-forest);
+}
+.pq-root .pq-pw__rule[data-pq-ok="true"] {
+  color: var(--pq-ink);
+}
+
+/* ---------- ② 坏问题诊断 ---------- */
+.pq-root .pq-pd__progress {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pq-forest);
+}
+.pq-root .pq-pd__done {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pq-root .pq-pd__done[hidden] {
+  display: none;
+}
+.pq-root .pq-pd__done-item {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--pq-forest);
+  background: color-mix(in srgb, var(--pq-forest) 8%, transparent);
+  font-size: 13px;
+  color: var(--pq-forest);
+}
+.pq-root .pq-pd__quote {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 16px 20px;
+  border-radius: 12px;
+  border-left: 5px solid var(--pq-danger);
+  background: color-mix(in srgb, var(--pq-white) 60%, transparent);
+}
+.pq-root .pq-pd__quote-text {
+  font-size: 17px;
+  line-height: 1.7;
+}
+.pq-root .pq-pd__quote-note {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-pd__footnote {
+  font-size: 12.5px;
+  color: var(--pq-ink-soft);
+}
+
+/* ---------- ③ 人肉走一遍 ReAct ---------- */
+.pq-root .pq-rx__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin: 0;
+  font-family: var(--pq-font-mono);
+  font-size: 14px;
+}
+.pq-root .pq-rx__step {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--pq-ink);
+  color: var(--pq-parchment);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pq-root .pq-rx__count {
+  color: var(--pq-ink-soft);
+  font-size: 13px;
+}
+.pq-root .pq-rx__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  border-radius: 10px;
+  border: 1.5px dashed var(--pq-gold-line);
+}
+.pq-root .pq-rx__tool {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+}
+.pq-root .pq-rx__tool-name {
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pq-river) 14%, transparent);
+  color: var(--pq-ink);
+  font-family: var(--pq-font-mono);
+  font-size: 13px;
+}
+.pq-root .pq-rx__tool-desc {
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-rx__log {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 10px 12px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-gold-line);
+  background: var(--pq-white);
+  font-family: var(--pq-font-mono);
+  font-size: 13.5px;
+  overflow: auto;
+}
+.pq-root .pq-rx__msg {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  line-height: 1.5;
+}
+.pq-root .pq-rx__role {
+  font-weight: 700;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pq-root .pq-rx__msg--user {
+  background: color-mix(in srgb, var(--pq-gold) 14%, transparent);
+}
+.pq-root .pq-rx__msg--user .pq-rx__role {
+  color: var(--pq-gold-ink);
+}
+.pq-root .pq-rx__msg--assistant {
+  background: color-mix(in srgb, var(--pq-violet) 8%, transparent);
+}
+.pq-root .pq-rx__msg--assistant .pq-rx__role {
+  color: var(--pq-violet-ink);
+}
+.pq-root .pq-rx__msg--tool {
+  background: color-mix(in srgb, var(--pq-forest) 8%, transparent);
+}
+.pq-root .pq-rx__msg--tool .pq-rx__role {
+  color: var(--pq-forest);
+}
+.pq-root .pq-rx__text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.pq-root .pq-rx__status {
+  margin: 0;
+  font-size: 14px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-rx__footnote {
+  font-size: 12.5px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-rx__opt .pq-lab-opt__text {
+  font-family: var(--pq-font-mono);
+  font-size: 13.5px;
+}
+
+/* ---------- 窄屏（≤700px）：槽位 / 零件库纵向堆叠，字体略收 ---------- */
+@media (max-width: 700px) {
+  .pq-root .pq-pw,
+  .pq-root .pq-pd,
+  .pq-root .pq-rx {
+    padding: 12px;
+    gap: 10px;
+  }
+  .pq-root .pq-pw__slots,
+  .pq-root .pq-pw__bin {
+    grid-template-columns: 1fr;
+  }
+  .pq-root .pq-pw__slot {
+    min-height: 0;
+  }
+  .pq-root .pq-pw__preview,
+  .pq-root .pq-pd__quote-text {
+    font-size: 14.5px;
+  }
+  .pq-root .pq-pd__quote {
+    padding: 12px 14px;
+  }
+  .pq-root .pq-rx__msg {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .pq-root .pq-rx__log {
+    font-size: 12.5px;
+  }
+}

@@ -20,6 +20,7 @@ hide:
         并在期末答辩中说明每个需求、判断与设计取舍的理由。</p>
         <div class="cta-row">
           <a class="pyv2-btn primary" href="v2/m0/">从 M0 开始学习 →</a>
+          <a class="pyv2-btn ghost" href="/courses-wiki/pyquest/">进入闯关 · 蟒蛇远征 →</a>
           <a class="pyv2-btn ghost" href="#_2">查看课程地图</a>
           <a class="pyv2-btn ghost" href="/courses-wiki/teaching-innovation/">教学创新汇报 →</a>
         </div>

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "levelId": "w01",
+  "settings": { "reducedMotion": false, "sfx": true, "music": true },
+  "coins": 0,
+  "rngState": 1831565813,
+  "inventory": { "solve-card": 2 },
+  "skins": ["default"],
+  "activeSkin": "default",
+  "doubleArmed": false,
+  "levels": {},
+  "labs": {},
+  "achievements": { "claimed": [] },
+  "drops": { "misses": 0, "pending": [] },
+  "createdAt": "2026-11-01T08:00:00.000Z",
+  "updatedAt": "2026-11-20T08:00:00.000Z"
+}

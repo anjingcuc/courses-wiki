@@ -1,0 +1,773 @@
+/* ============================================================
+ * chrome.css — 《蟒蛇远征》UI v2 表面组件（GDD §14、refs/README.md §2「两套表面」）
+ *
+ *   1. chrome 框（.pq-chrome 机制）：深色木板 + 钢带边框 + 铆钉；用在标题栏、舞台窗口、
+ *      弹窗、集市 / 荣耀殿堂 / 实验室 / 冒险档案 / 设置 / 关于 / 裂隙屏幕的框架与主菜单操作板
+ *   2. 卷轴标题牌：挂在框架顶沿的钢板，金色小型大写字，两端卷轴头
+ *   3. 羊皮纸面（.pq-parchment）：撕边（mask 蒙版）+ 黄铜包角 + 分层投影；课程旅程节拍、
+ *      试炼题卡、简报、弹窗正文
+ *   4. 钢板图标按钮（.pq-icon-plate）：地图工具条的集市 / 荣耀殿堂 / 实验室 / 待领取入口
+ *   5. 空态 / 加载态插画（.pq-state）：地区色光晕 + PyQuestArt 图标
+ *   6. 焦点环衬边、chrome 面上的文字色
+ * 本文件在加载器里排最后：同一特异度下压过各功能样式表的旧表面（rgba 白卡等）。
+ * 颜色一律 var(--pq-*)，派生色用 color-mix(token, transparent)（test_24_style_lint.py）。
+ * ============================================================ */
+
+/* ---------- 0. 焦点环衬边：只给交互控件（弹窗 / 节拍卡保留自己的投影） ---------- */
+.pq-root :is(button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  box-shadow: var(--pq-focus-casing) !important;
+}
+
+/* ---------- 1. chrome 框 ----------
+   屏幕 section 带 section. 前缀：Material 的 body.pq-active .pq-root :where(section){color:inherit} 特异度 (0,2,1)，
+   不加前缀时木板会继承舞台的墨色字。 */
+.pq-root :is(.pq-titlebar, .pq-frame, .pq-modal, .pq-menu__actions, .pq-map__bar, section.pq-shop, section.pq-hall, section.pq-labs, section.pq-lab, section.pq-archive, section.pq-settings, section.pq-about, section.pq-rift),
+.pq-root .pq-chrome {
+  --pq-chrome-band: 4px;
+  --pq-chrome-accent: var(--pq-brass);
+  border: var(--pq-chrome-band) solid var(--pq-steel-dark);
+  border-radius: var(--pq-radius);
+  background-color: var(--pq-wood);
+  background-image: var(--pq-wood-grain);
+  box-shadow:
+    0 0 0 1px var(--pq-ink),
+    inset 0 0 0 1px var(--pq-steel-light),
+    inset 0 0 0 2px color-mix(in srgb, var(--pq-chrome-accent) 55%, transparent),
+    var(--pq-shadow-3);
+  color: var(--pq-steel-text);
+}
+/* 弹窗与主菜单操作板需要定位上下文放铆钉（屏幕 / 工具条 / 标题栏 / 舞台窗口本就定位） */
+.pq-root .pq-modal,
+.pq-root .pq-menu__actions {
+  position: relative;
+}
+/* 铆钉：四角 + 左右 / 底边中点；frame 类（不裁切）的铆钉压在钢带上，弹窗（overflow:auto）的铆钉落在面板内侧 */
+.pq-root :is(.pq-titlebar, .pq-frame, .pq-menu__actions, .pq-map__bar, .pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift)::before,
+.pq-root .pq-chrome::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--pq-chrome-band));
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: var(--pq-chrome-rivets);
+}
+.pq-root .pq-modal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image: var(--pq-chrome-rivets);
+}
+
+/* 弹窗：木框 + 卷轴标题牌（core.js 的结构：h2.pq-modal__title + body + actions） */
+.pq-root .pq-modal {
+  --pq-plate-lift: 24px;
+  width: min(560px, 100%);
+  padding: 24px 24px 20px;
+}
+.pq-root .pq-modal--level {
+  --pq-chrome-accent: var(--pq-accent, var(--pq-brass));
+  width: min(680px, 100%);
+}
+.pq-root .pq-modal--deck {
+  --pq-plate-lift: 14px;
+}
+/* 带 iframe 的正文（完整课件 / 对照章节播放器）坐在木板上：浅色说明文字 */
+.pq-root .pq-modal__body:has(iframe) {
+  color: var(--pq-steel-text-soft);
+}
+.pq-root .pq-modal__body:has(iframe) :is(p, .pq-deck__note) {
+  color: var(--pq-steel-text-soft);
+}
+
+/* chrome 屏幕：舞台内浮起的框架，四周留出羊皮纸衬边；标题牌抬到钢带下沿（lift = padding-top） */
+.pq-root :is(.pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about) {
+  --pq-plate-lift: 20px;
+  inset: 12px 14px;
+  padding-top: 20px;
+}
+.pq-root .pq-rift {
+  inset: 12px 14px;
+}
+/* 裂隙 / 试炼的标题牌在题卡里：就地上抬 */
+.pq-root .pq-trial__card h2.pq-screen__title {
+  --pq-plate-lift: 0px;
+}
+
+/* 地区强调色的派生 token 要在「设置了 --pq-accent 的元素」上重算：自定义属性的计算值在 .pq-root 上就已把 var() 替换，
+   继承下来的只是根默认值（金）的派生结果。各模块都把 --pq-accent 写在进行内 style 上，这里一条属性选择器全覆盖。 */
+.pq-root [style*="--pq-accent"] {
+  --pq-accent-ink: color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 50%, var(--pq-ink));
+  --pq-accent-bright: color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 55%, var(--pq-white));
+}
+
+/* ---------- 2. 卷轴标题牌 ----------
+   --pq-plate-lift = 容器的 padding-top：牌用 top 视觉上抬到钢带下沿（保持原来的布局槽，不打乱头部网格） */
+.pq-root .pq-modal > h2.pq-modal__title,
+.pq-root h2.pq-screen__title,
+.pq-root h2.pq-journey__title {
+  --pq-plate-lift: 0px;
+  position: relative;
+  top: calc(-1 * var(--pq-plate-lift));
+  z-index: 2;
+  width: fit-content; /* 贴合文字；放不下时随网格列收窄换行（max-content 会把 1fr 列撑爆） */
+  max-width: 100%;
+  margin: 0 auto 12px;
+  padding: 4px 24px 5px;
+  border: 1.5px solid var(--pq-ink);
+  border-radius: 4px;
+  background-color: var(--pq-steel-dark);
+  box-shadow: 0 0 0 1px var(--pq-steel), var(--pq-bevel-top), 0 2px 4px color-mix(in srgb, var(--pq-ink) 50%, transparent);
+  color: var(--pq-gold-bright);
+  text-shadow: 0 1px 0 var(--pq-ink), 0 -1px 0 color-mix(in srgb, var(--pq-white) 25%, transparent);
+  letter-spacing: 0.1em;
+  text-align: center;
+  line-height: 1.25;
+}
+/* 卷轴头：两侧的圆卷 */
+.pq-root .pq-modal > h2.pq-modal__title::before,
+.pq-root .pq-modal > h2.pq-modal__title::after,
+.pq-root h2.pq-screen__title::before,
+.pq-root h2.pq-screen__title::after,
+.pq-root h2.pq-journey__title::before,
+.pq-root h2.pq-journey__title::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, var(--pq-steel-light), var(--pq-steel) 50%, var(--pq-steel-dark) 70%, var(--pq-ink) 72%);
+  pointer-events: none;
+}
+.pq-root .pq-modal > h2.pq-modal__title::before,
+.pq-root h2.pq-screen__title::before,
+.pq-root h2.pq-journey__title::before {
+  left: -9px;
+}
+.pq-root .pq-modal > h2.pq-modal__title::after,
+.pq-root h2.pq-screen__title::after,
+.pq-root h2.pq-journey__title::after {
+  right: -9px;
+}
+/* 旅程顶栏的标题牌是行内项（网格里跟眉题并排），不居中 */
+.pq-root h2.pq-journey__title {
+  margin: 0 0 6px;
+}
+/* 实验室屏幕 / 场景屏幕的标题在头部网格里（导航行之下），不抬、靠左 */
+.pq-root .pq-lab :is(.pq-lab__head, .pq-lab-scene__head) h2.pq-screen__title {
+  --pq-plate-lift: 0px;
+  margin: 0 0 6px;
+}
+/* 裂隙标题牌里的徽记图标 */
+.pq-root h2.pq-screen__title > .pq-icon {
+  width: 1em;
+  height: 1em;
+  vertical-align: -0.15em;
+}
+
+/* ---------- 3. 标题栏：LOGO 钢牌、金币浮雕、圆形钢按钮 ---------- */
+.pq-root .pq-titlebar {
+  --pq-chrome-band: 3px;
+  height: var(--pq-titlebar-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  z-index: 3;
+  border-width: 0 0 3px;
+  border-radius: 0;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pq-white) 10%, transparent), inset 0 -1px 0 var(--pq-steel-light), 0 2px 6px color-mix(in srgb, var(--pq-ink) 45%, transparent);
+}
+.pq-root .pq-titlebar::before {
+  inset: auto 0 -3px 0;
+  height: 9px;
+  border-radius: 0;
+  background-image:
+    radial-gradient(circle at 10px 6px, var(--pq-steel-light) 0 2px, var(--pq-steel) 2px 3px, var(--pq-ink) 3px 3.8px, transparent 4.2px),
+    radial-gradient(circle at 25% 6px, var(--pq-steel-light) 0 2px, var(--pq-steel) 2px 3px, var(--pq-ink) 3px 3.8px, transparent 4.2px),
+    radial-gradient(circle at 50% 6px, var(--pq-steel-light) 0 2px, var(--pq-steel) 2px 3px, var(--pq-ink) 3px 3.8px, transparent 4.2px),
+    radial-gradient(circle at 75% 6px, var(--pq-steel-light) 0 2px, var(--pq-steel) 2px 3px, var(--pq-ink) 3px 3.8px, transparent 4.2px),
+    radial-gradient(circle at calc(100% - 10px) 6px, var(--pq-steel-light) 0 2px, var(--pq-steel) 2px 3px, var(--pq-ink) 3px 3.8px, transparent 4.2px);
+}
+.pq-root .pq-logo {
+  height: 28px;
+  padding: 0 14px;
+  border: 1.5px solid var(--pq-ink);
+  border-radius: 6px;
+  background-color: var(--pq-steel-dark);
+  box-shadow: 0 0 0 1px var(--pq-steel), var(--pq-bevel-top), 0 1px 2px color-mix(in srgb, var(--pq-ink) 60%, transparent);
+  color: var(--pq-gold-bright);
+  text-shadow: 0 1px 0 var(--pq-ink);
+  letter-spacing: 0.12em;
+}
+/* 金币：深色铜牌上的浮雕金字 */
+.pq-root .pq-coins {
+  border: 1.5px solid var(--pq-brass);
+  background-color: var(--pq-wood-deep);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--pq-ink) 80%, transparent), 0 0 0 1px var(--pq-ink), var(--pq-bevel-top);
+  color: var(--pq-gold-bright);
+  text-shadow: 0 -1px 0 var(--pq-ink), 0 1px 0 color-mix(in srgb, var(--pq-white) 30%, transparent);
+}
+.pq-root .pq-coins .pq-icon {
+  width: 18px;
+  height: 18px;
+}
+.pq-root .pq-hud-double {
+  border: 1.5px solid var(--pq-ink);
+  background: var(--pq-gold);
+  color: var(--pq-ink);
+}
+/* 圆形钢按钮（设置 / 全屏） */
+.pq-root .pq-icon-btn {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--pq-steel-light);
+  border-radius: 50%;
+  background-color: var(--pq-steel-dark);
+  box-shadow: 0 0 0 1.5px var(--pq-ink), inset 0 1px 0 color-mix(in srgb, var(--pq-white) 35%, transparent), inset 0 -2px 3px color-mix(in srgb, var(--pq-ink) 60%, transparent);
+  color: var(--pq-steel-text);
+}
+.pq-root .pq-icon-btn:hover {
+  background-color: var(--pq-steel);
+  border-color: var(--pq-gold-bright);
+}
+.pq-root .pq-icon-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 0 0 1.5px var(--pq-ink), inset 0 2px 3px color-mix(in srgb, var(--pq-ink) 70%, transparent);
+}
+.pq-root .pq-icon-btn[aria-pressed="true"] {
+  border-color: var(--pq-gold-bright);
+  color: var(--pq-gold-bright);
+}
+
+/* ---------- 4. 舞台窗口：钢板带 + 四角铆钉 ---------- */
+.pq-root .pq-frame {
+  --pq-chrome-band: 3px;
+  overflow: hidden;
+  background: var(--pq-parchment);
+}
+.pq-root .pq-frame::before {
+  z-index: 7;
+  inset: calc(-1 * var(--pq-chrome-band));
+  border-radius: inherit;
+}
+.pq-root .pq-rotate-hint {
+  border: 1px solid var(--pq-steel-light);
+  background-color: var(--pq-steel-dark);
+  color: var(--pq-steel-text);
+  box-shadow: 0 0 0 1px var(--pq-ink), var(--pq-shadow-1);
+}
+
+/* ---------- 5. 地图工具条：HUD 木条 + 钢板按钮 + 钢板图标按钮 ---------- */
+.pq-root .pq-map__bar {
+  --pq-chrome-band: 3px;
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+/* 返回 / 总览：深钢板 + 浅色字；按下态金色描边（.pq-btn.pq-btn--ghost 压过下面 chrome 面上的通用 ghost 规则） */
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--pq-steel-light);
+  border-radius: 6px;
+  background-color: var(--pq-steel-dark);
+  box-shadow: 0 0 0 1px var(--pq-ink), var(--pq-bevel-top);
+  color: var(--pq-steel-text);
+  text-shadow: 0 1px 0 var(--pq-ink);
+}
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost:hover {
+  background-color: var(--pq-steel);
+  box-shadow: 0 0 0 1px var(--pq-ink), inset 0 0 0 1px var(--pq-gold-bright), var(--pq-bevel-top);
+}
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost:active {
+  background-color: var(--pq-wood-deep);
+  box-shadow: 0 0 0 1px var(--pq-ink), inset 0 2px 3px color-mix(in srgb, var(--pq-ink) 70%, transparent);
+}
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost[aria-pressed="true"],
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost[aria-pressed="true"]:hover {
+  border-color: var(--pq-gold-bright);
+  background-color: var(--pq-steel-dark); /* 按下态钉住深钢底：亮金字对浅钢底（悬停）只有 3.96:1，对深钢底 6.2:1（#84 无障碍扫描） */
+  color: var(--pq-gold-bright);
+}
+/* 钢板图标按钮：game.js 把带 data-pq-*-entry 的按钮包进 .pq-icon-plate（图标是按钮的兄弟，不是后代） */
+.pq-root .pq-icon-plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+.pq-root .pq-icon-plate:has(> [hidden]) {
+  display: none;
+}
+.pq-root .pq-icon-plate::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 23px 0;
+  border-radius: 6px;
+  border: 1px solid var(--pq-steel-light);
+  background-color: var(--pq-steel-dark);
+  background-image: radial-gradient(circle at 50% 28%, color-mix(in srgb, var(--pq-white) 12%, transparent), transparent 62%);
+  box-shadow: 0 0 0 1px var(--pq-ink), var(--pq-bevel-top);
+  transition: background-color var(--pq-dur-press) ease, box-shadow var(--pq-dur-press) ease;
+}
+.pq-root .pq-icon-plate:hover::before {
+  background-color: var(--pq-steel);
+  box-shadow: 0 0 0 1px var(--pq-ink), inset 0 0 0 1px var(--pq-gold-bright), var(--pq-bevel-top);
+}
+.pq-root .pq-icon-plate > .pq-icon-plate__art {
+  position: relative;
+  z-index: 1;
+  width: 38px;
+  height: 38px;
+  margin-top: 7px;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 1px color-mix(in srgb, var(--pq-ink) 60%, transparent));
+}
+.pq-root .pq-map__bar .pq-icon-plate > .pq-btn {
+  position: relative;
+  z-index: 1;
+  min-height: 22px;
+  padding: 1px 8px;
+  border: 1px solid var(--pq-steel-light);
+  border-radius: 4px;
+  background-color: var(--pq-steel-dark);
+  box-shadow: 0 0 0 1px var(--pq-ink), inset 0 1px 0 color-mix(in srgb, var(--pq-white) 20%, transparent);
+  color: var(--pq-gold-bright);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-shadow: 0 1px 0 var(--pq-ink);
+  white-space: nowrap;
+}
+.pq-root .pq-map__bar .pq-icon-plate > .pq-btn:hover {
+  background-color: var(--pq-steel-dark);
+  border-color: var(--pq-gold-bright);
+  color: var(--pq-gold-bright);
+  transform: none;
+  box-shadow: 0 0 0 1px var(--pq-ink), inset 0 1px 0 color-mix(in srgb, var(--pq-white) 20%, transparent);
+}
+.pq-root .pq-map__bar .pq-icon-plate > .pq-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 0 0 1px var(--pq-ink), inset 0 2px 3px color-mix(in srgb, var(--pq-ink) 70%, transparent);
+}
+.pq-root .pq-icon-plate > .pq-btn .pq-drops__count {
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+
+/* ---------- 6. 羊皮纸面：撕边蒙版 + 黄铜包角 + 分层投影 ----------
+   元素本身透明（边框清零），::before 是被蒙版的纸面（z-index:-1 落在内容之下），
+   投影用 filter: drop-shadow —— 它作用于蒙版之后的渲染结果，所以阴影跟着撕边走。
+   变体通过 --pq-parchment-face / --pq-parchment-stripe 换纸面与侧色条。 */
+.pq-root :is(.pq-beat, .pq-trial__card, .pq-journey__completion, .pq-lab-scene__briefrow, .pq-lab-question__set, .pq-lab-scene__explanation, .pq-modal__body:not(:has(iframe))),
+.pq-root .pq-parchment {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  background: none;
+  color: var(--pq-ink);
+  filter: var(--pq-shadow-paper);
+}
+.pq-root :is(.pq-beat, .pq-trial__card, .pq-journey__completion, .pq-lab-scene__briefrow, .pq-lab-question__set, .pq-lab-scene__explanation, .pq-modal__body:not(:has(iframe)))::before,
+.pq-root .pq-parchment::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(var(--pq-parchment-stripe, transparent), var(--pq-parchment-stripe, transparent)) 0 0 / 6px 100% no-repeat,
+    var(--pq-parchment-face);
+  mask: var(--pq-deckle) center / 100% 100% no-repeat;
+  -webkit-mask: var(--pq-deckle) center / 100% 100% no-repeat;
+}
+/* 黄铜包角：四角 L 形包边 + 铆钉 */
+.pq-root :is(.pq-beat, .pq-trial__card, .pq-journey__completion, .pq-lab-scene__briefrow, .pq-lab-question__set, .pq-lab-scene__explanation, .pq-modal__body:not(:has(iframe)))::after,
+.pq-root .pq-parchment::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(180deg, var(--pq-gold), var(--pq-brass)), linear-gradient(180deg, var(--pq-gold), var(--pq-brass)),
+    linear-gradient(180deg, var(--pq-gold), var(--pq-brass)), linear-gradient(180deg, var(--pq-gold), var(--pq-brass)),
+    linear-gradient(180deg, var(--pq-gold), var(--pq-brass)), linear-gradient(180deg, var(--pq-gold), var(--pq-brass)),
+    linear-gradient(180deg, var(--pq-gold), var(--pq-brass)), linear-gradient(180deg, var(--pq-gold), var(--pq-brass)),
+    radial-gradient(circle at 5px 5px, var(--pq-gold-bright) 0 2px, var(--pq-brass) 2px 3px, var(--pq-ink) 3px 3.6px, transparent 4px),
+    radial-gradient(circle at calc(100% - 5px) 5px, var(--pq-gold-bright) 0 2px, var(--pq-brass) 2px 3px, var(--pq-ink) 3px 3.6px, transparent 4px),
+    radial-gradient(circle at 5px calc(100% - 5px), var(--pq-gold-bright) 0 2px, var(--pq-brass) 2px 3px, var(--pq-ink) 3px 3.6px, transparent 4px),
+    radial-gradient(circle at calc(100% - 5px) calc(100% - 5px), var(--pq-gold-bright) 0 2px, var(--pq-brass) 2px 3px, var(--pq-ink) 3px 3.6px, transparent 4px);
+  background-position:
+    left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom,
+    0 0, 100% 0, 0 100%, 100% 100%;
+  background-size:
+    16px 2px, 2px 16px, 16px 2px, 2px 16px, 16px 2px, 2px 16px, 16px 2px, 2px 16px,
+    12px 12px, 12px 12px, 12px 12px, 12px 12px;
+  background-repeat: no-repeat;
+}
+/* 弹窗正文 = 嵌在木框里的羊皮纸 */
+.pq-root .pq-modal__body:not(:has(iframe)) {
+  padding: 16px 20px 18px;
+  font-size: 16px;
+}
+.pq-root .pq-modal__body:not(:has(iframe)) + .pq-modal__actions {
+  margin-top: 18px;
+}
+/* 侧色条与纸面变体：理解检查（地区色）、课堂实录（横线纸 + 黄铜）、试炼 / 旅程解析 */
+.pq-root .pq-beat--check {
+  --pq-parchment-stripe: var(--pq-accent, var(--pq-gold));
+}
+.pq-root .pq-beat--fieldnote {
+  --pq-parchment-stripe: var(--pq-brass);
+  --pq-parchment-face:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--pq-ink) 3.5%, transparent) 0 1px, transparent 1px 30px),
+    var(--pq-paper);
+}
+
+/* chrome 框上的平面羊皮纸卡：集市 / 荣耀殿堂 / 实验室条目、档案行、开关、皮肤选择 */
+.pq-root :is(.pq-shop__item, .pq-hall__item, .pq-lab-card, .pq-lab-scene, .pq-archive__row, .pq-switch, .pq-settings__skins, .pq-skin-choice) {
+  border: 1.5px solid var(--pq-brass);
+  background-color: var(--pq-parchment);
+  color: var(--pq-ink);
+  box-shadow: var(--pq-bevel-top), 0 2px 0 color-mix(in srgb, var(--pq-ink) 30%, transparent), 0 6px 14px color-mix(in srgb, var(--pq-ink) 20%, transparent);
+}
+.pq-root .pq-shop__item.is-shelf,
+.pq-root .pq-hall__item[data-pq-state="locked"],
+.pq-root .pq-lab-card.is-locked {
+  opacity: 1;
+  border-style: dashed;
+  background-color: color-mix(in srgb, var(--pq-parchment) 60%, var(--pq-rock));
+  box-shadow: var(--pq-bevel-top);
+}
+.pq-root .pq-hall__item[data-pq-state="claimed"] {
+  background-color: color-mix(in srgb, var(--pq-parchment) 80%, var(--pq-rock));
+}
+.pq-root .pq-hall__item[data-pq-state="unlocked"] {
+  border-color: var(--pq-gold);
+}
+.pq-root .pq-skin-choice.is-active {
+  border-color: var(--pq-forest);
+  background-color: color-mix(in srgb, var(--pq-forest) 14%, var(--pq-parchment));
+}
+.pq-root .pq-skin-choice:hover {
+  background-color: var(--pq-parchment-light);
+}
+/* 羊皮纸上的平面纸卡（嵌在阅读面里）：关卡动作、解析、结算节拍、气泡、掉落条目、道具区
+   --pq-paper-tone 给左边色条 / 边框，--pq-paper-tint 给底色；变体按语义覆盖 */
+.pq-root :is(.pq-level__action, .pq-trial__feedback, .pq-beat__feedback, .pq-result__beat, .pq-beat__bubble, .pq-drops__item, .pq-lab-scene__hint, .pq-rift__tools) {
+  border-color: var(--pq-brass);
+  border-left-color: var(--pq-paper-tone, var(--pq-brass));
+  background-color: var(--pq-paper-tint, var(--pq-parchment-light));
+  color: var(--pq-ink);
+}
+.pq-root .pq-trial__feedback {
+  --pq-paper-tone: var(--pq-forest);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-forest) 9%, var(--pq-parchment-light));
+}
+.pq-root .pq-trial__feedback.is-wrong {
+  --pq-paper-tone: var(--pq-danger);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-danger) 9%, var(--pq-parchment-light));
+}
+.pq-root .pq-trial__feedback.is-notice {
+  --pq-paper-tone: var(--pq-river);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-river) 10%, var(--pq-parchment-light));
+}
+.pq-root .pq-result__beat.pq-result__tip {
+  --pq-paper-tone: var(--pq-river);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-river) 10%, var(--pq-parchment-light));
+  border-color: var(--pq-river);
+}
+.pq-root .pq-result__beat.pq-rift__badge-beat.is-earned {
+  --pq-paper-tone: var(--pq-gold);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-gold) 16%, var(--pq-parchment-light));
+  border-color: var(--pq-gold);
+}
+.pq-root .pq-drops__item.pq-drop.is-hit {
+  --pq-paper-tone: var(--pq-rift-purple);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-rift-purple) 8%, var(--pq-parchment-light));
+  border-color: var(--pq-rift-purple);
+}
+.pq-root .pq-lab-scene__hint {
+  --pq-paper-tone: var(--pq-gold);
+  --pq-paper-tint: color-mix(in srgb, var(--pq-gold) 12%, var(--pq-parchment-light));
+}
+.pq-root .pq-beat__bubble::before {
+  background: var(--pq-parchment-light);
+  border-color: var(--pq-brass);
+}
+.pq-root .pq-beat__bubble {
+  border-width: 1.5px;
+}
+.pq-root .pq-beat--fieldnote {
+  border-color: var(--pq-brass);
+}
+.pq-root .pq-journey__completion {
+  --pq-parchment-face:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 22%, transparent), transparent 70%),
+    var(--pq-parchment);
+  text-align: center;
+}
+.pq-root .pq-journey__completion-title {
+  color: var(--pq-accent-ink);
+}
+
+/* ---------- 7. chrome 面上的文字与控件 ---------- */
+/* 木 / 钢面上的 ghost 按钮：浅色字 */
+.pq-root :is(.pq-modal, .pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift, .pq-menu__actions, .pq-map__bar, .pq-titlebar) .pq-btn--ghost {
+  color: var(--pq-steel-text-soft);
+}
+.pq-root :is(.pq-modal, .pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift, .pq-menu__actions, .pq-map__bar, .pq-titlebar) .pq-btn--ghost:hover {
+  background-color: color-mix(in srgb, var(--pq-white) 10%, transparent);
+  color: var(--pq-steel-text);
+}
+.pq-root :is(.pq-modal, .pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift, .pq-menu__actions, .pq-map__bar, .pq-titlebar) .pq-btn--ghost:active {
+  background-color: color-mix(in srgb, var(--pq-white) 16%, transparent);
+}
+/* 主菜单操作板：木条上的按钮 */
+.pq-root .pq-menu__actions {
+  --pq-chrome-band: 3px;
+  gap: 12px;
+  width: 340px;
+  padding: 16px;
+}
+/* chrome 屏幕里直接坐在木板上的说明文字 → 浅色次级字（裂隙的规则 / 道具提示在羊皮纸题卡里，不在此列） */
+.pq-root :is(section.pq-shop, section.pq-hall, section.pq-labs, section.pq-lab, section.pq-archive, section.pq-settings, section.pq-about, section.pq-rift) :is(.pq-screen__lead, .pq-shop__lead, .pq-hall__summary, .pq-hall__compass-note, .pq-labs__lead, .pq-lab__summary, .pq-lab__locked, .pq-settings__note, .pq-rift__answered, .pq-rift__shield, .pq-hall__title-label, .pq-hall__group-note, .pq-shop__group-note, .pq-rift .pq-trial__eyebrow),
+.pq-root :is(section.pq-shop, section.pq-hall, section.pq-labs, section.pq-lab, section.pq-archive, section.pq-settings, section.pq-about, section.pq-rift) :is(.pq-status, .pq-alert) {
+  color: var(--pq-steel-text-soft);
+}
+.pq-root .pq-about a.pq-link {
+  color: var(--pq-forest-bright);
+}
+/* 羊皮纸 / 纸卡上的绿色状态字：压深的森林绿（--pq-forest 在淡绿底上只有 4.3:1） */
+.pq-root :is(.pq-shop__owned, .pq-hall__progress, .pq-shop__boost-hint.is-done, .pq-beat__verdict.is-correct, .pq-lab-scene__explanation-title, .pq-lab-card__meta, .pq-lab-scene.is-done .pq-lab-scene__meta, .pq-skin-choice.is-active .pq-skin-choice__state) {
+  color: var(--pq-forest-ink);
+}
+.pq-root :is(.pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift) .pq-status,
+.pq-root .pq-lab__progress,
+.pq-root .pq-hall__title-value,
+.pq-root .pq-lab-scene__feedback.is-pass {
+  color: var(--pq-forest-bright);
+}
+.pq-root :is(.pq-shop, .pq-hall, .pq-labs, .pq-lab, .pq-archive, .pq-settings, .pq-about, .pq-rift) .pq-alert,
+.pq-root .pq-lab-scene__feedback.is-fail {
+  color: var(--pq-danger-bright);
+}
+.pq-root .pq-lab__eyebrow,
+.pq-root .pq-lab-scene__head .pq-lab__eyebrow {
+  color: var(--pq-accent-bright);
+}
+/* 「已全部完成」徽章：实验室屏幕头部坐在木板上用亮绿；总览卡片里是羊皮纸，用压深的森林绿 */
+.pq-root .pq-lab__head .pq-lab-complete {
+  border-color: var(--pq-forest-bright);
+  background: color-mix(in srgb, var(--pq-forest) 30%, transparent);
+  color: var(--pq-forest-bright);
+}
+.pq-root .pq-lab-card .pq-lab-complete {
+  border-color: var(--pq-forest-ink);
+  background: color-mix(in srgb, var(--pq-forest) 14%, var(--pq-parchment));
+  color: var(--pq-forest-ink);
+}
+.pq-root .pq-shop__balance {
+  border-color: var(--pq-brass);
+  background: var(--pq-parchment);
+  color: var(--pq-ink);
+}
+.pq-root .pq-rift__timer {
+  border-color: var(--pq-brass);
+  background: var(--pq-parchment);
+  color: var(--pq-ink);
+  text-shadow: none;
+}
+.pq-root .pq-rift__timer.is-urgent {
+  border-color: var(--pq-danger);
+  background: color-mix(in srgb, var(--pq-danger) 14%, var(--pq-parchment));
+  color: var(--pq-danger);
+}
+.pq-root .pq-rift__record {
+  border-color: var(--pq-brass);
+  background: var(--pq-parchment-light);
+}
+.pq-root .pq-rift__shield[data-pq-rift-shield="armed"] {
+  color: var(--pq-forest-bright);
+}
+.pq-root .pq-rift__shield[data-pq-rift-shield="used"] {
+  color: var(--pq-river-bright);
+}
+.pq-root .pq-rift__item[aria-pressed="true"] {
+  background-color: var(--pq-steel-dark);
+  border-color: var(--pq-gold-bright);
+  color: var(--pq-gold-bright);
+}
+/* 课件弹层的切换 tab（deck.css 的兄弟文件之外统一外观）：钢板，选中金描边 */
+.pq-root .pq-deck__tab {
+  border-color: var(--pq-steel-light);
+  background-color: var(--pq-steel-dark);
+  color: var(--pq-steel-text);
+}
+.pq-root .pq-deck__tab[aria-selected="true"] {
+  background-color: var(--pq-steel-dark);
+  border-color: var(--pq-gold-bright);
+  color: var(--pq-gold-bright);
+}
+
+/* ---------- 8. 空态 / 加载态插画（game.js 把 PyQuestArt 图标写进 --pq-state-art，并加 .pq-state） ---------- */
+.pq-root .pq-state {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 36px 24px;
+  text-align: center;
+  color: var(--pq-ink);
+}
+.pq-root .pq-state::before {
+  content: "";
+  position: relative;
+  z-index: 1;
+  width: 84px;
+  height: 84px;
+  background: var(--pq-state-art) center / contain no-repeat;
+  filter: drop-shadow(0 3px 2px color-mix(in srgb, var(--pq-ink) 45%, transparent));
+}
+/* 地区色光晕：落在图标底下 */
+.pq-root .pq-state::after {
+  content: "";
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  width: 150px;
+  height: 110px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 38%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.pq-root .pq-state > * {
+  position: relative;
+  z-index: 1;
+}
+.pq-root .pq-loading.pq-state {
+  flex: 1;
+  color: var(--pq-ink);
+}
+.pq-root .pq-state.pq-alert {
+  color: var(--pq-danger); /* 错误空态保留朱砂色（羊皮纸上 4.8:1） */
+}
+.pq-root .pq-modal .pq-state {
+  color: var(--pq-ink);
+}
+.pq-root .pq-drops__empty {
+  padding: 18px;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-beat__placeholder.pq-state {
+  border: 1.5px dashed var(--pq-brass);
+  background: color-mix(in srgb, var(--pq-brass) 10%, transparent);
+  color: var(--pq-ink-soft);
+  min-height: 160px;
+}
+.pq-root .pq-beat__placeholder strong {
+  color: var(--pq-ink);
+}
+
+/* ---------- 9. 窄屏（≤700px：舞台 100%×100%，纵向滚动列） ---------- */
+@media (max-width: 700px) {
+  .pq-root .pq-titlebar {
+    gap: 8px;
+    padding: 0 8px;
+  }
+  .pq-root .pq-logo {
+    padding: 0 10px;
+  }
+  .pq-root :is(.pq-shop, .pq-hall, .pq-labs, .pq-lab) {
+    inset: auto;
+    margin: 8px 6px 12px;
+    padding-top: 20px;
+  }
+  .pq-root :is(.pq-archive, .pq-settings, .pq-about, .pq-rift) {
+    inset: 8px 6px;
+  }
+  .pq-root .pq-menu__actions {
+    width: 100%;
+    max-width: 340px;
+    padding: 12px;
+  }
+  .pq-root .pq-map__bar {
+    top: 8px;
+    left: 8px;
+    gap: 6px;
+    padding: 6px;
+  }
+  .pq-root .pq-icon-plate::before {
+    inset: 0 0 21px 0;
+  }
+  .pq-root .pq-icon-plate > .pq-icon-plate__art {
+    width: 32px;
+    height: 32px;
+    margin-top: 5px;
+  }
+  .pq-root .pq-modal > h2.pq-modal__title,
+  .pq-root h2.pq-screen__title,
+  .pq-root h2.pq-journey__title {
+    padding: 3px 18px 4px;
+  }
+  .pq-root .pq-modal__body:not(:has(iframe)) {
+    padding: 14px 14px 16px;
+  }
+  /* base.css 的窄屏规则：弹窗铺满、无边框无圆角（chrome 框在后加载，这里重新让位） */
+  .pq-root .pq-modal-backdrop .pq-modal {
+    border: 0;
+    border-radius: 0;
+  }
+  .pq-root .pq-modal::before {
+    display: none;
+  }
+}
+
+/* ---------- 10. 图标 v2 落在钢板上（#77，GDD §14 / refs §2「大尺寸插画图标坐在深色钢板上」）----------
+   只追加尺寸与投影，不改 #75 的钢板本体；窄屏的尺寸覆盖放在同一断点里，避免压过第 5 / 9 节的 ≤700px 规则。 */
+.pq-root .pq-icon-btn .pq-icon {
+  width: 22px;
+  height: 22px;
+  filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--pq-ink) 60%, transparent));
+}
+.pq-root .pq-map__bar > .pq-btn.pq-btn--ghost .pq-icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: -0.25em;
+  filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--pq-ink) 60%, transparent));
+}
+/* 钢板图标按钮：图标底下一圈淡淡的地区金光（与 .pq-state 的光晕同一手法） */
+.pq-root .pq-icon-plate::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 23px 0;
+  border-radius: 6px;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 38%, color-mix(in srgb, var(--pq-gold) 22%, transparent), transparent 68%);
+}
+@media (max-width: 700px) {
+  .pq-root .pq-icon-btn .pq-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .pq-root .pq-icon-plate::after {
+    inset: 0 0 21px 0;
+  }
+}

@@ -21,3 +21,10 @@ test-results/
 # 曾让仓库涨到 199MB。只给人看、不参与回归，故不入库——需要时本地重采。
 # baseline/ 是回归比对的参照，必须保留在版本库里。
 tests/game/screenshots/delivered/
+
+# artifacts/ 下的测试截图、QA 结果与内联调试脚本是各条工作线的生成物，不再入库。
+# 历史上已有 65 个文件被跟踪（W07、crawler-web-bp 的 qa 产物），它们保持不动——本规则只拦新文件，
+# 不替别的工单决定是否把已跟踪的产物移出版本库。
+artifacts/**
+!artifacts/**/
+!artifacts/README.md

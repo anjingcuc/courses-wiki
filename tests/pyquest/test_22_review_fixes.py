@@ -54,11 +54,14 @@ def load_fixture(name: str) -> dict:
 
 
 def open_panel(page: Page, level: str = "w01"):
+    """镜头瞬时落到该关后点击节点开面板，等弹窗的滑入动画播完再交还定位器（与 test_20 的 open_panel 同一口径：
+    动画中途盒子还在缩放，量到的不是终态）。"""
     page.evaluate("id => PyQuestMap.focusLevel(PyQuestGame.active, id, { instant: true })", level)
     page.locator(f"{GAME} .pq-node[data-pq-level='{level}']").click()
     title = page.evaluate("id => { const l = PyQuestCampaign.levelById(id); return PyQuestCampaign.weekLabel(l) + ' · ' + l.title; }", level)
     panel = page.get_by_role("dialog", name=title, exact=True)
     expect(panel).to_be_visible()
+    page.wait_for_function("sel => { const d = document.querySelector(sel); return !!d && d.getAnimations().every(a => a.playState === 'finished'); }", arg=f"{GAME} [data-pq-level-panel='{level}']")
     return panel
 
 

@@ -66,6 +66,9 @@ def test_stage_fits_viewport_below_title_bar(pyquest_page: Page, pyquest_url: st
     """1600×900 逻辑舞台按 min(可用宽/1600, 可用高/900) 缩放：整窗在 16:9 显示器上完整可见、居中、无滚动。"""
     open_game(pyquest_page, pyquest_url)
     pyquest_page.set_viewport_size({"width": width, "height": height})
+    # 缩放在下一帧才落位（resize → Game#resize → rAF layout）：等两帧再量，否则量的是上一档视口的盒子
+    pyquest_page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    wait_for_frame_to_fit(pyquest_page, width, height)
 
     titlebar = pyquest_page.locator(f"{GAME} .pq-titlebar").bounding_box()
     frame = pyquest_page.locator(f"{GAME} .pq-frame").bounding_box()

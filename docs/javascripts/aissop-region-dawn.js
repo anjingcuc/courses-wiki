@@ -8,12 +8,15 @@
   var LP = window.ZhiyuLowPoly;
   var LANDMARK_IDS = ["terminal-rift", "zero-gate", "core-district", "data-repair"];
 
-  /* ---------- 色板：sRGB 十六进制由 THREE.Color 转入线性空间；窗格光色为线性高动态范围（可大于 1，进入泛光） ---------- */
+  /* ---------- 色板：sRGB 十六进制由 THREE.Color 转入线性空间；窗格光色为线性高动态范围（可大于 1，进入泛光） ----------
+     底色提亮（规格 #86 §7，V3-T03）：崖面 cliff 与台地侧面 concreteDark 从近黑（0x1b2029 / 0x1e2432）提到约 0x2e3848 的中灰，
+     道路 asphalt 从 0x1a1f2b 提到 0x2a3448 并换用 roadMaterial（轻微反光 + 很低的自发光）；建筑墙体色板 walls 与状态发光件的
+     熄灭态底色（stateGlow 的 dark）不动——前者已是中间调，后者本意就是未激活。 */
   var P = {
     concrete: 0x44536c,
-    concreteDark: 0x1e2432,
-    cliff: 0x1b2029,
-    asphalt: 0x1a1f2b,
+    concreteDark: 0x303a4a,
+    cliff: 0x2e3848,
+    asphalt: 0x2a3448,
     steel: 0x59657a,
     steelDark: 0x232a38,
     gold: 0xd9a441,
@@ -30,8 +33,10 @@
     dim: [0.16, 0.19, 0.27]
   };
   var T = { upper: 1.4, mid: 0, dock: -1.6, floor: -3.6, water: -3.0 };
-  /* 雾色同时是天空底色（ADR-0003 色调基调）：取有明度的靛蓝，让港口的天际留有底色而不是近黑。 */
-  var FOG_COLOR = 0x2a4470;
+  /* 雾色同时是天空底色（ADR-0003 色调基调）：取有明度的靛蓝，让港口的天际留有底色而不是近黑。
+     色编码（规格 #86 §4，V3-T03）：港区暖橙调靛蓝——靛蓝里抬高红通道（港口城市的钠灯感），相对亮度 0.31（此前 0x2a4470 是天蓝，0.26）；
+     与云色暖橙灰、广告牌的橙同属一个色彩身份。 */
+  var FOG_COLOR = 0x444c80;
   /* 城市光云的色编码（规格 #86 §5，GLOSSARY「色编码」）：港区暖橙调靛蓝，云染成暖橙灰——不随视图变化，是本区的色彩身份。 */
   var CLOUD_COLOR = 0xd9b294;
 
@@ -330,6 +335,7 @@
     var dynamics = { vehicles: [], flags: [], billboards: [], blinkers: [], clouds: [], shafts: [], particles: null };
     var aoExclude = [];
     var solid = LP.kit();
+    var road = LP.kit();
     var glow = LP.kit();
     var rail = LP.kit();
     var railGlow = LP.kit();
@@ -433,14 +439,15 @@
     solid.add(LP.box(THREE, 1.2, 0.14, 0.14), P.safety, -8.7, T.dock + 1.6, 1.9);
     solid.add(LP.cylinder(THREE, 0.012, 0.012, 0.7, 4), P.steel, -8.2, T.dock + 0.9, 1.9);
 
-    /* ---------- 道路与管线：发光道路穿过广场前半侧，边线与中线光带，管线沿路缘铺设并下到码头 ---------- */
+    /* ---------- 道路与管线：发光道路穿过广场前半侧，边线与中线光带，管线沿路缘铺设并下到码头。
+       路面单独成网格配 roadMaterial（装配件在 aissop-lowpoly.js）：中灰沥青、轻微反光、很低的港区靛蓝自发光 ---------- */
     var roadCurve = new THREE.CatmullRomCurve3(ROAD.map(function (point) { return new THREE.Vector3(point[0], 0, point[1]); }), false, "catmullrom", 0.3);
     var roadPoints = LP.sampleCurve(roadCurve, 60);
-    solid.addPart({ geometry: LP.ribbon(THREE, roadPoints, 1.5, T.mid + 0.1), color: P.asphalt });
-    [[-17.8, -0.5], [-13.0, 0.9]].forEach(function (spur) { solid.addPart({ geometry: LP.ribbon(THREE, [[spur[0], spur[1]], [spur[0], spur[1] - 0.9]], 1.4, T.mid + 0.1), color: P.asphalt }); });
-    solid.addPart({ geometry: LP.ribbon(THREE, [[-13.0, 0.3], [-11.6, 0.2], [-11.6, 0.3]], 1.4, T.mid + 0.1), color: P.asphalt });
+    road.addPart({ geometry: LP.ribbon(THREE, roadPoints, 1.5, T.mid + 0.1), color: P.asphalt });
+    [[-17.8, -0.5], [-13.0, 0.9]].forEach(function (spur) { road.addPart({ geometry: LP.ribbon(THREE, [[spur[0], spur[1]], [spur[0], spur[1] - 0.9]], 1.4, T.mid + 0.1), color: P.asphalt }); });
+    road.addPart({ geometry: LP.ribbon(THREE, [[-13.0, 0.3], [-11.6, 0.2], [-11.6, 0.3]], 1.4, T.mid + 0.1), color: P.asphalt });
     [[DOCK_ROAD_LEFT, 0.8, T.dock + 0.06], [DOCK_ROAD_MID, 1.0, T.dock + 0.06]].forEach(function (spec) {
-      solid.addPart({ geometry: LP.ribbon(THREE, spec[0], spec[1], spec[2]), color: P.asphalt });
+      road.addPart({ geometry: LP.ribbon(THREE, spec[0], spec[1], spec[2]), color: P.asphalt });
     });
     glow.addPart({ geometry: LP.ribbon(THREE, LP.offsetPolyline(roadPoints, 0.66), 0.05, T.mid + 0.11), color: [0.3, 0.8, 0.95] });
     glow.addPart({ geometry: LP.ribbon(THREE, LP.offsetPolyline(roadPoints, -0.66), 0.05, T.mid + 0.11), color: [0.3, 0.8, 0.95] });
@@ -591,6 +598,22 @@
       { title: "冷却正常", subtitle: "COOLANT OK", color: "#9dff8a" }
     ]);
 
+    /* 色彩锚点（规格 #86 §2，V3-T03；装配件 colorAnchor 在 aissop-lowpoly.js）：港区的三块高饱和自发光广告牌，偏橙——牌面本身就是
+       港区的色彩身份，暗部是留给它的负空间。不参与轮播；每块带一盏同色点光源向周围的墙面与地面泼色，并登记为水面霓虹源
+       （anchorLights 并入 waterLights，投影层在水面镜面点铺倒影光带）。选位避开地标广场与标签，也避开视线上的遮挡（左码头
+       西端不用：正被系统中枢的冷却塔与西侧立牌挡住）。三块落在：两座地标之间的住宅楼前脸、中层码头东侧仓库前脸、
+       台地东端的仓库前脸——保留负空间，不为塞满而加。 */
+    var colorAnchors = [];
+    var anchorLights = [];
+    var anchorHost = { group: group, textures: textures, aoExclude: aoExclude, lights: anchorLights };
+    var ANCHOR = { color: "#ff6a1f", frameColor: 0x2a3446, mount: { kind: "wall" } };
+    function anchor(x, y, z, rotationY, width, height) {
+      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, { x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, color: ANCHOR.color, frameColor: ANCHOR.frameColor, mount: ANCHOR.mount }));
+    }
+    anchor(-9.25, 1.9, -4.64, 0.15, 1.3, 0.65);
+    anchor(7.6, T.dock + 0.9, 2.31, 0.3, 1.4, 0.7);
+    anchor(13.5, T.mid + 0.72, -6.9, 0.45, 1.3, 0.65);
+
     var FLAG_PALETTE = { pole: 0x8a94a8, poleRoughness: 0.5, poleMetalness: 0.6, clothRoughness: 0.9, clothGlow: 0.25 };
     function flag(x, y, z, color, poleHeight) {
       dynamics.flags.push(LP.flag(THREE, { group: group }, { x: x, y: y, z: z, color: color, poleHeight: poleHeight }, FLAG_PALETTE));
@@ -616,7 +639,7 @@
     /* 局部彩色光：城门暖光、数据中心冷光、维修带紫光，让广场上有光晕 spill。它们立在水面之上，也是湿地反射的霓虹源：
        位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
     var NEON_LIGHTS = [[-5.5, 1.6, -2.2, 0xffc866, 0.9, 6], [-13.0, 1.2, -0.9, 0x36d9e8, 0.6, 5], [9.5, 1.6, -4.4, 0xc185ff, 0.6, 5]];
-    NEON_LIGHTS.forEach(function (spec) {
+    NEON_LIGHTS.concat(anchorLights).forEach(function (spec) {
       var light = new THREE.PointLight(spec[3], spec[4], spec[5], 1.6);
       light.position.set(spec[0], spec[1], spec[2]);
       group.add(light);
@@ -636,6 +659,9 @@
     terrain.castShadow = true;
     terrain.receiveShadow = true;
     group.add(terrain);
+    var roadMesh = road.build(THREE, LP.roadMaterial(THREE, { emissive: 0x101a34, emissiveIntensity: 0.3 }));
+    roadMesh.receiveShadow = true;
+    group.add(roadMesh);
     var lightsMesh = glow.build(THREE, LP.glowMaterial(THREE, 1.5));
     group.add(lightsMesh);
     var railMesh = rail.build(THREE, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.5, metalness: 0.6 }));
@@ -717,10 +743,11 @@
     }
 
     update(0);
-    /* clouds / waterLights / waterLevel：城市光云与水面霓虹源交给投影层，把云心和镜面反射点投影到画布上作为公开结果。 */
+    /* clouds / waterLights / waterLevel / colorAnchors：城市光云、水面霓虹源与色彩锚点交给投影层，把云心、镜面反射点与牌心投影到画布上作为公开结果。 */
     return {
       group: group, update: update, dispose: dispose, aoExclude: aoExclude,
-      clouds: dynamics.clouds, waterLights: NEON_LIGHTS.map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water
+      clouds: dynamics.clouds, colorAnchors: colorAnchors,
+      waterLights: NEON_LIGHTS.concat(anchorLights).map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water
     };
   }
 

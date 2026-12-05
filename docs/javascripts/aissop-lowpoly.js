@@ -226,14 +226,35 @@
 
   /* ---------- 材质与贴图 ---------- */
 
-  /* 顶点色平直着色材质：一栋合并建筑只用一次绘制调用，颜色来自顶点。 */
+  /* 顶点色平直着色材质：一栋合并建筑只用一次绘制调用，颜色来自顶点。
+     可选的 emissive / emissiveIntensity 给整块地形垫一层极低的自发光底色（暗潮深渊的坑底只吃到环境光，V3-T03）。 */
   function solidMaterial(THREE, options) {
     var settings = options || {};
-    return new THREE.MeshStandardMaterial({
+    var material = new THREE.MeshStandardMaterial({
       vertexColors: true,
       flatShading: true,
       roughness: settings.roughness === undefined ? 0.82 : settings.roughness,
       metalness: settings.metalness === undefined ? 0.08 : settings.metalness
+    });
+    if (settings.emissive !== undefined) {
+      material.emissive = new THREE.Color(settings.emissive);
+      material.emissiveIntensity = settings.emissiveIntensity === undefined ? 0.5 : settings.emissiveIntensity;
+    }
+    return material;
+  }
+
+  /* 路面材质（规格 #86 §7，V3-T03 底色提亮）：道路从近黑（0x1a1f2b 一类）提到中灰（约 0x2a3448）后加轻微反光——
+      粗糙度低于地形（0.5 对 0.86），主光在路面上留下一道镜面光泽，像雨后的沥青；再垫一层很低的分区色自发光
+      （settings.emissive × settings.emissiveIntensity），让路面在背光面与阴影里也读得出是路面，而不是黑洞。顶点色同地形。 */
+  function roadMaterial(THREE, options) {
+    var settings = options || {};
+    return new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      flatShading: true,
+      roughness: settings.roughness === undefined ? 0.5 : settings.roughness,
+      metalness: settings.metalness === undefined ? 0.2 : settings.metalness,
+      emissive: new THREE.Color(settings.emissive === undefined ? 0x101830 : settings.emissive),
+      emissiveIntensity: settings.emissiveIntensity === undefined ? 0.3 : settings.emissiveIntensity
     });
   }
 
@@ -542,7 +563,9 @@
 
   /* 广告牌：画布贴图的加色屏幕 + 切角边框 + 支架。spec: { x, y, z, rotationY, width, height, designs, opacity, frameColor, backdrop,
      mount }，backdrop 是画布底色（区域色板），mount 为 { kind: "bracket", color, height, roughness, metalness } 或
-     { kind: "posts", color, spread, height, roughness, metalness }。返回动态记录（画面由 drawBillboard 轮播，翻页节奏由区域驱动）。 */
+     { kind: "posts", color, spread, height, roughness, metalness }。返回动态记录（画面由 drawBillboard 轮播，翻页节奏由区域驱动）。
+      色彩锚点（规格 #86 §2，V3-T03）：spec.anchor 为真时是另一类牌——不透明的自发光色块面板（不轮播），材质倍率 spec.hdr
+      把牌面顶点色推进高动态范围、进入泛光，仍受 HDR_MAX 夹限；牌面由 drawBillboard 按 design.solid 画成满幅高饱和色块。 */
   function billboard(THREE, host, spec) {
     var canvas = document.createElement("canvas");
     canvas.width = 256;
@@ -552,7 +575,10 @@
     texture.colorSpace = THREE.SRGBColorSpace;
     host.textures.push(texture);
     var rotationY = spec.rotationY;
-    var screen = new THREE.Mesh(new THREE.PlaneGeometry(spec.width, spec.height), new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: spec.opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.6, 1.6) }));
+    var gain = Math.min(HDR_MAX, spec.hdr === undefined ? 2 : spec.hdr);
+    var screen = new THREE.Mesh(new THREE.PlaneGeometry(spec.width, spec.height), spec.anchor
+      ? new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color(gain, gain, gain), toneMapped: true, fog: true, side: THREE.DoubleSide })
+      : new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: spec.opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, color: new THREE.Color(1.6, 1.6, 1.6) }));
     screen.rotation.y = rotationY;
     screen.position.set(spec.x + Math.sin(rotationY) * 0.09, spec.y, spec.z + Math.cos(rotationY) * 0.09);
     screen.renderOrder = 3;
@@ -563,8 +589,9 @@
     frame.castShadow = true;
     host.group.add(frame);
     var mount = spec.mount;
-    var mountMaterial = new THREE.MeshStandardMaterial({ color: mount.color, roughness: mount.roughness, metalness: mount.metalness });
-    var footY = spec.y - spec.height / 2 - mount.height / 2;
+    var footY = spec.y - spec.height / 2 - (mount.height || 0) / 2;
+    /* wall：牌面直接贴在墙面上，没有支架（材质也不建）。 */
+    var mountMaterial = mount.kind === "wall" ? null : new THREE.MeshStandardMaterial({ color: mount.color, roughness: mount.roughness, metalness: mount.metalness });
     if (mount.kind === "posts") {
       /* 双柱：沿牌面横向错开 ±spread，顶端顶住牌底。 */
       [-mount.spread, mount.spread].forEach(function (offset) {
@@ -574,7 +601,7 @@
         post.castShadow = true;
         host.group.add(post);
       });
-    } else {
+    } else if (mount.kind !== "wall") {
       /* 单托架：牌底正中下方再留 0.3 的间隙。 */
       var bracket = new THREE.Mesh(box(THREE, 0.06, mount.height, 0.06), mountMaterial);
       bracket.rotation.y = rotationY;
@@ -587,11 +614,16 @@
 
   var BILLBOARD_FONT = '700 34px "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
   var BILLBOARD_SUB_FONT = '500 20px Rajdhani, "Microsoft YaHei", sans-serif';
-  /* 把第 index 幅设计画到广告牌画布上：底色、描边、标题、副标题与扫描线。 */
+  /* 把第 index 幅设计画到广告牌画布上：底色、描边、标题、副标题与扫描线。色彩锚点的牌面（design.solid）另走 drawAnchorFace。 */
   function drawBillboard(board, index) {
     var context = board.context;
     var design = board.designs[index];
     context.clearRect(0, 0, 256, 128);
+    if (design.solid) {
+      drawAnchorFace(context, design);
+      board.texture.needsUpdate = true;
+      return;
+    }
     context.fillStyle = board.backdrop;
     context.fillRect(0, 0, 256, 128);
     context.strokeStyle = design.color;
@@ -611,6 +643,49 @@
     context.fillStyle = "rgba(0, 0, 0, 0.35)";
     for (var line = 0; line < 128; line += 4) context.fillRect(0, line, 256, 1.5);
     board.texture.needsUpdate = true;
+  }
+
+  /* 色彩锚点的牌面（规格 #86 §2「广告牌高亮」，V3-T03）：满幅高饱和色块——牌面本身就是该区的色彩身份（曙光偏橙 / 中枢偏青绿 /
+      深渊偏品红），是画面里的负空间所衬托的人造光。叠几道半透明的暗色斜纹，让牌面读得出是一块板而不是一片平涂的色；
+      四周一道亮色细边。不加文字：锚点的职责是颜色，不是信息。 */
+  function drawAnchorFace(context, design) {
+    context.fillStyle = design.color;
+    context.fillRect(0, 0, 256, 128);
+    context.fillStyle = "rgba(0, 0, 0, 0.3)";
+    for (var x = -80; x < 256; x += 96) {
+      context.beginPath();
+      context.moveTo(x, 128);
+      context.lineTo(x + 48, 0);
+      context.lineTo(x + 80, 0);
+      context.lineTo(x + 32, 128);
+      context.closePath();
+      context.fill();
+    }
+    context.strokeStyle = "rgba(255, 255, 255, 0.9)";
+    context.lineWidth = 4;
+    context.strokeRect(4, 4, 248, 120);
+  }
+
+  /* 色彩锚点（规格 #86 §2「广告牌高亮」，V3-T03）：一块高饱和自发光广告牌 + 一盏同色点光源。牌面是本区的色彩身份；点光源把颜色
+      泼到周围的墙面与地面上（暗部是留给它的负空间），并登记为水面霓虹源（host.lights：区域把它并入 waterLights，投影层在水面
+      镜面点铺倒影光带）。牌面 HDR 倍率 spec.hdr（默认 2）受 HDR_MAX 夹限。物理光照下点光源的辐照度按坎德拉 / 距离衰减，
+      要压过环境光（半球光 0.85 + 主光）才看得见泼色：默认 5 cd（此前地标旁的霓虹点光源只有 0.45–0.9，只够添一分色）；
+      倒影光带另记一个温和的强度（spec.reflection，默认 1），不跟坎德拉走。spec: { x, y, z, rotationY, width, height, color,
+      frameColor, mount, hdr?, intensity?, distance?, reflection? }。返回 { object（牌面网格，投影层据此投影牌心）, color }。 */
+  function colorAnchor(THREE, host, spec) {
+    var board = billboard(THREE, host, {
+      x: spec.x, y: spec.y, z: spec.z, rotationY: spec.rotationY, width: spec.width, height: spec.height,
+      designs: [{ color: spec.color, solid: true }], anchor: true, hdr: spec.hdr, frameColor: spec.frameColor, mount: spec.mount
+    });
+    drawBillboard(board, 0);
+    var color = new THREE.Color(spec.color);
+    var intensity = spec.intensity === undefined ? 5 : spec.intensity;
+    var distance = spec.distance === undefined ? 8 : spec.distance;
+    var light = new THREE.PointLight(color, intensity, distance, 1.6);
+    light.position.set(spec.x + Math.sin(spec.rotationY) * 0.8, spec.y - spec.height * 0.3, spec.z + Math.cos(spec.rotationY) * 0.8);
+    host.group.add(light);
+    if (host.lights) host.lights.push([light.position.x, light.position.y, light.position.z, color.getHex(), spec.reflection === undefined ? 1 : spec.reflection, distance]);
+    return { object: board.screen, color: color.getHex() };
   }
 
   /* 旗：细杆 + 双面旗面（旗面顶点动画由区域的 update 驱动）。spec: { x, y, z, color, poleHeight }，
@@ -792,6 +867,7 @@
     offsetPolyline: offsetPolyline,
     tubeX: tubeX,
     solidMaterial: solidMaterial,
+    roadMaterial: roadMaterial,
     glowMaterial: glowMaterial,
     canvasTexture: canvasTexture,
     softDot: softDot,
@@ -817,6 +893,7 @@
     sheet: sheet,
     billboard: billboard,
     drawBillboard: drawBillboard,
+    colorAnchor: colorAnchor,
     flag: flag,
     cloudTexture: cloudTexture,
     cityCloud: cityCloud,

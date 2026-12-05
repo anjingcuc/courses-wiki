@@ -15,14 +15,18 @@
   var ARCHIVE_ID = "old-world-archive";
 
   /* ---------- 色板：坑洞岩层暗紫灰、废弃混凝土、锈色与安全黄；光色为线性高动态范围（可大于 1，进入泛光）。
-     高动态范围光的最高通道控制在 1.8 左右：再高会被 ACES 压成白粉色，红裂隙就不再是红的。 ---------- */
+     高动态范围光的最高通道控制在 1.8 左右：再高会被 ACES 压成白粉色，红裂隙就不再是红的。
+     底色提亮（规格 #86 §7，V3-T03）：坑底的岩层 rock / 岩层侧面与裂隙沟 rockDark 从近黑（0x2a1e28）提到中灰的暗紫灰，
+     道路 asphalt 从 0x1c161a 提到 0x322e44 并换用 roadMaterial（轻微反光 + 很低的品红偏紫自发光）——坑洞仍比另两区低洼、
+     局部压暗（ADR-0003），但坑底读得出起伏与走向，不再是黑块。裂隙暗槽 black / 0x0a0406 是红光的负空间，保持暗；
+     建筑墙体色板 walls 与状态发光件的熄灭态底色不动。 ---------- */
   var P = {
-    rock: 0x4a3a46,
-    rockDark: 0x2a1e28,
-    rockLight: 0x5c4856,
+    rock: 0x564456,
+    rockDark: 0x4c3c58,
+    rockLight: 0x66505e,
     concrete: 0x5e505c,
-    concreteDark: 0x342a34,
-    asphalt: 0x1c161a,
+    concreteDark: 0x3e3244,
+    asphalt: 0x322e44,
     steel: 0x6a5c6a,
     steelDark: 0x302834,
     rust: 0x8a4430,
@@ -53,8 +57,10 @@
   /* 高度：坑洞外缘台地 -1.1（南沿坍塌到 -1.6）、坑底 -2.0（比曙光港区码头 -1.6 与系统中枢甲板 -0.6 都低）、
      裂隙沟 -3.2（低于水面 -3.0，被暗色水淹没）；地标基座自坑底架到 0。 */
   var T = { rim: -1.1, floor: -2.0, trench: -3.2, water: -3.0, base: -3.8 };
-  /* 雾色同时是天空底色（ADR-0003 色调基调）：深渊局部压暗但不阴森——取有明度的暗紫红，裂隙红光是点缀而非唯一光源。 */
-  var FOG_COLOR = 0x3a2030;
+  /* 雾色同时是天空底色（ADR-0003 色调基调）：深渊局部压暗但不阴森，裂隙红光是点缀而非唯一光源。
+     色编码（规格 #86 §4，V3-T03）：深渊品红偏紫（不再是血红）——此前 0x3a2030 色相 323°、相对亮度仅 0.15，是三区里最暗、
+     最偏血红的一块天；现在取品红偏紫（色相 289°）、相对亮度 0.32，与云色品红灰、广告牌的品红同属一个色彩身份——赛博而不恐怖。 */
+  var FOG_COLOR = 0x6e4478;
   /* 城市光云的色编码（规格 #86 §5，GLOSSARY「色编码」）：深渊品红偏紫（不再是血红），云染成品红灰——本区的色彩身份。 */
   var CLOUD_COLOR = 0xd89cc8;
 
@@ -860,6 +866,7 @@
     var dynamics = { drone: null, billboards: [], flags: [], clouds: [], mists: [], fogDome: null };
     var aoExclude = [];
     var solid = LP.kit();
+    var road = LP.kit();
     var glow = LP.kit();
     var rail = LP.kit();
     var railGlow = LP.kit();
@@ -974,7 +981,8 @@
     /* ---------- 道路与管线：断裂的道路（边线时有时无的暗红光带）、路旁锈管（断口弯下）、自裂隙沟通向反应堆的流动红光管 ---------- */
     var roadCurve = new THREE.CatmullRomCurve3(ROAD.map(function (point) { return new THREE.Vector3(point[0], 0, point[1]); }), false, "catmullrom", 0.3);
     var roadPoints = LP.sampleCurve(roadCurve, 70);
-    solid.addPart({ geometry: LP.ribbon(THREE, roadPoints, 0.9, T.floor + 0.08), color: P.asphalt });
+    /* 路面单独成网格配 roadMaterial（装配件在 aissop-lowpoly.js）：中灰沥青、轻微反光、很低的品红偏紫自发光。 */
+    road.addPart({ geometry: LP.ribbon(THREE, roadPoints, 0.9, T.floor + 0.08), color: P.asphalt });
     for (var dash = 0; dash + 3 < roadPoints.length; dash += 3) {
       if ((dash / 3) % 3 === 1) continue;
       line([0.5, 0.02, 0.0]).addPart({ geometry: LP.ribbon(THREE, LP.offsetPolyline(roadPoints.slice(dash, dash + 3), 0.38), 0.04, T.floor + 0.09) });
@@ -1024,14 +1032,16 @@
     }
     var northMist = mistTexture(THREE, random, "north");
     textures.push(northMist);
-    [[-1.5, 0.5], [-0.8, 0.62], [0.0, 0.5]].forEach(function (level) { sheet(northMist, 0x3a2230, level[1], 30, 3.8, -6.5, level[0], 12.4); });
+    [[-1.5, 0.5], [-0.8, 0.62], [0.0, 0.5]].forEach(function (level) { sheet(northMist, 0x503058, level[1], 30, 3.8, -6.5, level[0], 12.4); });
     var lowMist = mistTexture(THREE, random, "both");
     textures.push(lowMist);
-    [[-1.75, 0.34, 0x4a2838], [-1.2, 0.3, 0x2e1a26], [-0.55, 0.26, 0x3a2030]].forEach(function (level) {
+    /* 坑洞上空的浓雾跟随本区色编码（品红偏紫，色相约 290–300°）并比旧值亮一档：此前是旧雾色一族的暗紫红（0x4a2838 一类，
+       色相约 325°），既「血红」又把坑底压暗；现在是低垂的品红光雾，给只吃到环境光的坑底垫一层紫。 */
+    [[-1.75, 0.34, 0x74487e], [-1.2, 0.3, 0x523860], [-0.55, 0.26, 0x78487a]].forEach(function (level) {
       var mesh = sheet(lowMist, level[2], level[1], 36, 9.5, -7.0, level[0], 15.8);
       dynamics.mists.push({ mesh: mesh, x0: -7.0, phase: random() * 6.28, speed: 0.04 + random() * 0.03 });
     });
-    sheet(lowMist, 0x2a1c26, 0.26, 14, 6, 3.0, T.rim + 0.5, 15.0);
+    sheet(lowMist, 0x3c2840, 0.26, 14, 6, 3.0, T.rim + 0.5, 15.0);
 
     var dot = LP.softDot(THREE);
     textures.push(dot);
@@ -1076,6 +1086,9 @@
     /* 局部彩色光：裂隙沟的红、疫区的孢子绿、档案处的金（未解锁时为暗紫）；再给两座地标的前脸一盏柔和的暖玫瑰补光，
        否则朝向镜头的一面只被全局冷色补光照到、在坑洞的暗色里读不出层次。前两盏是立在污染水面上的霓虹源：
        位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
+    /* 色彩锚点（规格 #86 §2，V3-T03）的点光源登记在这里，与霓虹源一并交给投影层；牌本身在下方「动态物」一节建（装配件 colorAnchor 在 aissop-lowpoly.js）。 */
+    var colorAnchors = [];
+    var anchorLights = [];
     var NEON_LIGHTS = [[-7.0, T.floor + 0.7, 18.9, 0xff4a2a, 0.6, 6], [-13.0, 1.2, 15.0, 0x7dff6a, 0.45, 5]];
     var FILL_LIGHTS = [[2.0, 0.6, 13.2, archiveUnlocked ? 0xffd36a : 0x6a3a9a, 0.5, 5], [-9.5, 3.2, 17.2, 0xff9a8a, 0.55, 13]];
     NEON_LIGHTS.concat(FILL_LIGHTS).forEach(function (spec) {
@@ -1094,7 +1107,7 @@
       var archiveScene = window.ZhiyuCampaign.get(ARCHIVE_ID).scene;
       fogGroup.position.set(archiveScene.x, 0, archiveScene.z);
       var fogSheets = [];
-      var fogColors = [0x5e4c64, 0x42324a, 0x503e56, 0x38283e];
+      var fogColors = [0x6a5478, 0x50405c, 0x5c4868, 0x463652];
       for (var layer = 0; layer < 10; layer += 1) {
         var width = 5.4 + (layer % 3) * 0.6;
         var mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, width), new THREE.MeshBasicMaterial({ map: discTexture, color: fogColors[layer % 4], transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -1112,7 +1125,7 @@
       textures.push(curtainTexture);
       var curtain = new THREE.Mesh(
         new THREE.CylinderGeometry(2.9, 3.1, 4.6, 14, 1, true),
-        new THREE.MeshBasicMaterial({ map: curtainTexture, color: 0x42324a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false })
+        new THREE.MeshBasicMaterial({ map: curtainTexture, color: 0x50405c, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, fog: false })
       );
       curtain.position.y = T.rim + 2.3;
       curtain.renderOrder = 4;
@@ -1192,6 +1205,21 @@
       { title: "结构失稳", subtitle: "UNSTABLE", color: "#ffffff" }
     ]);
 
+    /* 色彩锚点（规格 #86 §2，V3-T03；装配件 colorAnchor 在 aissop-lowpoly.js）：深渊的三块高饱和自发光广告牌，偏品红——牌面本身就是
+       深渊的色彩身份，坑洞的低洼与暗部是留给它的负空间。不参与轮播；每块带一盏同色点光源向坑底的岩面泼色，并登记为水面霓虹源
+       （anchorLights 并入 waterLights，投影层在污染水洼的镜面点铺倒影光带）。选位：坑底西侧坍塌坡道旁与猎手核心前方的路南侧——
+       都是坑底最暗的地方，立牌的光正好落在那里；光强 10 cd / 距离 16（坑洞约 24 × 10 单位，三盏才照得到大半）。 */
+    var anchorHost = { group: group, textures: textures, aoExclude: aoExclude, lights: anchorLights };
+    var ANCHOR = { color: "#ff2ad4", frameColor: 0x2a2428, mount: { kind: "posts", color: P.rust, spread: 0.4, height: 1.6, roughness: 0.7, metalness: 0.4 } };
+    function anchor(x, y, z, rotationY, width, height) {
+      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, { x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, color: ANCHOR.color, frameColor: ANCHOR.frameColor, mount: ANCHOR.mount, intensity: 10, distance: 16, reflection: 1.5 }));
+    }
+    anchor(-17.8, T.floor + 1.975, 16.4, 0.25, 1.5, 0.75);
+    anchor(-2.6, T.floor + 1.95, 17.9, 0.1, 1.4, 0.7);
+    /* 第三块立在疫区与猎手核心两座基座之间的巷子里（基座半径 2.4 与 2.2，巷宽约 2.9）：这一带只吃到环境光，是视图里最暗的
+       一块坑底，牌下的品红光正好落在那里；数量止于三——保留负空间，不为塞满而加。 */
+    anchor(-9.0, T.floor + 1.95, 16.0, 0.1, 1.3, 0.65);
+
     var FLAG_PALETTE = { pole: 0x6a5a58, poleRoughness: 0.6, poleMetalness: 0.5, clothRoughness: 0.95, clothGlow: 0.2 };
     function flag(x, y, z, color, poleHeight) {
       dynamics.flags.push(LP.flag(THREE, { group: group }, { x: x, y: y, z: z, color: color, poleHeight: poleHeight }, FLAG_PALETTE));
@@ -1212,10 +1240,16 @@
       var entry = lineKits[key];
       group.add(new THREE.Mesh(LP.kitGeometry(THREE, entry.kit), new THREE.MeshBasicMaterial({ color: new THREE.Color(entry.color[0], entry.color[1], entry.color[2]), toneMapped: true })));
     });
-    var terrain = solid.build(THREE, LP.solidMaterial(THREE, { roughness: 0.9, metalness: 0.06 }));
+    /* 地形材质垫一层极低的品红偏紫自发光底色（规格 #86 §7 底色提亮）：坑底只吃到环境光——凹地被环境光遮蔽压暗、又被系统中枢
+       的云影罩住一部分——岩面反照率已与建筑墙体同级，再提就分不开地面与建筑；这层底色只保证坑底没有死黑（约 +3 级亮度），
+       坑洞仍比另两区低洼、局部压暗（ADR-0003）。 */
+    var terrain = solid.build(THREE, LP.solidMaterial(THREE, { roughness: 0.9, metalness: 0.06, emissive: 0x140c1a, emissiveIntensity: 0.9 }));
     terrain.castShadow = true;
     terrain.receiveShadow = true;
     group.add(terrain);
+    var roadMesh = road.build(THREE, LP.roadMaterial(THREE, { emissive: 0x241430, emissiveIntensity: 0.3, roughness: 0.55 }));
+    roadMesh.receiveShadow = true;
+    group.add(roadMesh);
     /* 顶点色发光件只剩小灯点（舷窗、工作灯、料桶光带）：不参与环境光遮蔽 */
     var glowMesh = glow.build(THREE, LP.glowMaterial(THREE, 1.15));
     group.add(glowMesh);
@@ -1331,11 +1365,12 @@
       textures.forEach(function (texture) { texture.dispose(); });
     }
 
-    /* clouds / waterLights / waterLevel：城市光云与水面霓虹源交给投影层，把云心和镜面反射点投影到画布上作为公开结果；
+    /* clouds / waterLights / waterLevel / colorAnchors：城市光云、水面霓虹源与色彩锚点交给投影层，把云心、镜面反射点与牌心投影到画布上作为公开结果；
        waterLevel 取污染水洼自身的表面（全局水面之上 0.04），倒影落在它上面。 */
     return {
       group: group, update: update, dispose: dispose, aoExclude: aoExclude,
-      clouds: dynamics.clouds, waterLights: NEON_LIGHTS.map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water + 0.04
+      clouds: dynamics.clouds, colorAnchors: colorAnchors,
+      waterLights: NEON_LIGHTS.concat(anchorLights).map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water + 0.04
     };
   }
 

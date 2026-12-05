@@ -909,14 +909,57 @@
     var Abyss = window.ZhiyuRegionAbyss || null;
 
     var scene = new THREE.Scene();
-    /* 色调基调（ADR-0003）：赛博朋克不等于阴森。雾色同时是天空底色，取有明度的靛蓝而非近黑，
-       密度放宽让远景保留层次而不是沉成黑块；区域各自的局部雾在此基础上叠色。 */
-    var fogColor = Dawn ? Dawn.fogColor : 0x1a2a55;
-    scene.background = new THREE.Color(fogColor);
-    scene.fog = new THREE.FogExp2(fogColor, 0.008);
+    /* 色调基调（ADR-0003）：赛博朋克不等于阴森。雾色同时是天空底色，取有明度的颜色而非近黑，
+       密度放宽让远景保留层次而不是沉成黑块。
+       三区雾色各自生效（规格 #86 §4）：场景的背景与雾色跟随当前视图——区域视图取该区雾色，聚焦视图取锚定地标所在区域，
+       地图总览取三区中间调（三区雾色在线性空间的均值）。此前只有曙光港区的雾色被场景读取，另两区导出的是死数据。
+       切换时线性插值约 FOG_MS，减少动态效果下直切；当前雾色以 sRGB 十六进制写在画布 data-fog-color 上，作为公开结果。 */
+    var FOG_MS = 600;
+    var regionFog = {};
+    [["dawn", Dawn], ["system", System], ["abyss", Abyss]].forEach(function (entry) {
+      if (entry[1]) regionFog[entry[0]] = new THREE.Color(entry[1].fogColor);
+    });
+    var fogPalette = Object.keys(regionFog).map(function (id) { return regionFog[id]; });
+    var fogColor = fogPalette.length
+      ? fogPalette.reduce(function (mean, color) { return mean.add(color); }, new THREE.Color(0, 0, 0)).multiplyScalar(1 / fogPalette.length)
+      : new THREE.Color(0x1a2a55);
+    var fog = { from: null, to: fogColor.clone(), started: 0, scratch: new THREE.Color() };
+    scene.background = fogColor.clone();
+    scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.008);
     /* 画布带 alpha 通道，后处理输出后背景 alpha 可能为 0 而透出页面底色；显式以雾色做不透明清屏，
        保证天空就是雾色，不随 CSS 层变化。 */
     renderer.setClearColor(fogColor, 1);
+    var fogHex = "";
+    function applyFog(color) {
+      scene.background.copy(color);
+      scene.fog.color.copy(color);
+      renderer.setClearColor(color, 1);
+    }
+    /* 当前雾色只在变化时写 DOM：插值期间约每帧一次，镜头停稳后不再写。 */
+    function publishFog() {
+      var hex = scene.background.getHexString();
+      if (hex === fogHex) return;
+      fogHex = hex;
+      canvas.setAttribute("data-fog-color", hex);
+    }
+    function setFog(target, instant) {
+      fog.to.copy(target);
+      if (reduced || instant) {
+        fog.from = null;
+        applyFog(fog.to);
+      } else {
+        fog.from = scene.background.clone();
+        fog.started = performance.now();
+      }
+      publishFog();
+    }
+    function updateFog(now) {
+      if (!fog.from) return;
+      var progress = Math.min(1, (now - fog.started) / FOG_MS);
+      applyFog(fog.scratch.copy(fog.from).lerp(fog.to, progress));
+      if (progress >= 1) fog.from = null;
+      publishFog();
+    }
     var aspect = width / height;
     var camera = new THREE.OrthographicCamera(-11 * aspect, 11 * aspect, 11, -11, 0.1, 120);
     camera.position.set(13, 15, 19);
@@ -1122,14 +1165,25 @@
     composer.setPixelRatio(renderer.getPixelRatio());
     composer.setSize(width, height);
     composer.addPass(new api.RenderPass(scene, camera));
-    var bloomPass = new api.UnrealBloomPass(new THREE.Vector2(width, height), 0.2, 0.25, 50);
+    /* 泛光：阈值取 1.0——渲染目标里只有 HDR 大于 1 的像素（霓虹窗格、广告牌、光柱）才晕开；此前阈值 50 高于场景里
+       任何像素，泛光从未生效。强度与半径取温和值，辉光只抬亮发光件周围，不把画面糊成一片。发光件的 HDR 倍率由
+       lowpoly 夹在 3 以内，低档机不被泛光拖慢。 */
+    var bloomPass = new api.UnrealBloomPass(new THREE.Vector2(width, height), 0.35, 0.4, 1.0);
     composer.addPass(bloomPass);
     var saoPass = null;
     if (features.sao) {
       saoPass = new api.SAOPass(scene, camera);
-      saoPass.kernelRadius = 6;
-      saoPass.minDistance = 0.002;
-      saoPass.maxDistance = 0.06;
+      /* 环境光遮蔽的参数必须写在 SAOPass 真正读取的 params 上（SAOPass.render 读 params.saoBias / saoIntensity /
+         saoKernelRadius / saoScale）：此前写在 pass 实例上的 kernelRadius / minDistance / maxDistance 是死属性，实际一直跑
+         默认值。核半径 24px 只在接触区附近采样，偏差 0.6 与强度 0.35 保留墙脚、台阶内侧的立体感。 */
+      saoPass.params.saoKernelRadius = 24;
+      saoPass.params.saoIntensity = 0.35;
+      saoPass.params.saoBias = 0.6;
+      /* scale 决定遮挡判据里视线距离的尺度（缩放距离 = scale × 距离 / 相机 far）。默认 1 配上正交相机的 far=120，把任何微小
+         的法线起伏放大 120 倍：顶点波动的水面波谷整片自我遮挡，遮蔽量远超 1，1 − 遮蔽 变成负的辐射，经 ACES 后要么纯黑
+         要么翻成假白——这才是水面被压黑的根因。取 40 后即便全部采样都贴近墙面，遮蔽量也不超过 0.35 × (3 − 0.6) ≈ 0.84，
+         波谷不再自我遮挡，只有真正高出切平面的邻近几何才产生遮蔽，远处与水面不再被压黑。 */
+      saoPass.params.saoScale = 40;
       /* 环境光遮蔽只按不透明几何计算：雾层、光柱、广告牌、粒子与地标特效（全息屏、火星、推进器喷焰）在深度/法线 pass 中临时隐藏。 */
       var saoExclude = [];
       regions.forEach(function (entry) { saoExclude = saoExclude.concat(entry.aoExclude); });
@@ -1331,6 +1385,15 @@
       resetProjectionHistory();
       requestDraw();
     }
+    /* 视图对应的雾色：区域视图取该区雾色，聚焦视图取锚定地标所在区域，总览取三区中间调。 */
+    function fogForView(kind, id) {
+      if (kind === "region") return regionFog[id] || fogColor;
+      if (kind === "focus") {
+        var item = landmarksById[id];
+        return (item && regionFog[item.level.region]) || fogColor;
+      }
+      return fogColor;
+    }
     function setView(kind, id, options) {
       var settings = options || {};
       var target;
@@ -1351,6 +1414,8 @@
       if (kind === "focus") field.setAttribute("data-focus-level", id);
       else field.removeAttribute("data-focus-level");
       syncRegionButtons();
+      /* 雾色随视图切换：与运镜同一规则——即时（挂载、尺寸变化）或减少动态效果下直切，否则插值过渡。 */
+      setFog(fogForView(kind, id), !!settings.instant);
       /* 星尘的空中位置：数据维修带右侧、详情面板之上的天空空隙，按数据维修带的深度反投影成世界坐标。
          总以总览取景计算，之后固定为世界坐标——无论当前是哪种视图，星尘相对地图的位置不变。 */
       var overview = kind === "overview" ? target : computeOverview();
@@ -1773,6 +1838,7 @@
       landmarks.forEach(function (item) {
         item.badgeMeshes.forEach(function (mesh) { mesh.rotation.y = now * 0.002; });
       });
+      updateFog(now);
       if (reduced) {
         regions.forEach(function (entry) { entry.update(0); });
         landmarks.forEach(function (item) { if (item.update) item.update(0); });
@@ -1920,6 +1986,12 @@
           if (fly) {
             fly = null;
             applyView();
+          }
+          /* 雾色过渡同样退化为直切：直接落到目标雾色。 */
+          if (fog.from) {
+            fog.from = null;
+            applyFog(fog.to);
+            publishFog();
           }
           stopLoop();
           islands.forEach(function (item) { item.group.position.y = 0; });

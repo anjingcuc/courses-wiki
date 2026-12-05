@@ -671,7 +671,8 @@
       镜面点铺倒影光带）。牌面 HDR 倍率 spec.hdr（默认 2）受 HDR_MAX 夹限。物理光照下点光源的辐照度按坎德拉 / 距离衰减，
       要压过环境光（半球光 0.85 + 主光）才看得见泼色：默认 5 cd（此前地标旁的霓虹点光源只有 0.45–0.9，只够添一分色）；
       倒影光带另记一个温和的强度（spec.reflection，默认 1），不跟坎德拉走。spec: { x, y, z, rotationY, width, height, color,
-      frameColor, mount, hdr?, intensity?, distance?, reflection? }。返回 { object（牌面网格，投影层据此投影牌心）, color }。 */
+      frameColor, mount, hdr?, intensity?, distance?, reflection?, light? }。spec.light 为 false 时不建点光源（低档：点光源按片元计价，
+      只留自发光牌面与倒影光带），仍登记为水面霓虹源。返回 { object（牌面网格，投影层据此投影牌心）, color, light（点光源或 null） }。 */
   function colorAnchor(THREE, host, spec) {
     var board = billboard(THREE, host, {
       x: spec.x, y: spec.y, z: spec.z, rotationY: spec.rotationY, width: spec.width, height: spec.height,
@@ -681,11 +682,14 @@
     var color = new THREE.Color(spec.color);
     var intensity = spec.intensity === undefined ? 5 : spec.intensity;
     var distance = spec.distance === undefined ? 8 : spec.distance;
-    var light = new THREE.PointLight(color, intensity, distance, 1.6);
-    light.position.set(spec.x + Math.sin(spec.rotationY) * 0.8, spec.y - spec.height * 0.3, spec.z + Math.cos(spec.rotationY) * 0.8);
-    host.group.add(light);
-    if (host.lights) host.lights.push([light.position.x, light.position.y, light.position.z, color.getHex(), spec.reflection === undefined ? 1 : spec.reflection, distance]);
-    return { object: board.screen, color: color.getHex() };
+    var light = null;
+    if (spec.light !== false) {
+      light = new THREE.PointLight(color, intensity, distance, 1.6);
+      light.position.set(spec.x + Math.sin(spec.rotationY) * 0.8, spec.y - spec.height * 0.3, spec.z + Math.cos(spec.rotationY) * 0.8);
+      host.group.add(light);
+    }
+    if (host.lights) host.lights.push([spec.x + Math.sin(spec.rotationY) * 0.8, spec.y - spec.height * 0.3, spec.z + Math.cos(spec.rotationY) * 0.8, color.getHex(), spec.reflection === undefined ? 1 : spec.reflection, distance]);
+    return { object: board.screen, color: color.getHex(), light: light };
   }
 
   /* 旗：细杆 + 双面旗面（旗面顶点动画由区域的 update 驱动）。spec: { x, y, z, color, poleHeight }，

@@ -375,6 +375,14 @@
     linear-gradient(180deg, rgba(84, 244, 255, 0.26), rgba(84, 244, 255, 0.08));
   box-shadow: inset 0 0 14px rgba(84, 244, 255, 0.25);
 }
+/* 键盘焦点（视觉第三轮 T05）：切角由 clip-path 裁出，outline 会随之整个裁掉——计算样式仍报 solid，屏幕上却什么都没有。
+   焦点提示改画在盒子内侧：描边与两条切角斜线转青，再嵌一圈 3px 的青环（仍是青色：可交互），选中态之上再亮一圈更厚的边。
+   特异性与悬停 / 按下态持平（0,4,0）且排在它们之后：指针恰好停着时键盘焦点环也不被盖掉。 */
+.zg-root .zg-region-button:focus-visible:not(:disabled) {
+  outline: none;
+  --zg-btn-edge: var(--zg-cyan);
+  box-shadow: inset 0 0 0 3px var(--zg-cyan), inset 0 0 18px rgba(84, 244, 255, 0.25);
+}
 
 /* ---------- 编号即纹理 ----------
    区域码与节点码用大写宽字距的 Rajdhani 作装饰层：地图视口左下报出当前区域（data-view），聚焦地标时在其上方报出节点码
@@ -887,5 +895,27 @@
   .zg-drop-beam,
   .zg-drop-glyph {
     animation: none;
+  }
+}
+
+/* ---------- 减少动态效果（视觉第三轮 T05，工单 #91）----------
+   T04 新增的动效都要能被 .zg-reduced-motion 关闭：悬停 / 按压的 150ms 过渡与面板、遮罩的 200ms 切入动画由 aissop-game.css 的
+   全局 animation: none / transition: none 兜底；这里再撤掉按压的 1px 位移（黑白反转是状态反馈，保留）与区域视图条的悬停扫描线
+   （动画停了它会剩一条静止的半透明带）。系统级的 prefers-reduced-motion 同样处理。
+   终端层按钮的按压规则是链式 :not()（特异性 0,7,1），这里要压过它必须保持同样的链式写法（现为 0,8,1）。 */
+.zg-root.zg-reduced-motion button:active:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust):not(.zg-region-button),
+.zg-root.zg-reduced-motion .zg-region-button:active:not(:disabled) {
+  transform: none;
+}
+.zg-root.zg-reduced-motion .zg-region-button:hover:not(:disabled)::after {
+  content: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zg-root button:active:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust):not(.zg-region-button),
+  .zg-root .zg-region-button:active:not(:disabled) {
+    transform: none;
+  }
+  .zg-root .zg-region-button:hover:not(:disabled)::after {
+    content: none;
   }
 }

@@ -1,8 +1,8 @@
 """视觉 V3-T01（规格 #86 §8、工单 #87）：亮度门槛——「不阴暗」是像素数字。
 
 三个渲染缺陷（环境光遮蔽参数写在渲染器不读的位置、泛光阈值远高于场景里任何像素、三区雾色只有一区被读取）修复后：
-地图总览与三区视图的画面里，亮度低于 20 的像素不超过 15%（已守住）；画面均值不低于 70（已知未达项，xfail 记录，
-暗源是材质本色，见 XFAIL_MEAN）；发光件的 HDR 辐射越过泛光阈值（线性 1.0）并经 ACES 曝光到达画面上的对应电平；
+地图总览与三区视图的画面里，亮度低于 20 的像素不超过 15%（已守住）；画面均值不低于 70（曙光港区与系统中枢自 T02
+城市光云 / 湿地反光起守住；地图总览与暗潮深渊仍是已知未达项，xfail 记录，暗源是道路、崖面与坑底的近黑材质，见 XFAIL_MEAN）；发光件的 HDR 辐射越过泛光阈值（线性 1.0）并经 ACES 曝光到达画面上的对应电平；
 每个区域视图取自己的雾色，地图总览取三区中间调，可从画布的 data-fog-color 观察。采样只走玩家看得到的画面：
 镜头停稳后截取画布盒子（按画布的页面盒子取，不写死像素）做 Rec.709 加权统计，或紧接游戏自己的动画帧用
 readPixels 读回画布；各视图实测写入 test-results/map-brightness.json，供交付报告与后续工单量化暗源。
@@ -142,20 +142,25 @@ def test_map_views_have_no_large_dark_areas(game_page: Page, game_url: str, view
     assert stats["dark_share"] <= DARK_SHARE_LIMIT, f"{VIEWS[view]}阴暗：亮度低于 {DARK_LEVEL} 的像素占 {stats['dark_share']:.1%}（上限 {DARK_SHARE_LIMIT:.0%}）"
 
 
-# 已知未达项（规格 #86 §8 的第二道门槛，工单 #87 交付时实测 41.4 / 57.0 / 59.7 / 48.6）：三个缺陷修复后死黑已清除，
-# 但画面均值仍低于 70——基线里的 45–65 有一部分是遮蔽量越界后负辐射经 ACES 翻成的假白辉光，并非真实亮度。
-# 剩余暗源都是材质本色：水面 0x1a4a66 只反射 0.3 强度的暗环境（总览右侧空水面均值 24.8、港区水面 38–39），
-# 暗潮深渊坑底的近黑岩石与沥青（坑底 20% 像素低于 20），以及背光的黑色云团。这些由规格 §5–§7（城市光云、
-# 湿地反光、底色提亮，T02）处理；门槛不放宽。strict=True：一旦材质提亮后均值越过 70，这条用例会以 XPASS 失败，
-# 提醒把标记摘掉、让它成为正式回归。
+# 已知未达项（规格 #86 §8 的第二道门槛）：T01 交付时四视图实测 41.4 / 57.0 / 59.7 / 48.6，四条全部 xfail。T02（城市光云与
+# 湿地反光）提亮后曙光港区 72.9、系统中枢 72.2 越过 70——标记摘除，成为正式回归；地图总览 57.5 与暗潮深渊 61.0 仍未达标，
+# 门槛不放宽。剩余暗源都在 T03（底色提亮）的范围：总览约六成画面是水面，水面本体 45 左右——夜空很暗，环境反射只能给它
+# 添几分亮度，自发光底色再提就会变成亮得发假的色块；城市内部的道路、崖面与台地侧面仍是 0x1a1f2b 一类近黑材质；
+# 暗潮深渊视图仍有约 5.7% 像素低于 20（坑底的近黑岩石与沥青）。实测见 test-results/map-brightness.json。
+# strict=True：一旦底色提亮后均值越过 70，剩下的用例会以 XPASS 失败，提醒把标记摘掉。
 XFAIL_MEAN = pytest.mark.xfail(
     strict=True,
-    reason="画面均值亮度尚未到 70：暗源是水面、坑底近黑材质与黑色云团的本色（T02 城市光云 / 湿地反光 / 底色提亮的范围），见 test-results/map-brightness.json",
+    reason="画面均值亮度尚未到 70：剩余暗源是道路、崖面与坑底的近黑材质，以及画面本身（T03 底色提亮的范围），见 test-results/map-brightness.json",
 )
+MEAN_VIEWS = [
+    pytest.param("overview", marks=XFAIL_MEAN),
+    "dawn",
+    "system",
+    pytest.param("abyss", marks=XFAIL_MEAN),
+]
 
 
-@XFAIL_MEAN
-@pytest.mark.parametrize("view", list(VIEWS))
+@pytest.mark.parametrize("view", MEAN_VIEWS)
 def test_map_views_are_bright_on_average(game_page: Page, game_url: str, view: str) -> None:
     """地图总览与三区视图的画面均值亮度不低于 70（规格 #86 §8）。采样方式同上一条用例。"""
     open_map(game_page, game_url, reduced=True)

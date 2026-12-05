@@ -40,12 +40,14 @@
   var T = { deck: -0.6, pad: 0, catwalk: 1.9, water: -3.0, floor: -3.8 };
   /* 雾色同时是天空底色（ADR-0003 色调基调）：取有明度的青绿灰，工业区的天际不是黑烟。 */
   var FOG_COLOR = 0x2a4a4c;
+  /* 城市光云的色编码（规格 #86 §5，GLOSSARY「色编码」）：中枢青绿偏琥珀，云染成青绿灰——本区的色彩身份，不随视图变化。 */
+  var CLOUD_COLOR = 0x9fd2c4;
 
   var mix = LP.mix;
   var faces = LP.faces;
 
   /* ---------- 通用小件 ----------
-     杆件、静态管线、警示条纹、灯泡与闪烁、流体管道、雾片、广告牌与旗都是三大区域共用的装配件，住在 aissop-lowpoly.js；
+     杆件、静态管线、警示条纹、灯泡与闪烁、流体管道、雾片、广告牌、旗与城市光云都是三大区域共用的装配件，住在 aissop-lowpoly.js；
      这里只绑定系统中枢的色板与参数。 */
 
   /* 两点之间的方截面杆件，登记为可直接 addPart 的带色零件。 */
@@ -1170,15 +1172,21 @@
     aoExclude.push(dustPoints);
     var dust = { points: dustPoints, base: dustBase, seeds: dustSeeds, count: dustCount };
 
-    var cloudMaterial = new THREE.MeshStandardMaterial({ color: 0x6b6058, roughness: 1, metalness: 0, transparent: true, opacity: 0.36, flatShading: true });
-    var cloudGeometry = new THREE.IcosahedronGeometry(1, 1);
+    /* 城市光云（装配件在 aissop-lowpoly.js）：按中枢色编码染成青绿灰，不受光、边缘径向渐变柔和衰减，三层圆片叠出体积；
+       有阴影的档位下投影（规格 #86 §5：云投下的软阴影是有价值的大气件——此前只有曙光港区的云投影）。
+       随机数的调用次数与次序和旧的压扁二十面体一致（位置 3、尺寸 3、朝向 1、漂移速度 1）。漂移由 update 推动，逻辑不变。 */
+    var cloudMap = LP.cloudTexture(THREE);
+    textures.push(cloudMap);
     for (var c = 0; c < 3; c += 1) {
-      var cloud = new THREE.Mesh(cloudGeometry, cloudMaterial);
-      cloud.position.set(-14 + c * 11 + random() * 2, 10.0 + random() * 1.6, 3 + random() * 5);
-      cloud.scale.set(2.4 + random() * 1.8, 0.6 + random() * 0.3, 1.5 + random() * 1.0);
-      cloud.rotation.y = random() * 3;
-      group.add(cloud);
-      dynamics.clouds.push({ mesh: cloud, speed: 0.12 + random() * 0.08, x0: cloud.position.x });
+      var cloud = LP.cityCloud(THREE, { group: group, aoExclude: aoExclude }, {
+        texture: cloudMap,
+        color: CLOUD_COLOR,
+        position: [-14 + c * 11 + random() * 2, 10.0 + random() * 1.6, 3 + random() * 5],
+        size: [2.4 + random() * 1.8, 0.6 + random() * 0.3, 1.5 + random() * 1.0],
+        rotation: random() * 3,
+        shadow: !low
+      });
+      dynamics.clouds.push({ mesh: cloud.mesh, speed: 0.12 + random() * 0.08, x0: cloud.mesh.position.x });
     }
 
     /* 火炬：塔顶的火焰锥（update 驱动闪烁） */
@@ -1263,8 +1271,10 @@
       spot.material = material;
     });
 
-    /* 局部彩色光：铸厂炉火暖橙、高塔品红、引导门黄绿 */
-    [[11.0, 1.4, 3.6, 0xff9a5a, 0.9, 6], [-11.0, 1.6, 5.6, 0xff6a9a, 0.6, 5], [-3.5, 1.8, 5.0, 0xc8f060, 0.5, 5]].forEach(function (spec) {
+    /* 局部彩色光：铸厂炉火暖橙、高塔品红、引导门黄绿。它们立在甲板上方、水面之上，也是湿地反射的霓虹源：
+       位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
+    var NEON_LIGHTS = [[11.0, 1.4, 3.6, 0xff9a5a, 0.9, 6], [-11.0, 1.6, 5.6, 0xff6a9a, 0.6, 5], [-3.5, 1.8, 5.0, 0xc8f060, 0.5, 5]];
+    NEON_LIGHTS.forEach(function (spec) {
       var light = new THREE.PointLight(spec[3], spec[4], spec[5], 1.6);
       light.position.set(spec[0], spec[1], spec[2]);
       group.add(light);
@@ -1318,7 +1328,7 @@
       dynamics.valves.forEach(function (wheel) { wheel.rotation.z = t * wheel.userData.speed; });
       flowMaterials.forEach(function (material) { material.map.offset.x = -t * 0.22; });
       dynamics.clouds.forEach(function (cloud) {
-        cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + 40) % 40) - 20;
+        cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + 20) % 40) - 20;
       });
       for (var s = 0; s < steamCount; s += 1) {
         var seed = steamSeeds[s];
@@ -1351,12 +1361,17 @@
     }
 
     update(0);
-    return { group: group, update: update, dispose: dispose, aoExclude: aoExclude };
+    /* clouds / waterLights / waterLevel：城市光云与水面霓虹源交给投影层，把云心和镜面反射点投影到画布上作为公开结果。 */
+    return {
+      group: group, update: update, dispose: dispose, aoExclude: aoExclude,
+      clouds: dynamics.clouds, waterLights: NEON_LIGHTS.map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water
+    };
   }
 
   window.ZhiyuRegionSystem = {
     landmarkIds: LANDMARK_IDS,
     fogColor: FOG_COLOR,
+    cloudColor: CLOUD_COLOR,
     buildLandmark: function (THREE, level) {
       var builder = BUILDERS[level.id];
       if (!builder) return null;

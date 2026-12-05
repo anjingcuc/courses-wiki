@@ -55,12 +55,14 @@
   var T = { rim: -1.1, floor: -2.0, trench: -3.2, water: -3.0, base: -3.8 };
   /* 雾色同时是天空底色（ADR-0003 色调基调）：深渊局部压暗但不阴森——取有明度的暗紫红，裂隙红光是点缀而非唯一光源。 */
   var FOG_COLOR = 0x3a2030;
+  /* 城市光云的色编码（规格 #86 §5，GLOSSARY「色编码」）：深渊品红偏紫（不再是血红），云染成品红灰——本区的色彩身份。 */
+  var CLOUD_COLOR = 0xd89cc8;
 
   var mix = LP.mix;
   var faces = LP.faces;
 
   /* ---------- 通用小件 ----------
-     杆件、静态管线、警示条纹、灯泡与闪烁、流体管道、雾片、广告牌与旗都是三大区域共用的装配件，住在 aissop-lowpoly.js；
+     杆件、静态管线、警示条纹、灯泡与闪烁、流体管道、雾片、广告牌、旗与城市光云都是三大区域共用的装配件，住在 aissop-lowpoly.js；
      这里只绑定暗潮深渊的色板与参数。 */
 
   /* 两点之间的方截面杆件，登记为可直接 addPart 的带色零件。 */
@@ -1003,11 +1005,13 @@
     flowPipe([[-9.6, T.floor + 0.2, 18.45], [-8.8, T.floor + 0.2, 17.7], [-7.2, T.floor + 0.2, 17.1], [-5.5, T.floor + 0.2, 16.55]], 0xff5a3a, 0.07);
     [[-8.8, 17.7], [-7.2, 17.1]].forEach(function (spot) { solid.add(LP.box(THREE, 0.26, 0.14, 0.26), P.steelDark, spot[0], T.floor, spot[1]); });
 
-    /* ---------- 暗色水洼：淹没裂隙沟的水（顶点波动 + 平直着色），覆在全局水面之上 ---------- */
+    /* ---------- 暗色水洼：淹没裂隙沟的水（顶点波动 + 平直着色），覆在全局水面之上。
+       湿地反光（规格 #86 §6）：与曙光港区的全球水面同步提亮——本色 0x1a0608 → 0x3c1216、自发光 0x3a0a0a → 0x6a161c，
+       粗糙度 0.2 → 0.1：保留红调但不再发黑，低粗糙度让裂隙沟的红光与疫区的孢子绿在水面留下镜面高光与倒影光带。 ---------- */
     var waterGeometry = new THREE.PlaneGeometry(18.5, 2.6, low ? 30 : 60, low ? 4 : 8);
     waterGeometry.rotateX(-Math.PI / 2);
     var waterBase = waterGeometry.attributes.position.array.slice();
-    var water = new THREE.Mesh(waterGeometry, new THREE.MeshStandardMaterial({ color: 0x1a0608, roughness: 0.2, metalness: 0.5, emissive: 0x3a0a0a, emissiveIntensity: 0.55, flatShading: true }));
+    var water = new THREE.Mesh(waterGeometry, new THREE.MeshStandardMaterial({ color: 0x3c1216, roughness: 0.1, metalness: 0.5, emissive: 0x6a161c, emissiveIntensity: 0.55, flatShading: true }));
     water.position.set(-7.4, T.water + 0.04, 19.15);
     water.receiveShadow = true;
     group.add(water);
@@ -1052,21 +1056,29 @@
     group.add(embers);
     aoExclude.push(embers);
 
-    var cloudMaterial = new THREE.MeshStandardMaterial({ color: 0x3a2630, roughness: 1, metalness: 0, transparent: true, opacity: 0.42, flatShading: true });
-    var cloudGeometry = new THREE.IcosahedronGeometry(1, 1);
+    /* 城市光云（装配件在 aissop-lowpoly.js）：按深渊色编码染成品红灰，不受光、边缘径向渐变柔和衰减，三层圆片叠出体积；
+       有阴影的档位下投影（规格 #86 §5：云投下的软阴影是有价值的大气件——此前只有曙光港区的云投影）。
+       随机数的调用次数与次序和旧的压扁二十面体一致（位置 3、尺寸 3、朝向 1、漂移速度 1）。漂移由 update 推动，逻辑不变。 */
+    var cloudMap = LP.cloudTexture(THREE);
+    textures.push(cloudMap);
     for (var c = 0; c < 3; c += 1) {
-      var cloud = new THREE.Mesh(cloudGeometry, cloudMaterial);
-      cloud.position.set(-15 + c * 9 + random() * 2, 9.4 + random() * 1.6, 13 + random() * 6);
-      cloud.scale.set(2.6 + random() * 1.8, 0.6 + random() * 0.3, 1.6 + random() * 1.0);
-      cloud.rotation.y = random() * 3;
-      group.add(cloud);
-      dynamics.clouds.push({ mesh: cloud, speed: 0.1 + random() * 0.08, x0: cloud.position.x });
+      var cloud = LP.cityCloud(THREE, { group: group, aoExclude: aoExclude }, {
+        texture: cloudMap,
+        color: CLOUD_COLOR,
+        position: [-15 + c * 9 + random() * 2, 9.4 + random() * 1.6, 13 + random() * 6],
+        size: [2.6 + random() * 1.8, 0.6 + random() * 0.3, 1.6 + random() * 1.0],
+        rotation: random() * 3,
+        shadow: !low
+      });
+      dynamics.clouds.push({ mesh: cloud.mesh, speed: 0.1 + random() * 0.08, x0: cloud.mesh.position.x });
     }
 
     /* 局部彩色光：裂隙沟的红、疫区的孢子绿、档案处的金（未解锁时为暗紫）；再给两座地标的前脸一盏柔和的暖玫瑰补光，
-       否则朝向镜头的一面只被全局冷色补光照到、在坑洞的暗色里读不出层次 */
-    [[-7.0, T.floor + 0.7, 18.9, 0xff4a2a, 0.6, 6], [-13.0, 1.2, 15.0, 0x7dff6a, 0.45, 5], [2.0, 0.6, 13.2, archiveUnlocked ? 0xffd36a : 0x6a3a9a, 0.5, 5],
-      [-9.5, 3.2, 17.2, 0xff9a8a, 0.55, 13]].forEach(function (spec) {
+       否则朝向镜头的一面只被全局冷色补光照到、在坑洞的暗色里读不出层次。前两盏是立在污染水面上的霓虹源：
+       位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
+    var NEON_LIGHTS = [[-7.0, T.floor + 0.7, 18.9, 0xff4a2a, 0.6, 6], [-13.0, 1.2, 15.0, 0x7dff6a, 0.45, 5]];
+    var FILL_LIGHTS = [[2.0, 0.6, 13.2, archiveUnlocked ? 0xffd36a : 0x6a3a9a, 0.5, 5], [-9.5, 3.2, 17.2, 0xff9a8a, 0.55, 13]];
+    NEON_LIGHTS.concat(FILL_LIGHTS).forEach(function (spec) {
       var light = new THREE.PointLight(spec[3], spec[4], spec[5], 1.6);
       light.position.set(spec[0], spec[1], spec[2]);
       group.add(light);
@@ -1259,7 +1271,7 @@
       blinkers.forEach(function (spot) { blink(spot.bulb, spot.color, t, spot.phase); });
       flowMaterials.forEach(function (material) { material.map.offset.x = -t * 0.22; });
       dynamics.clouds.forEach(function (cloud) {
-        cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + 40) % 40) - 20;
+        cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + 20) % 40) - 20;
       });
       dynamics.mists.forEach(function (mist) {
         mist.mesh.position.x = mist.x0 + Math.sin(t * mist.speed + mist.phase) * 2.2;
@@ -1319,12 +1331,18 @@
       textures.forEach(function (texture) { texture.dispose(); });
     }
 
-    return { group: group, update: update, dispose: dispose, aoExclude: aoExclude };
+    /* clouds / waterLights / waterLevel：城市光云与水面霓虹源交给投影层，把云心和镜面反射点投影到画布上作为公开结果；
+       waterLevel 取污染水洼自身的表面（全局水面之上 0.04），倒影落在它上面。 */
+    return {
+      group: group, update: update, dispose: dispose, aoExclude: aoExclude,
+      clouds: dynamics.clouds, waterLights: NEON_LIGHTS.map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water + 0.04
+    };
   }
 
   window.ZhiyuRegionAbyss = {
     landmarkIds: LANDMARK_IDS,
     fogColor: FOG_COLOR,
+    cloudColor: CLOUD_COLOR,
     buildLandmark: function (THREE, level, options) {
       var builder = BUILDERS[level.id];
       if (!builder) return null;

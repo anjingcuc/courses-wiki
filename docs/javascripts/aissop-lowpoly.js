@@ -629,6 +629,101 @@
     return { mesh: cloth, base: geometry.attributes.position.array.slice() };
   }
 
+  /* 城市光云的径向渐变（规格 #86 §5）：中心不透明，向外柔和衰减到全透明——云的边缘不再是有硬边的多面体轮廓。
+     贴图只带 alpha 灰度，颜色由各区材质的 color（色编码）染上；圆片（CircleGeometry）的 UV 正好把贴图中心放在
+     圆心、贴图边缘贴着圆周。 */
+  function cloudTexture(THREE) {
+    return canvasTexture(THREE, 128, 128, function (context, width, height) {
+      var gradient = context.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, width / 2);
+      gradient.addColorStop(0, "rgba(255,255,255,1)");
+      gradient.addColorStop(0.35, "rgba(255,255,255,0.78)");
+      gradient.addColorStop(0.7, "rgba(255,255,255,0.28)");
+      gradient.addColorStop(1, "rgba(255,255,255,0)");
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, width, height);
+    });
+  }
+
+  /* 城市光云（规格 #86 §5，GLOSSARY「城市光云」）：悬浮在区域上空、被该区人造光染色的半透明云层。
+     此前是压扁的二十面体配受光材质：本体背对主光，半透明又透出被遮蔽压黑的水面，渲染成边缘生硬的黑团。
+     这里改为不受光（MeshBasicMaterial 自发光，云永远是亮的），按区域色编码染色（spec.color），边缘用径向渐变贴图
+     （spec.texture）柔和衰减；三层错位叠放的水平圆片叠出体积。仍投影（spec.shadow）：圆片的几何轮廓就是云的轮廓，
+     阴影贴图按它绘制——不用 alphaTest，那会把云的柔边重新切成硬边。云是透明件，登记进 host.aoExclude（环境光遮蔽
+     只按不透明几何计算）。spec: { texture, color, position: [x, y, z], size: [宽, 厚, 深], rotation, shadow, opacity? }，
+     返回 { mesh, discs }，mesh 是整朵云的组，漂移由区域的 update 推动它的 position。 */
+  function cityCloud(THREE, host, spec) {
+    var group = new THREE.Group();
+    group.position.set(spec.position[0], spec.position[1], spec.position[2]);
+    group.rotation.y = spec.rotation || 0;
+    var material = new THREE.MeshBasicMaterial({
+      map: spec.texture, color: spec.color, transparent: true, opacity: spec.opacity === undefined ? 0.55 : spec.opacity, depthWrite: false
+    });
+    var geometry = new THREE.CircleGeometry(1, 20);
+    geometry.rotateX(-Math.PI / 2);
+    /* 每层：[相对尺寸, 相对高度, 相对错位, 错位方向（弧度）]——上层更小、更高、略偏，叠出体积感。 */
+    var lobes = [[1, 0, 0, 0], [0.78, 0.45, 0.14, 0.4], [0.55, 0.9, 0.26, 0.8]];
+    var discs = lobes.map(function (lobe) {
+      var disc = new THREE.Mesh(geometry, material);
+      disc.scale.set(spec.size[0] * lobe[0], 1, spec.size[2] * lobe[0]);
+      disc.position.set(spec.size[0] * lobe[2] * Math.cos(lobe[3]), spec.size[1] * lobe[1], spec.size[0] * lobe[2] * Math.sin(lobe[3]));
+      disc.castShadow = !!spec.shadow;
+      group.add(disc);
+      host.aoExclude.push(disc);
+      return disc;
+    });
+    host.group.add(group);
+    return { mesh: group, discs: discs };
+  }
+
+  /* 霓虹倒影光带的贴图：沿长度方向自光源端（亮）向观众端衰减到透明，横向柔和收边，并按水面涟漪断成明暗相间的条带。 */
+  function streakTexture(THREE) {
+    return canvasTexture(THREE, 32, 128, function (context, width, height) {
+      var along = context.createLinearGradient(0, 0, 0, height);
+      along.addColorStop(0, "rgba(255,255,255,0.95)");
+      along.addColorStop(0.45, "rgba(255,255,255,0.45)");
+      along.addColorStop(1, "rgba(255,255,255,0)");
+      context.fillStyle = along;
+      context.fillRect(0, 0, width, height);
+      context.globalCompositeOperation = "destination-in";
+      var ripple = context.createLinearGradient(0, 0, 0, height);
+      for (var band = 0; band <= 8; band += 1) ripple.addColorStop(band / 8, band % 2 ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,1)");
+      context.fillStyle = ripple;
+      context.fillRect(0, 0, width, height);
+      var across = context.createLinearGradient(0, 0, width, 0);
+      across.addColorStop(0, "rgba(255,255,255,0)");
+      across.addColorStop(0.5, "rgba(255,255,255,1)");
+      across.addColorStop(1, "rgba(255,255,255,0)");
+      context.fillStyle = across;
+      context.fillRect(0, 0, width, height);
+    });
+  }
+
+  /* 霓虹倒影光带（湿地反光，规格 #86 §6）：贴在水面上的加色渐变片。等距低多边形管线没有屏幕空间反射，点光源在
+     低粗糙度水面上的镜面高光只是几粒碎面——用它表现霓虹落在水面、朝观众方向拉长的倒影。放在镜面点（光源关于
+     水面的虚像沿视线回到水面处）上，自镜面点向观众方向延伸 length；颜色为光色 × hdr（受 HDR_MAX 夹限，可进泛光）。
+     不写深度、加色混合，排除出环境光遮蔽。spec: { texture, color: [r, g, b], from: [x, y, z], to: [x, y, z], width, hdr }，
+     返回网格；高度取 from 的 y（由调用方抬到水面波峰之上，否则会被起伏的水面自身挡住）。 */
+  function lightStreak(THREE, host, spec) {
+    var dx = spec.to[0] - spec.from[0];
+    var dz = spec.to[2] - spec.from[2];
+    var length = Math.sqrt(dx * dx + dz * dz);
+    var geometry = new THREE.PlaneGeometry(1, 1);
+    geometry.rotateX(-Math.PI / 2);
+    var light = hdrColor([spec.color[0] * spec.hdr, spec.color[1] * spec.hdr, spec.color[2] * spec.hdr]);
+    var mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+      map: spec.texture, color: new THREE.Color(light[0], light[1], light[2]), transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: true
+    }));
+    /* 贴图的亮端在 v=1，rotateX(-π/2) 后 v=1 落在局部 -z：让局部 +z 指向观众方向，亮端便停在镜面点。 */
+    mesh.scale.set(spec.width, 1, length);
+    mesh.rotation.y = Math.atan2(dx, dz);
+    mesh.position.set((spec.from[0] + spec.to[0]) / 2, spec.from[1], (spec.from[2] + spec.to[2]) / 2);
+    mesh.renderOrder = 1;
+    host.group.add(mesh);
+    if (host.aoExclude) host.aoExclude.push(mesh);
+    return mesh;
+  }
+
   /* 把收集器装成一座地标：合并网格 + 广场 + 状态发光件 → 包围盒 → 与图元地标共用的投影层字段。
      parts: { solid, glow, apron, structures, extra?, fx?, update?, applyState?, aoExclude?, material?, ringRadius?, ringY?, bottom?, floating? }。
      extra 为计入包围盒、不随状态着色的网格或子组（悬浮平台、机械臂的关节层级）；fx 为不计入包围盒、不随状态着色的特效网格
@@ -723,6 +818,10 @@
     billboard: billboard,
     drawBillboard: drawBillboard,
     flag: flag,
+    cloudTexture: cloudTexture,
+    cityCloud: cityCloud,
+    streakTexture: streakTexture,
+    lightStreak: lightStreak,
     finishLandmark: finishLandmark,
     withDefaults: withDefaults
   };

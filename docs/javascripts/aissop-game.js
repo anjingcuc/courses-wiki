@@ -907,6 +907,8 @@
     var System = window.ZhiyuRegionSystem || null;
     /* T05：暗潮深渊（疫区、猎手核心与旧世界档案石碑）由 aissop-region-abyss.js 程序化建模；三大区域自此全部重建，不再有图元岛。 */
     var Abyss = window.ZhiyuRegionAbyss || null;
+    /* 区域装配件（aissop-lowpoly.js）：霓虹倒影光带要按相机视线方向铺在场景上，由这里而不是区域模块来放。 */
+    var LP = window.ZhiyuLowPoly;
 
     var scene = new THREE.Scene();
     /* 色调基调（ADR-0003）：赛博朋克不等于阴森。雾色同时是天空底色，取有明度的颜色而非近黑，
@@ -915,9 +917,11 @@
        地图总览取三区中间调（三区雾色在线性空间的均值）。此前只有曙光港区的雾色被场景读取，另两区导出的是死数据。
        切换时线性插值约 FOG_MS，减少动态效果下直切；当前雾色以 sRGB 十六进制写在画布 data-fog-color 上，作为公开结果。 */
     var FOG_MS = 600;
+    /* 三区模块按固定次序登记（id 与区域模块导出的 fogColor / cloudColor 配对）；缺席的模块跳过。 */
+    var regionOrder = [["dawn", Dawn], ["system", System], ["abyss", Abyss]].filter(function (entry) { return entry[1]; });
     var regionFog = {};
-    [["dawn", Dawn], ["system", System], ["abyss", Abyss]].forEach(function (entry) {
-      if (entry[1]) regionFog[entry[0]] = new THREE.Color(entry[1].fogColor);
+    regionOrder.forEach(function (entry) {
+      regionFog[entry[0]] = new THREE.Color(entry[1].fogColor);
     });
     var fogPalette = Object.keys(regionFog).map(function (id) { return regionFog[id]; });
     var fogColor = fogPalette.length
@@ -986,9 +990,11 @@
     var fillLight = new THREE.DirectionalLight(0x7a9cff, 0.6);
     fillLight.position.set(-10, 8, 16);
     scene.add(fillLight);
-    /* 环境反射：由一枚顶点色渐变天球与一个高动态范围“落日”生成 PMREM，给水面与金属柔和的天光反射。 */
+    /* 环境反射（湿地反光，规格 #86 §6）：一枚顶点色渐变天球与一个高动态范围“落日”，连同真实场景里的城市光云与霓虹
+     * 一起烘成 PMREM——三区建成后再在水面上方捕获（见下方 captureEnvironment）。等距正交相机下整片水面映的是同一个
+     * 镜面方向，它掠过曙光港区的上空：此前环境里只有合成天球的暗蓝，水面因此发黑（总览右侧空水面均值 24.8）；
+     * 环境里有了云与霓虹的自发光，水面才真正映出它们的颜色。 */
     var pmrem = new THREE.PMREMGenerator(renderer);
-    var envScene = new THREE.Scene();
     var envSkyGeometry = new THREE.SphereGeometry(50, 24, 16);
     var envColors = [];
     var envPosition = envSkyGeometry.attributes.position;
@@ -1003,23 +1009,31 @@
       envColors.push(color.r, color.g, color.b);
     }
     envSkyGeometry.setAttribute("color", new THREE.Float32BufferAttribute(envColors, 3));
-    envScene.add(new THREE.Mesh(envSkyGeometry, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true })));
-    var sunDisc = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 5.2, 3.4) }));
+    var envSky = new THREE.Mesh(envSkyGeometry, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true, fog: false }));
+    var sunDisc = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 5.2, 3.4), fog: false }));
     sunDisc.position.set(42, 26, -22);
-    envScene.add(sunDisc);
-    var environment = pmrem.fromScene(envScene, 0.04).texture;
-    scene.environment = environment;
-    scene.environmentIntensity = 0.3;
-    pmrem.dispose();
-    envSkyGeometry.dispose();
-    sunDisc.geometry.dispose();
+    /* 环境反射强度 0.3 → 0.6：铺满画面的水面是金属度 0.65、粗糙度 0.08 的镜面，它映出的天光由这里决定。 */
+    scene.environmentIntensity = 0.6;
+    var environment = null;
+    function captureEnvironment() {
+      /* 天球与落日临时挂进真实场景，与云、霓虹同一帧烘进 PMREM；捕获后即移除并释放。 */
+      scene.add(envSky);
+      scene.add(sunDisc);
+      environment = pmrem.fromScene(scene, 0.04).texture;
+      scene.environment = environment;
+      scene.remove(envSky);
+      scene.remove(sunDisc);
+      pmrem.dispose();
+      envSkyGeometry.dispose();
+      sunDisc.geometry.dispose();
+    }
 
     var reduced = !!(this.state && this.state.settings && this.state.settings.reducedMotion) || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var archiveUnlocked = this.isArchiveUnlocked();
 
     /* ---------- 地标：三大区域全部由区域模块程序化建模；buildIsland 只是区域模块缺席时的图元兜底 ---------- */
     var landmarks = [];
-    var regionModules = [Dawn, System, Abyss].filter(Boolean);
+    var regionModules = regionOrder.map(function (entry) { return entry[1]; });
     var landmarkOptions = { reduced: reduced };
     function buildProceduralLandmark(level) {
       for (var index = 0; index < regionModules.length; index += 1) {
@@ -1128,6 +1142,42 @@
        渲染档位、减少动态效果与档案解锁状态一并交给区域：暗潮深渊据此决定迷雾穹罩是静止笼罩、散开还是直接散尽。 */
     var regions = regionModules.map(function (module) { return module.build(THREE, { tier: tier, reduced: reduced, archiveUnlocked: archiveUnlocked }); });
     regions.forEach(function (entry) { scene.add(entry.group); });
+    /* 地标与三区都已在场景里：此刻把天球、落日、城市光云与霓虹一并烘进环境贴图，水面与金属才有真实的天光反射。 */
+    captureEnvironment();
+    /* 城市光云与水面霓虹源的公开结果（规格 #86 §5–§6）：区域交出自己的云与立在水面上的霓虹点光源，投影层每帧把云心、
+     * 以及光源关于水面的镜面点投影到画布上（与 data-anchor-x/y 同一布局像素空间），写在 data-cloud-points / data-water-points
+     * 上——亮度门槛测试据此采样云本体与水面反射点，不写死像素位置。 */
+    var regionClouds = [];
+    var waterLights = [];
+    regions.forEach(function (entry, index) {
+      var regionId = regionOrder[index][0];
+      (entry.clouds || []).forEach(function (cloud) { regionClouds.push({ region: regionId, object: cloud.mesh }); });
+      (entry.waterLights || []).forEach(function (light) {
+        waterLights.push({ region: regionId, position: new THREE.Vector3(light.position[0], light.position[1], light.position[2]), level: entry.waterLevel, color: light.color, intensity: light.intensity });
+      });
+    });
+    /* 霓虹倒影光带（装配件在 aissop-lowpoly.js）：每盏水面上的霓虹点光源，在它的镜面点处向观众方向铺一条加色渐变。
+     * 镜面点 = 光源关于水面的虚像沿视线回到水面处；等距正交相机下视线方向恒定，整片水面的镜面方向相同。
+     * 光带挂在场景上（不随区域组），由 mapCleanup 的遍历统一释放；它不写深度，排除出环境光遮蔽。 */
+    var streakMap = LP.streakTexture(THREE);
+    var viewDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    var horizontal = Math.sqrt(viewDir.x * viewDir.x + viewDir.z * viewDir.z);
+    var streakMeshes = waterLights.map(function (entry) {
+      var position = entry.position;
+      var height = position.y - entry.level;
+      var travel = height / viewDir.y;
+      var mirror = [position.x + viewDir.x * travel, entry.level + 0.3, position.z + viewDir.z * travel];
+      /* 倒影自镜面点朝观众方向拉长（视线方向指向场景内部，朝观众是它的反方向）：光源越高、越亮，拉得越长、越宽。
+       * 起点略退到镜面点后方——那段多半被脚下的平台挡住，露出平台边缘的光带恰好从边缘开始。光带抬到水面波峰
+       * （约 0.28）之上，否则会被起伏的水面自身挡住。 */
+      var reach = 1.6 + height * 0.7;
+      var towardX = -viewDir.x / horizontal;
+      var towardZ = -viewDir.z / horizontal;
+      var from = [mirror[0] - towardX * 0.8, mirror[1], mirror[2] - towardZ * 0.8];
+      var to = [mirror[0] + towardX * reach, mirror[1], mirror[2] + towardZ * reach];
+      var color = new THREE.Color(entry.color);
+      return LP.lightStreak(THREE, { group: scene }, { texture: streakMap, color: [color.r, color.g, color.b], from: from, to: to, width: 0.7 + entry.intensity * 0.5, hdr: entry.intensity * 1.7 });
+    });
 
     /* 主线路径：自港区东端沿系统中枢基座南侧的甲板，经暗潮深渊西北的坍塌坡道下到坑底，沿断裂的道路经过疫区、通到反应堆脚下
        （港区内部由发光道路承担连接；系统中枢的地标各有基座，路径若穿过建筑会割裂画面，改走基座南侧的甲板面）。 */
@@ -1188,6 +1238,7 @@
       var saoExclude = [];
       regions.forEach(function (entry) { saoExclude = saoExclude.concat(entry.aoExclude); });
       landmarks.forEach(function (item) { if (item.aoExclude) saoExclude = saoExclude.concat(item.aoExclude); });
+      saoExclude = saoExclude.concat(streakMeshes);
       var saoRender = saoPass.render.bind(saoPass);
       saoPass.render = function (rendererArg, writeBuffer, readBuffer, deltaTime, maskActive) {
         saoExclude.forEach(function (object) { object.visible = false; });
@@ -1692,6 +1743,43 @@
       extras.forEach(function (entry) { if (kept.indexOf(entry) < 0) unregister(entry); });
       extras = kept;
     }
+    /* 公开的投影结果：城市光云的云心（data-cloud-points）与霓虹在水面的镜面点（data-water-points），
+       "dawn:x,y,x,y;system:…"——与标签的 data-anchor-x/y 同一布局像素空间（原点在画布左上角，界面整体缩放时按画布盒子
+       比例换算），取整。取整后的坐标不变就不写 DOM（与雾色同一做法）；云漂移时约每 100–200ms 才变一次整数像素。 */
+    var pointKeys = { cloud: "", water: "" };
+    var probeWorld = new THREE.Vector3();
+    var viewDirection = new THREE.Vector3();
+    function publishPoints(name, entries, worldOf) {
+      var parts = [];
+      var regionId = null;
+      var numbers = [];
+      function flush() {
+        if (regionId !== null) parts.push(regionId + ":" + numbers.join(","));
+      }
+      entries.forEach(function (entry) {
+        if (entry.region !== regionId) {
+          flush();
+          regionId = entry.region;
+          numbers = [];
+        }
+        worldOf(entry, probeWorld);
+        projectToScreen(probeWorld, screenPoint);
+        numbers.push(Math.round(screenPoint.x), Math.round(screenPoint.y));
+      });
+      flush();
+      var text = parts.join(";");
+      if (text === pointKeys[name]) return;
+      pointKeys[name] = text;
+      canvas.setAttribute("data-" + name + "-points", text);
+    }
+    /* 霓虹点光源关于水面（y = level）的虚像，沿视线方向回到水面处：等距正交相机下全画面视线方向相同，
+       低粗糙度的水面正是在那里给出镜面高光。 */
+    function mirrorOnWater(entry, target) {
+      viewDirection.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      var position = entry.position;
+      var travel = (position.y - entry.level) / viewDirection.y;
+      target.set(position.x + viewDirection.x * travel, entry.level, position.z + viewDirection.z * travel);
+    }
     function updateOverlay(now) {
       if (domDirty) syncDom();
       if (narrow) return;
@@ -1705,6 +1793,8 @@
         anchorOf(entry, screenPoint);
         place(entry, screenPoint.x, screenPoint.y, now);
       });
+      publishPoints("cloud", regionClouds, function (entry, target) { entry.object.getWorldPosition(target); });
+      publishPoints("water", waterLights, mirrorOnWater);
     }
     var domObserver = new MutationObserver(function () {
       domDirty = true;

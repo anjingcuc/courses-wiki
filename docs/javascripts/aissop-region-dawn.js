@@ -32,6 +32,8 @@
   var T = { upper: 1.4, mid: 0, dock: -1.6, floor: -3.6, water: -3.0 };
   /* 雾色同时是天空底色（ADR-0003 色调基调）：取有明度的靛蓝，让港口的天际留有底色而不是近黑。 */
   var FOG_COLOR = 0x2a4470;
+  /* 城市光云的色编码（规格 #86 §5，GLOSSARY「色编码」）：港区暖橙调靛蓝，云染成暖橙灰——不随视图变化，是本区的色彩身份。 */
+  var CLOUD_COLOR = 0xd9b294;
 
   /* ---------- 通用小件：几何与地标装配件自 T04 起住在 aissop-lowpoly.js（两地标区域共用），这里只注入曙光港区的色板 ---------- */
 
@@ -477,15 +479,19 @@
       solid.add(LP.box(THREE, 0.08, 0.1, 0.3), P.steel, onRoad.x, T.mid + 0.02, onRoad.z + 1.1);
     }
 
-    /* ---------- 水面：外围与运河连成一片，顶点波动 + 平直着色让碎面反光 ---------- */
+    /* ---------- 水面：外围与运河连成一片（220×150 铺满画面，也是系统中枢与暗潮深渊脚下的全球水面），
+       顶点波动 + 平直着色让碎面反光。湿地反光（规格 #86 §6）：本色从 0x1a4a66 提亮到 0x2a5a7a、粗糙度 0.16 → 0.08，
+       配合场景环境反射强度 0.3 → 0.6（aissop-game.js，环境贴图改从真实场景烘出，含云与霓虹的自发光），让水面映出
+       天光、城市光云与霓虹。夜空本身很暗，反射再强也只给水面添几分亮度，所以自发光底色同步从 0x0a3550 × 0.35 提到
+       0x144a66 × 0.35——那是城市光散在水里的底色，让水面本体不再是画面里最大的暗源（此前总览右侧空水面均值 24.8）。 ---------- */
     var waterGeometry = new THREE.PlaneGeometry(220, 150, low ? 55 : 110, low ? 40 : 80);
     waterGeometry.rotateX(-Math.PI / 2);
     var waterBase = waterGeometry.attributes.position.array.slice();
     var water = new THREE.Mesh(waterGeometry, new THREE.MeshStandardMaterial({
-      color: 0x1a4a66,
-      roughness: 0.16,
+      color: 0x2a5a7a,
+      roughness: 0.08,
       metalness: 0.65,
-      emissive: 0x0a3550,
+      emissive: 0x144a66,
       emissiveIntensity: 0.35,
       flatShading: true
     }));
@@ -516,17 +522,21 @@
     aoExclude.push(particles);
     dynamics.particles = { points: particles, seeds: particleSeeds, base: particleBase, count: particleCount };
 
-    /* 低垂云层：压扁的二十面体，投下缓慢漂移的软阴影。 */
-    var cloudMaterial = new THREE.MeshStandardMaterial({ color: 0xd6e2f2, roughness: 1, metalness: 0, transparent: true, opacity: 0.38, flatShading: true });
-    var cloudGeometry = new THREE.IcosahedronGeometry(1, 1);
+    /* 城市光云（装配件在 aissop-lowpoly.js）：按港区色编码染成暖橙灰，不受光、边缘径向渐变柔和衰减，三层圆片叠出体积；
+       有阴影的档位下仍投影——云投下的软阴影是有价值的大气件。随机数的调用次数与次序与旧的压扁二十面体一致
+       （位置 3、尺寸 3、朝向 1、漂移速度 1），区域里其它随机件的位置不因此挪动。漂移由 update 推动，逻辑不变。 */
+    var cloudMap = LP.cloudTexture(THREE);
+    textures.push(cloudMap);
     for (var c = 0; c < 4; c += 1) {
-      var cloud = new THREE.Mesh(cloudGeometry, cloudMaterial);
-      cloud.position.set(-16 + c * 8 + random() * 2, 10.5 + random() * 2.0, -12 + random() * 6);
-      cloud.scale.set(2.0 + random() * 1.6, 0.55 + random() * 0.3, 1.3 + random() * 0.9);
-      cloud.rotation.y = random() * 3;
-      cloud.castShadow = !low;
-      group.add(cloud);
-      dynamics.clouds.push({ mesh: cloud, speed: 0.18 + random() * 0.12, x0: cloud.position.x });
+      var cloud = LP.cityCloud(THREE, { group: group, aoExclude: aoExclude }, {
+        texture: cloudMap,
+        color: CLOUD_COLOR,
+        position: [-16 + c * 8 + random() * 2, 10.5 + random() * 2.0, -12 + random() * 6],
+        size: [2.0 + random() * 1.6, 0.55 + random() * 0.3, 1.3 + random() * 0.9],
+        rotation: random() * 3,
+        shadow: !low
+      });
+      dynamics.clouds.push({ mesh: cloud.mesh, speed: 0.18 + random() * 0.12, x0: cloud.mesh.position.x });
     }
 
     /* ---------- 动态物：悬浮车沿样条穿行、全息广告牌轮播、旗帜飘动、光柱与航标灯 ---------- */
@@ -603,8 +613,10 @@
     shaft(7.8, T.dock + 0.3, -5.1, 0.6, 0.12, 3.6, 0xc185ff);
     shaft(14.15, T.mid + 2.5, -4.4, 0.4, 0.08, 3.2, 0x54f4ff);
 
-    /* 局部彩色光：城门暖光、数据中心冷光、维修带紫光，让广场上有光晕 spill。 */
-    [[-5.5, 1.6, -2.2, 0xffc866, 0.9, 6], [-13.0, 1.2, -0.9, 0x36d9e8, 0.6, 5], [9.5, 1.6, -4.4, 0xc185ff, 0.6, 5]].forEach(function (spec) {
+    /* 局部彩色光：城门暖光、数据中心冷光、维修带紫光，让广场上有光晕 spill。它们立在水面之上，也是湿地反射的霓虹源：
+       位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
+    var NEON_LIGHTS = [[-5.5, 1.6, -2.2, 0xffc866, 0.9, 6], [-13.0, 1.2, -0.9, 0x36d9e8, 0.6, 5], [9.5, 1.6, -4.4, 0xc185ff, 0.6, 5]];
+    NEON_LIGHTS.forEach(function (spec) {
       var light = new THREE.PointLight(spec[3], spec[4], spec[5], 1.6);
       light.position.set(spec[0], spec[1], spec[2]);
       group.add(light);
@@ -637,10 +649,13 @@
     function update(now) {
       var t = now * 0.001;
       var position = waterGeometry.attributes.position;
+      /* 缓慢的波：原有三支长波（波长 9–18 单位）保留，再加两支更短、同样缓慢的涟漪（波长 3–4 单位）——平直着色下每个碎面
+         的法线随之偏转几度，低粗糙度水面的镜面高光被揉成闪烁的波纹，而不是一整块均匀的镜面。 */
       for (var i = 0; i < position.count; i += 1) {
         var wx = waterBase[i * 3];
         var wz = waterBase[i * 3 + 2];
-        position.array[i * 3 + 1] = Math.sin(wx * 0.55 + t * 0.9) * 0.09 + Math.cos(wz * 0.7 + t * 0.7) * 0.07 + Math.sin((wx + wz) * 0.35 + t * 0.5) * 0.06;
+        position.array[i * 3 + 1] = Math.sin(wx * 0.55 + t * 0.9) * 0.09 + Math.cos(wz * 0.7 + t * 0.7) * 0.07 + Math.sin((wx + wz) * 0.35 + t * 0.5) * 0.06
+          + Math.sin(wx * 1.9 - wz * 1.3 + t * 0.6) * 0.035 + Math.cos(wz * 2.4 + wx * 0.6 + t * 0.45) * 0.025;
       }
       position.needsUpdate = true;
       dynamics.vehicles.forEach(function (vehicle) {
@@ -677,7 +692,7 @@
       });
       flowMaterials.forEach(function (material) { material.map.offset.x = -t * 0.22; });
       dynamics.clouds.forEach(function (cloud) {
-        cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + 40) % 40) - 20;
+        cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + 20) % 40) - 20;
       });
       var cloudPosition = dynamics.particles.points.geometry.attributes.position;
       for (var s = 0; s < dynamics.particles.count; s += 1) {
@@ -702,12 +717,17 @@
     }
 
     update(0);
-    return { group: group, update: update, dispose: dispose, aoExclude: aoExclude };
+    /* clouds / waterLights / waterLevel：城市光云与水面霓虹源交给投影层，把云心和镜面反射点投影到画布上作为公开结果。 */
+    return {
+      group: group, update: update, dispose: dispose, aoExclude: aoExclude,
+      clouds: dynamics.clouds, waterLights: NEON_LIGHTS.map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water
+    };
   }
 
   window.ZhiyuRegionDawn = {
     landmarkIds: LANDMARK_IDS,
     fogColor: FOG_COLOR,
+    cloudColor: CLOUD_COLOR,
     buildLandmark: function (THREE, level) {
       var builder = BUILDERS[level.id];
       if (!builder) return null;

@@ -222,7 +222,9 @@ def test_zero_gate_preserves_original_structure_html_and_resources(game_page: Pa
     advance_until_heading(game_page, "PWN Everything")
     video_url = game_page.get_by_role("link", name="视频资源地址", exact=True).get_attribute("href")
     assert video_url.endswith("/courses-wiki/aissop/introduction/badbarcode.mp4")
-    expect(game_page.get_by_text("信号缺失 · 当前资源不可用", exact=True)).to_be_visible()
+    # 这条用例守的是"原始结构与资源地址被保留"。附件在不在取决于本机 LFS 是否拉取：
+    # 真实文件存在时探针不写任何状态行，缺失时才写"信号缺失"——两种都合法，不能拿来当断言。
+    # 降级路径由下面两条受控 404 用例验收。
     expect(game_page.get_by_role("button", name="下一页", exact=True)).to_be_enabled()
 
 
@@ -486,6 +488,9 @@ def test_zero_gate_hostile_markup_and_video_attributes_are_inert(game_page: Page
         content_type="text/plain; charset=utf-8",
         body=hostile,
     ))
+    # 正文里的 <video src="badbarcode.mp4"> 解析到真实附件；本机 LFS 是否拉取决定了它 200 还是 404。
+    # 这里要验的是"视频被安全处理 + 缺失时降级"，把它拦成 404 让结果与本机状态无关。
+    game_page.route("**/courses-wiki/aissop/introduction/badbarcode.mp4", lambda route: route.fulfill(status=404, body=""))
     enter_level_intel(game_page, game_url, 1)
     game_page.get_by_role("button", name="下一页", exact=True).click()
     expect(game_page.get_by_role("heading", name="清理验证", exact=True)).to_be_visible()

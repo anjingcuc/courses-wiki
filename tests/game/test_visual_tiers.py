@@ -177,6 +177,29 @@ def test_render_tier_is_detected_from_the_renderer_and_overridable_in_settings(g
     assert read_archive(game_page)["settings"]["renderTier"] == "auto"
 
 
+# 场景里的点光源是有账可查的（画布 data-render-lights）：三区霓虹源 3 + 3 + 2、暗潮深渊两盏前脸补光、色彩锚点每块一盏共 9 盏——
+# 高档 19 盏。此前曙光港区与系统中枢的每块锚点在 colorAnchor 自建的泼色灯之外，还各有一盏同位同色的 1 cd 补灯（T03 调色时
+# 就在）：同位的两盏灯在着色上就是一盏，却多付六份片元开销（每盏灯都进全部受光材质的着色循环）。
+POINT_LIGHTS_HIGH = 19
+ANCHOR_LIGHTS = 9
+
+
+def test_each_color_anchor_carries_a_single_point_light(game_page: Page, game_url: str) -> None:
+    """高档场景里的点光源总数是 POINT_LIGHTS_HIGH 盏、其中色彩锚点 ANCHOR_LIGHTS 盏：每块锚点只带一盏灯（补灯的强度并进主灯），
+    没有同位叠放的补灯；中档与高档同一份光源，低档撤掉的正好是这 9 盏锚点灯，其余光源不动。"""
+    open_fresh_map(game_page, game_url)
+    wait_for_canvas(game_page)
+    callout(game_page).get_by_role("button", name="跳过引导", exact=True).click()
+    declared = {}
+    for tier in ("high", "mid", "low"):
+        choose_tier(game_page, tier)
+        wait_for_tier(game_page, tier)
+        declared[tier] = (int(canvas(game_page).get_attribute("data-render-lights")), int(canvas(game_page).get_attribute("data-render-anchor-lights")))
+    assert declared["high"] == (POINT_LIGHTS_HIGH, ANCHOR_LIGHTS), f"高档的点光源应为 {POINT_LIGHTS_HIGH} 盏（锚点 {ANCHOR_LIGHTS} 盏，每块一盏）：{declared}"
+    assert declared["mid"] == declared["high"], f"高中两档的光源配置应一致：{declared}"
+    assert declared["low"] == (POINT_LIGHTS_HIGH - ANCHOR_LIGHTS, 0), f"低档应只撤掉 {ANCHOR_LIGHTS} 盏锚点灯：{declared}"
+
+
 def test_invalid_render_tier_in_an_imported_archive_is_rejected_without_touching_progress(game_page: Page, game_url: str) -> None:
     """导入 settings.renderTier 不在四选一之内的档案：文件校验即被拒绝并提示，当前进度原样保留。"""
     open_fresh_map(game_page, game_url)

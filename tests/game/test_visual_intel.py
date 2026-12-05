@@ -17,7 +17,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import Locator, Page, expect
 
-from conftest import DELIVERED_DIR
+from conftest import DELIVERED_DIR, VIEWPORTS
 from test_t01_expedition import enter_terminal_intel
 from test_visual_projection import ALL_MAINLINE, completed, seed_archive, wait_for_projection
 
@@ -27,7 +27,6 @@ pytestmark = pytest.mark.game
 
 ARCHIVE_ID = "old-world-archive"
 RATED_LEVELS = ALL_MAINLINE + ("automation-workshop",)
-VIEWS = ((1366, 768), (1920, 1080))
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 AA_NORMAL_TEXT = 4.5
 
@@ -452,7 +451,7 @@ def capture_showcase(game_page: Page, level_id: str, record: str | None) -> None
         target.evaluate("img => img.decode()")
         expect(target.locator("xpath=..")).to_have_attribute("data-tone", re.compile(r"^(dark|light)$"))
     game_page.wait_for_timeout(400)
-    for width, height in VIEWS:
+    for width, height in VIEWPORTS:
         game_page.set_viewport_size({"width": width, "height": height})
         game_page.wait_for_timeout(400)
         region = intel_region(game_page, level_id)

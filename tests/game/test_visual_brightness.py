@@ -19,7 +19,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import Page, expect
 
-from conftest import ROOT
+from conftest import ROOT, rec709_luma, settle
 from test_visual_region import open_map, region_button, wait_for_stable_anchors
 
 
@@ -102,7 +102,7 @@ def canvas_brightness(page: Page) -> dict:
     # 内缩 1px 去掉画布自己的描边；盒子按画布的页面盒子取，随视口与界面缩放变化。
     shot = page.screenshot(clip={"x": box["x"] + 1, "y": box["y"] + 1, "width": box["width"] - 2, "height": box["height"] - 2})
     with Image.open(BytesIO(shot)) as image:
-        luma = image.convert("RGB").convert("L", (0.2126, 0.7152, 0.0722, 0))
+        luma = rec709_luma(image.convert("RGB"))
     histogram = luma.histogram()
     total = luma.width * luma.height
     return {
@@ -137,7 +137,7 @@ def test_map_views_have_no_large_dark_areas(game_page: Page, game_url: str, view
     守住「没有大片死黑」：此前环境光遮蔽的遮蔽量超过 1，水面与接触区整片被压成纯黑（38–44%）。"""
     open_map(game_page, game_url, reduced=True)
     show_view(game_page, view)
-    game_page.evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    settle(game_page)
     stats = canvas_brightness(game_page)
     record("brightness", view, stats)
     assert stats["dark_share"] <= DARK_SHARE_LIMIT, f"{VIEWS[view]}阴暗：亮度低于 {DARK_LEVEL} 的像素占 {stats['dark_share']:.1%}（上限 {DARK_SHARE_LIMIT:.0%}）"
@@ -167,7 +167,7 @@ def test_map_views_are_bright_on_average(game_page: Page, game_url: str, view: s
     """地图总览与三区视图的画面均值亮度不低于 70（规格 #86 §8）。采样方式同上一条用例。"""
     open_map(game_page, game_url, reduced=True)
     show_view(game_page, view)
-    game_page.evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    settle(game_page)
     stats = canvas_brightness(game_page)
     record("brightness", view, stats)
     assert stats["mean"] >= MEAN_FLOOR, f"{VIEWS[view]}偏暗：均值亮度 {stats['mean']}（下限 {MEAN_FLOOR}）"

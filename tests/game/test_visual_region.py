@@ -22,6 +22,7 @@ from playwright.sync_api import Page, expect
 
 from conftest import (
     DELIVERED_DIR,
+    VIEWPORTS,
     assert_detail_panel_does_not_cover,
     assert_projected_label_is_operable,
     building_click_point,
@@ -39,7 +40,6 @@ pytestmark = pytest.mark.game
 DAWN = ("terminal-rift", "zero-gate", "core-district", "data-repair")
 OTHER_REGIONS = ("process-tower", "hunter-core")
 ALL_ANCHORED = DAWN + OTHER_REGIONS
-VIEWS = ((1366, 768), (1920, 1080))
 
 STABLE_JS = """
 ([ids]) => new Promise((resolve) => {
@@ -375,7 +375,7 @@ def test_dawn_harbor_views_render_at_both_viewports(game_page: Page, game_url: s
     """固定机位交付截图：两种分辩率的区域总览与四座地标近景；SCREENSHOT_RECORD=delivered 时写入 screenshots/delivered/。"""
     record = os.environ.get("SCREENSHOT_RECORD")
     open_map(game_page, game_url, reduced=True)
-    for width, height in VIEWS:
+    for width, height in VIEWPORTS:
         game_page.set_viewport_size({"width": width, "height": height})
         game_page.wait_for_timeout(400)
         if record == "delivered":

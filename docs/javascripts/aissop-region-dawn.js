@@ -329,8 +329,6 @@
   function build(THREE, options) {
     var settings = options || {};
     var low = settings.tier === "low";
-    /* 低档不下发色彩锚点的点光源（按片元计价）：牌面仍是自发光的港区色彩身份，倒影光带照铺。 */
-    var anchorLightOn = settings.anchorLights !== false;
     var random = LP.rng(0xda7);
     var group = new THREE.Group();
     var textures = [];
@@ -600,21 +598,17 @@
       { title: "冷却正常", subtitle: "COOLANT OK", color: "#9dff8a" }
     ]);
 
-    /* 色彩锚点（规格 #86 §2，V3-T03；装配件 colorAnchor 在 aissop-lowpoly.js）：港区的三块高饱和自发光广告牌，偏橙——牌面本身就是
+    /* 色彩锚点（规格 #86 §2，V3-T03；套件 LP.anchorKit 在 aissop-lowpoly.js）：港区的三块高饱和自发光广告牌，偏橙——牌面本身就是
        港区的色彩身份，暗部是留给它的负空间。不参与轮播；每块带一盏同色点光源向周围的墙面与地面泼色，并登记为水面霓虹源
-       （anchorLights 并入 waterLights，投影层在水面镜面点铺倒影光带）。选位避开地标广场与标签，也避开视线上的遮挡（左码头
+       （倒影登记由 LP.regionExports 并入 waterLights，投影层在水面镜面点铺倒影光带）。选位避开地标广场与标签，也避开视线上的遮挡（左码头
        西端不用：正被系统中枢的冷却塔与西侧立牌挡住）。三块落在：两座地标之间的住宅楼前脸、中层码头东侧仓库前脸、
        台地东端的仓库前脸——保留负空间，不为塞满而加。 */
-    var colorAnchors = [];
-    var anchorLights = [];
-    var anchorHost = { group: group, textures: textures, aoExclude: aoExclude, lights: anchorLights };
-    var ANCHOR = { color: "#ff6a1f", frameColor: 0x2a3446, mount: { kind: "wall" } };
-    function anchor(x, y, z, rotationY, width, height) {
-      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, { x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, color: ANCHOR.color, frameColor: ANCHOR.frameColor, mount: ANCHOR.mount, light: anchorLightOn }));
-    }
-    anchor(-9.25, 1.9, -4.64, 0.15, 1.3, 0.65);
-    anchor(7.6, T.dock + 0.9, 2.31, 0.3, 1.4, 0.7);
-    anchor(13.5, T.mid + 0.72, -6.9, 0.45, 1.3, 0.65);
+    /* 泼色灯 6 cd：T03 时的 5 cd 主灯与一盏同位的 1 cd 补灯并成一盏——同位同色的两盏灯在着色上就是一盏，画面不变。
+       套件 LP.anchorKit 登记牌面与倒影；低档不下发点光源（按片元计价），牌面仍是自发光的港区色彩身份，倒影光带照铺。 */
+    var anchors = LP.anchorKit(THREE, { group: group, textures: textures, aoExclude: aoExclude }, settings, { color: "#ff6a1f", frameColor: 0x2a3446, mount: { kind: "wall" }, intensity: 6 });
+    anchors.place({ x: -9.25, y: 1.9, z: -4.64, rotationY: 0.15, width: 1.3, height: 0.65 });
+    anchors.place({ x: 7.6, y: T.dock + 0.9, z: 2.31, rotationY: 0.3, width: 1.4, height: 0.7 });
+    anchors.place({ x: 13.5, y: T.mid + 0.72, z: -6.9, rotationY: 0.45, width: 1.3, height: 0.65 });
 
     var FLAG_PALETTE = { pole: 0x8a94a8, poleRoughness: 0.5, poleMetalness: 0.6, clothRoughness: 0.9, clothGlow: 0.25 };
     function flag(x, y, z, color, poleHeight) {
@@ -640,9 +634,10 @@
 
     /* 局部彩色光：城门暖光、数据中心冷光、维修带紫光，让广场上有光晕 spill。它们立在水面之上，也是湿地反射的霓虹源：
        位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
-    /* 锚点的泼色灯有两处来源：colorAnchor 自己建的那盏，和这里按霓虹源规格为它补的一盏（T03 调色时就在）——低档两处都不建。 */
+    /* 这里只建霓虹源自己的灯：锚点的泼色灯由套件里的 colorAnchor 建（每块一盏，低档不建），它的倒影登记由 LP.regionExports
+       并入 waterLights，不再按霓虹源规格为每块锚点另建一盏同位的补灯——那曾让场景多出三盏白耗的片元灯。 */
     var NEON_LIGHTS = [[-5.5, 1.6, -2.2, 0xffc866, 0.9, 6], [-13.0, 1.2, -0.9, 0x36d9e8, 0.6, 5], [9.5, 1.6, -4.4, 0xc185ff, 0.6, 5]];
-    NEON_LIGHTS.concat(anchorLightOn ? anchorLights : []).forEach(function (spec) {
+    NEON_LIGHTS.forEach(function (spec) {
       var light = new THREE.PointLight(spec[3], spec[4], spec[5], 1.6);
       light.position.set(spec[0], spec[1], spec[2]);
       group.add(light);
@@ -720,9 +715,7 @@
         if (Math.sin(t * 2.4 + spot.phase) < 0.2) spot.material.color.multiplyScalar(0.08);
       });
       flowMaterials.forEach(function (material) { material.map.offset.x = -t * 0.22; });
-      dynamics.clouds.forEach(function (cloud) {
-        cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + 20) % 40) - 20;
-      });
+      LP.driftClouds(dynamics.clouds, t);
       var cloudPosition = dynamics.particles.points.geometry.attributes.position;
       for (var s = 0; s < dynamics.particles.count; s += 1) {
         cloudPosition.array[s * 3] = dynamics.particles.base[s * 3] + Math.sin(t * 0.6 + dynamics.particles.seeds[s]) * 0.4;
@@ -746,13 +739,8 @@
     }
 
     update(0);
-    /* clouds / waterLights / waterLevel / colorAnchors：城市光云、水面霓虹源与色彩锚点交给投影层，把云心、镜面反射点与牌心投影到画布上作为公开结果。 */
-    return {
-      group: group, update: update, dispose: dispose, aoExclude: aoExclude,
-      clouds: dynamics.clouds, colorAnchors: colorAnchors,
-      anchorLights: colorAnchors.filter(function (entry) { return !!entry.light; }).length,
-      waterLights: NEON_LIGHTS.concat(anchorLights).map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water
-    };
+    /* clouds / waterLights / waterLevel / colorAnchors（LP.regionExports）：城市光云、水面霓虹源与色彩锚点交给投影层，把云心、镜面反射点与牌心投影到画布上作为公开结果。 */
+    return Object.assign({ group: group, update: update, dispose: dispose, aoExclude: aoExclude }, LP.regionExports(dynamics, anchors, NEON_LIGHTS, T.water));
   }
 
   window.ZhiyuRegionDawn = {

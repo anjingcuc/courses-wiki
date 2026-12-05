@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from conftest import AMBER, CYAN
 from playwright.sync_api import Locator, Page, expect
 
 from test_t01_expedition import answer_key
@@ -20,9 +21,6 @@ from test_t15_finale import callout, open_fresh_map
 
 
 pytestmark = pytest.mark.game
-
-CYAN = "rgb(84, 244, 255)"
-AMBER = "rgb(255, 211, 106)"
 INK = "rgb(5, 8, 22)"
 PRESS_FILL = "rgb(230, 247, 255)"
 

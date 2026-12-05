@@ -18,6 +18,7 @@ import pytest
 
 from conftest import (
     DELIVERED_DIR,
+    VIEWPORTS,
     assert_detail_panel_does_not_cover,
     assert_label_is_clickable,
     landmark_geometry,
@@ -80,7 +81,7 @@ def test_illustration_labels_are_the_same_chips_sitting_above_their_silhouettes(
     可点击、不被详情面板盖住；剪影的 data-state 与标签一致；选中后剪影同步高亮。"""
     open_illustrated_map(game_page, game_url)
     callout(game_page).get_by_role("button", name="跳过引导", exact=True).click()
-    for width, height in ((1366, 768), (1920, 1080)):
+    for width, height in VIEWPORTS:
         game_page.set_viewport_size({"width": width, "height": height})
         game_page.wait_for_timeout(300)
         expect(game_page.locator(".zg-node")).to_have_count(11)

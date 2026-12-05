@@ -208,12 +208,21 @@ def ring_mask(size: tuple[int, int], center: tuple[int, int], inner: int, outer:
     return mask
 
 
+# Rec.709 亮度加权的系数：最暗像素、亮度门槛、云与锚点光晕的采样共用同一把尺（PIL 的 convert("L", matrix) 与逐像素计算都用它）。
+REC_709 = (0.2126, 0.7152, 0.0722, 0)
+
+
+def rec709_luma(image: Image.Image) -> Image.Image:
+    """RGB 截图转 Rec.709 加权亮度的 8 位灰度图。"""
+    return image.convert("L", REC_709)
+
+
 def darkest_luminance(shot: bytes, box: tuple[int, int, int, int]) -> float:
     """区域內最暗像素的亮度（Rec.709），用来断言标签文字没有被色彩空间问题冲淡。"""
     with Image.open(BytesIO(shot)) as image:
         region = image.convert("RGB").crop(box)
     raw = region.tobytes()
-    return min(0.2126 * raw[i] + 0.7152 * raw[i + 1] + 0.0722 * raw[i + 2] for i in range(0, len(raw), 3))
+    return min(REC_709[0] * raw[i] + REC_709[1] * raw[i + 1] + REC_709[2] * raw[i + 2] for i in range(0, len(raw), 3))
 
 
 class ScreenshotBaseline:
@@ -476,3 +485,42 @@ def building_click_point(page: Page, level_id: str) -> dict:
         if verified is None:
             pytest.fail(f"{level_id} 的建筑在轮廓环内找不到可见可点击的点")
     pytest.fail(f"{level_id} 的建筑点击后镜头持续移动，找不到稳定的可见点")
+
+
+# ---------- 视觉采样的公共助手 ----------
+# 各视觉用例共用的几样：1366×768 与 1920×1080 两种视口、一色一职的两种颜色、等两帧动画落定，以及画布
+# data-<name>-points（cloud / water / billboard，"dawn:x,y,x,y;system:…"，与 data-anchor-x/y 同一布局像素空间）的投影点。
+
+VIEWPORTS = ((1366, 768), (1920, 1080))
+CYAN = "rgb(84, 244, 255)"
+AMBER = "rgb(255, 211, 106)"
+
+# 紧跟游戏自己的动画帧之后再等一帧：减少动态效果下镜头直切后的首帧绘制、样式过渡的落定都发生在这一帧里。
+SETTLE_JS = "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+
+CANVAS_SCALE_JS = "node => node.getBoundingClientRect().width / node.offsetWidth"
+
+
+def settle(page: Page) -> None:
+    page.evaluate(SETTLE_JS)
+
+
+def projected_points(page: Page, name: str) -> dict[str, list[tuple[float, float]]]:
+    """画布 data-<name>-points 上的投影结果：{区域: [(x, y), …]}，布局像素、原点在画布左上角。"""
+    text = page.locator("canvas.zg-map-canvas").get_attribute(f"data-{name}-points") or ""
+    points: dict[str, list[tuple[float, float]]] = {}
+    for group in text.split(";"):
+        if not group:
+            continue
+        region, _, numbers = group.partition(":")
+        values = [float(value) for value in numbers.split(",") if value]
+        points[region] = list(zip(values[0::2], values[1::2]))
+    return points
+
+
+def page_points(page: Page, points: list[tuple[float, float]]) -> list[dict]:
+    """布局像素的投影点换成页面坐标。游戏界面可能整体缩放（画布的 CSS 尺寸 ≠ 布局尺寸），按画布盒子的宽度比例换算。"""
+    box = page.locator("canvas.zg-map-canvas").bounding_box()
+    assert box is not None, "地图画布不可见"
+    scale = page.locator("canvas.zg-map-canvas").evaluate(CANVAS_SCALE_JS)
+    return [{"x": box["x"] + x * scale, "y": box["y"] + y * scale} for x, y in points]

@@ -576,7 +576,8 @@
     var progress = game.getProgress(levelId);
     var rift = normalizeRift(progress);
     var unlocked = !!(progress.best && progress.best.attempts > 0);
-    details.appendChild(element("p", "zg-rift-status", unlocked ? (rift.completed ? "裂隙徽记：已获得 · 完成 " + rift.completions + " 次" : "裂隙已开放 · 徽记尚未获得") : "裂隙模式随普通试炼完成开放。"));
+    /* 裂隙状态是节点详情分舱字段里的一行（标签由 CSS 按 data-field 生成，不改动文案），排进其它字段之后；没有字段容器时退回原处。 */
+    game.appendDetailField(details.querySelector(".zg-fields") || details, { name: "裂隙", value: unlocked ? (rift.completed ? "裂隙徽记：已获得 · 完成 " + rift.completions + " 次" : "裂隙已开放 · 徽记尚未获得") : "裂隙模式随普通试炼完成开放。" });
     var entry = button(unlocked ? (rift.draft ? "继续裂隙模式" : "进入裂隙模式") : "裂隙模式（完成普通试炼后开放）", "zg-rift-entry", function () {
       showRift(game, levelId);
     });

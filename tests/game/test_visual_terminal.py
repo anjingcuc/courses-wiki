@@ -13,19 +13,17 @@ from __future__ import annotations
 import re
 
 import pytest
+from conftest import AMBER, CYAN
 from playwright.sync_api import Locator, Page, expect
 
 from test_t01_expedition import answer_key
 from test_t02_economy import answer_trial
-from test_t04_rift import answer_current_rift, open_terminal_details
+from test_t04_rift import answer_current_rift, completed_normal_archive, import_archive_and_continue, open_terminal_details
 from test_t06_anomaly import solve_cache, spawn_and_enter
-from test_t15_finale import open_fresh_map, open_game
+from test_t15_finale import callout, open_fresh_map, open_game
 
 
 pytestmark = pytest.mark.game
-
-CYAN = "rgb(84, 244, 255)"
-AMBER = "rgb(255, 211, 106)"
 
 # 大面板：主菜单、节点详情、对话框、补给站卡片、荣耀殿堂之外的档案面板、实验室卡片与场景、裂隙与试炼面板、首次引导条。
 BIG_PANELS = (
@@ -224,6 +222,70 @@ def test_world_layer_keeps_its_own_geometry(game_page: Page, game_url: str) -> N
     assert rings.first.evaluate("node => node.tagName") == "polygon", "轮廓环仍应画在建筑轮廓上"
     node.hover()
     expect(node).to_have_css("border-top-color", CYAN)
+
+
+# ---------- 面板内部：分舱式版面（规格 #86 §11） ----------
+
+# 字段行的公开结果：标签（真标签取 .zg-field-label 的文字，CSS 按 data-field 生成的标签读数据属性——它带空的替代文本，
+# 不进入可访问名称，也不改动文案）、值、行顶的细线宽度与字号。
+FIELD_STYLE_JS = """
+nodes => nodes.map((node) => {
+  const style = getComputedStyle(node);
+  const label = node.querySelector(".zg-field-label");
+  return { label: label ? label.textContent.trim() : (node.dataset.field || ""), value: node.querySelector(".zg-field-value").textContent, line: style.borderTopWidth, size: style.fontSize };
+})
+"""
+BODY_SIZE = 14
+
+
+def detail_fields(details: Locator) -> list[dict]:
+    return details.locator(".zg-field").evaluate_all(FIELD_STYLE_JS)
+
+
+def test_node_detail_lays_out_its_information_as_labeled_fields(game_page: Page, game_url: str) -> None:
+    """节点详情内部用分舱式版面：名称之下是带标签的字段行——状态、章节、裂隙——每行「标签 + 值」，行间一条细线；
+    说明性文字压成一行小数据，不再是段落。文案一字不改：字段值与说明仍是原文；生成的标签只是纹理，不进入可访问名称。"""
+    open_fresh_map(game_page, game_url)
+    callout(game_page).get_by_role("button", name="跳过引导", exact=True).click()
+    open_terminal_details(game_page)
+    details = game_page.get_by_role("complementary", name="节点详情", exact=True)
+    expect(details.get_by_role("heading", name="终端裂谷", exact=True)).to_be_visible()
+    rows = detail_fields(details)
+    assert [(row["label"], row["value"]) for row in rows] == [
+        ("状态", "当前可进入"),
+        ("章节", "专题讲座 · 从 CLI 到 Agent"),
+        ("裂隙", "裂隙模式随普通试炼完成开放。"),
+    ], f"新档案的节点详情应是三行字段：{rows}"
+    assert rows[0]["line"] == "0px" and all(row["line"] == "1px" for row in rows[1:]), f"字段行之间应是一条细线、首行之上没有线：{rows}"
+    note = details.locator("p.zg-node-note")
+    expect(note).to_have_text("原始星级尚未建立，可直接进入试炼。")
+    assert float(note.evaluate("node => getComputedStyle(node).fontSize").removesuffix("px")) <= BODY_SIZE, "说明性文字应压成一行小数据"
+    expect(details.locator("p:not(.zg-node-note)")).to_have_count(0)
+    text = details.text_content()
+    assert "状态" not in text and "章节" not in text, "生成的标签只是纹理，不应成为文案的一部分"
+
+
+def test_node_detail_adds_a_history_field_once_a_trial_is_recorded(game_page: Page, game_url: str) -> None:
+    """有成绩的节点详情多出「历史最高」一行：标签与值在自己的标签后拆成两段，拼回去与原文一字不差；裂隙一行报出已开放，
+    补星记录的角色与可访问名称照旧，它的几行之间同样有细线。"""
+    archive = completed_normal_archive(game_page, game_url)
+    import_archive_and_continue(game_page, archive)
+    open_terminal_details(game_page)
+    details = game_page.get_by_role("complementary", name="节点详情", exact=True)
+    rows = detail_fields(details)
+    assert [(row["label"], row["value"]) for row in rows] == [
+        ("状态", "当前可进入"),
+        ("章节", "专题讲座 · 从 CLI 到 Agent"),
+        ("历史最高", "6 / 10 · 原始 1 星"),
+        ("裂隙", "裂隙已开放 · 徽记尚未获得"),
+    ], f"有成绩的节点详情应多出历史最高一行：{rows}"
+    assert all(row["line"] == "1px" for row in rows[1:]), f"字段行之间应是一条细线：{rows}"
+    assert details.get_by_text("历史最高 6 / 10 · 原始 1 星", exact=True).count() == 1, "历史最高一行拼回去应与原文一字不差"
+    record = details.get_by_role("group", name="双重星级记录", exact=True)
+    expect(record).to_be_visible()
+    assert record.locator("p").first.evaluate("node => getComputedStyle(node).borderTopWidth") == "0px"
+    assert all(line == "1px" for line in record.locator("p + p").evaluate_all("nodes => nodes.map((node) => getComputedStyle(node).borderTopWidth)")), "补星记录的几行之间应有细线"
+    expect(details.locator("p:not(.zg-node-note):not(.zg-starboost-rule):not(.zg-starboost-status p)")).to_have_count(0)
 
 
 # ---------- 一色一职 ----------

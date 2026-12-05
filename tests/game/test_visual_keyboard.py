@@ -14,6 +14,7 @@ from __future__ import annotations
 from io import BytesIO
 
 import pytest
+from conftest import CYAN
 from PIL import Image, ImageChops, ImageDraw
 from playwright.sync_api import Locator, Page, expect
 
@@ -22,8 +23,6 @@ from test_t15_finale import callout, open_fresh_map, open_game
 
 
 pytestmark = pytest.mark.game
-
-CYAN = "rgb(84, 244, 255)"
 # 焦点环落在画框里的最少青色像素：2px 描边经舞台缩放约 1.7px，一个 90×38 的按钮周长约 260px；
 # 30 远低于它，又高于相邻装饰（角标、描边）在聚焦前后的任何抖动。
 RING_MIN_PIXELS = 30

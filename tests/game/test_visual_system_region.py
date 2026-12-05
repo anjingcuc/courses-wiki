@@ -20,6 +20,7 @@ from playwright.sync_api import Page, expect
 
 from conftest import (
     DELIVERED_DIR,
+    VIEWPORTS,
     assert_projected_label_is_operable,
     building_click_point,
 )
@@ -51,7 +52,6 @@ HEADINGS = {
     "automation-workshop": "自动化工坊",
 }
 WORKSHOP = "automation-workshop"
-VIEWS = ((1366, 768), (1920, 1080))
 FOUNDRY_CHAIN = ("terminal-rift", "zero-gate", "core-district", "data-repair", "pipeline-foundry")
 
 
@@ -252,7 +252,7 @@ def test_system_region_views_render_at_both_viewports(game_page: Page, game_url:
     SCREENSHOT_RECORD=delivered 时写入 screenshots/delivered/。"""
     record = os.environ.get("SCREENSHOT_RECORD")
     open_map(game_page, game_url, reduced=True)
-    for width, height in VIEWS:
+    for width, height in VIEWPORTS:
         game_page.set_viewport_size({"width": width, "height": height})
         game_page.wait_for_timeout(400)
         if record == "delivered":

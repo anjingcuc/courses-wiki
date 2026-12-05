@@ -42,9 +42,9 @@ body.zg-active .md-content__inner {
 .zg-root input {
   font: inherit;
 }
-/* 世界层投影按钮的基础样式：地标标签（.zg-node）、异常信号入口（.zg-anomaly-entry）与星尘彩蛋（.zg-stardust）被排除在
-   aissop-ui.css 的终端层描边按钮重置之外，仍从这里取描边、圆角、内边距、文字色与悬停过渡；终端层按钮的全部外观由
-   aissop-ui.css 给出。旧的 46px 最小高度与实心底色对谁都已被覆盖，已删。 */
+/* 世界层投影按钮的基础样式：地标标签（.zg-node）、异常信号入口（.zg-anomaly-entry）与星尘彩蛋（.zg-stardust）带标记类 .zg-world，
+   被 aissop-ui.css 的终端层描边按钮重置（:not(.zg-world)）排除，仍从这里取描边、圆角、内边距、文字色与悬停过渡；终端层按钮的
+   全部外观由 aissop-ui.css 给出。旧的 46px 最小高度与实心底色对谁都已被覆盖，已删。 */
 .zg-root button {
   border: 1px solid rgba(84, 244, 255, 0.45);
   border-radius: 10px;

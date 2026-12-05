@@ -42,8 +42,9 @@
   /* 高度：平台甲板 -0.6（架在水上，桩柱落到水下）；地标基座 0；检修栈桥 1.9。 */
   var T = { deck: -0.6, pad: 0, catwalk: 1.9, water: -3.0, floor: -3.8 };
   /* 雾色同时是天空底色（ADR-0003 色调基调）：取有明度的青绿灰，工业区的天际不是黑烟。
-     色编码（规格 #86 §4，V3-T03）：中枢青绿偏琥珀——青绿里补一点暖（红通道抬到蓝通道之上），饱和度压低免得成了区域滤镜，
-     相对亮度 0.33（此前 0x2a4a4c 为 0.26）；与云色青绿灰、广告牌的青绿同属一个色彩身份。 */
+     色编码（规格 #86 §4，V3-T03）：中枢青绿偏琥珀——雾色本身是青绿（0x425a56：绿最高，蓝 0x56 略高于红 0x42，色相约 170°；
+     相对亮度 0.33，此前 0x2a4a4c 为 0.26），往琥珀一侧偏的暖意落在云色 0x9fd2c4（色相约 164°）与广告牌锚点（约 167°）上，
+     不靠雾色发暖；饱和度压低免得成了区域滤镜，三者同属一个色彩身份。 */
   var FOG_COLOR = 0x425a56;
   /* 城市光云的色编码（规格 #86 §5，GLOSSARY「色编码」）：中枢青绿偏琥珀，云染成青绿灰——本区的色彩身份，不随视图变化。 */
   var CLOUD_COLOR = 0x9fd2c4;
@@ -900,8 +901,6 @@
   function build(THREE, options) {
     var settings = options || {};
     var low = settings.tier === "low";
-    /* 低档不下发色彩锚点的点光源（按片元计价）：牌面仍是自发光的中枢色彩身份，倒影光带照铺。 */
-    var anchorLightOn = settings.anchorLights !== false;
     var random = LP.rng(0x5157);
     var group = new THREE.Group();
     var textures = [];
@@ -1262,22 +1261,18 @@
       { title: "电梯检修", subtitle: "LIFT CHECK", color: "#ffb060" }
     ]);
 
-    /* 色彩锚点（规格 #86 §2，V3-T03；装配件 colorAnchor 在 aissop-lowpoly.js）：中枢的三块高饱和自发光广告牌，偏青绿——牌面本身就是
+    /* 色彩锚点（规格 #86 §2，V3-T03；套件 LP.anchorKit 在 aissop-lowpoly.js）：中枢的三块高饱和自发光广告牌，偏青绿——牌面本身就是
        中枢的色彩身份，暗部是留给它的负空间。不参与轮播；每块带一盏同色点光源向周围的钢板与甲板泼色，并登记为水面霓虹源
-       （anchorLights 并入 waterLights，投影层在水面镜面点铺倒影光带）。选位避开地标基座、标签与视线上的遮挡：西侧罐区旁的双柱立牌
+       （倒影登记由 LP.regionExports 并入 waterLights，投影层在水面镜面点铺倒影光带）。选位避开地标基座、标签与视线上的遮挡：西侧罐区旁的双柱立牌
        （冷却塔正前方不用：牌面在视图里叠在塔顶青色光环的泛光上，被洗成近白）、泵房前脸、东侧罐区的双柱立牌——保留负空间，不为塞满而加。 */
-    var colorAnchors = [];
-    var anchorLights = [];
-    var anchorHost = { group: group, textures: textures, aoExclude: aoExclude, lights: anchorLights };
     /* HDR 倍率 1.1（刚过泛光阈值 1.0）：ACES 的输入矩阵把约三分之一的绿通道折进红通道，青绿越亮越被压成近白，大面积牌面的
        自泛光还会再把自己推高——与暗潮深渊把高动态范围光的最高通道控制在 1.8 左右是同一条规律。曙光偏橙、深渊偏品红不受影响，仍用默认的 2。 */
-    var ANCHOR = { color: "#1fffd0", frameColor: 0x2a3236, hdr: 1.1 };
-    function anchor(spec) {
-      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, Object.assign({ color: ANCHOR.color, frameColor: ANCHOR.frameColor, hdr: ANCHOR.hdr, light: anchorLightOn }, spec)));
-    }
-    anchor({ x: -17.0, y: 1.25, z: 6.3, rotationY: 0.35, width: 1.3, height: 0.65, mount: { kind: "posts", color: P.steel, spread: 0.4, height: 1.5, roughness: 0.6, metalness: 0.5 } });
-    anchor({ x: -7.3, y: T.deck + 0.6, z: 5.22, rotationY: 0.2, width: 1.2, height: 0.6, mount: { kind: "wall" } });
-    anchor({ x: 14.9, y: 1.15, z: 6.6, rotationY: 0.6, width: 1.4, height: 0.7, mount: { kind: "posts", color: P.steel, spread: 0.4, height: 1.4, roughness: 0.6, metalness: 0.5 } });
+    /* 泼色灯 6 cd：T03 时的 5 cd 主灯与一盏同位的 1 cd 补灯并成一盏——同位同色的两盏灯在着色上就是一盏，画面不变。
+       套件 LP.anchorKit 登记牌面与倒影；低档不下发点光源（按片元计价），牌面仍是自发光的中枢色彩身份，倒影光带照铺。 */
+    var anchors = LP.anchorKit(THREE, { group: group, textures: textures, aoExclude: aoExclude }, settings, { color: "#1fffd0", frameColor: 0x2a3236, hdr: 1.1, intensity: 6 });
+    anchors.place({ x: -17.0, y: 1.25, z: 6.3, rotationY: 0.35, width: 1.3, height: 0.65, mount: { kind: "posts", color: P.steel, spread: 0.4, height: 1.5, roughness: 0.6, metalness: 0.5 } });
+    anchors.place({ x: -7.3, y: T.deck + 0.6, z: 5.22, rotationY: 0.2, width: 1.2, height: 0.6, mount: { kind: "wall" } });
+    anchors.place({ x: 14.9, y: 1.15, z: 6.6, rotationY: 0.6, width: 1.4, height: 0.7, mount: { kind: "posts", color: P.steel, spread: 0.4, height: 1.4, roughness: 0.6, metalness: 0.5 } });
 
     var FLAG_PALETTE = { pole: 0x8a94a8, poleRoughness: 0.5, poleMetalness: 0.6, clothRoughness: 0.9, clothGlow: 0.25 };
     function flag(x, y, z, color, poleHeight) {
@@ -1297,9 +1292,10 @@
 
     /* 局部彩色光：铸厂炉火暖橙、高塔品红、引导门黄绿。它们立在甲板上方、水面之上，也是湿地反射的霓虹源：
        位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
-    /* 锚点的泼色灯有两处来源：colorAnchor 自己建的那盏，和这里按霓虹源规格为它补的一盏（T03 调色时就在）——低档两处都不建。 */
+    /* 这里只建霓虹源自己的灯：锚点的泼色灯由套件里的 colorAnchor 建（每块一盏，低档不建），它的倒影登记由 LP.regionExports
+       并入 waterLights，不再按霓虹源规格为每块锚点另建一盏同位的补灯——那曾让场景多出三盏白耗的片元灯。 */
     var NEON_LIGHTS = [[11.0, 1.4, 3.6, 0xff9a5a, 0.9, 6], [-11.0, 1.6, 5.6, 0xff6a9a, 0.6, 5], [-3.5, 1.8, 5.0, 0xc8f060, 0.5, 5]];
-    NEON_LIGHTS.concat(anchorLightOn ? anchorLights : []).forEach(function (spec) {
+    NEON_LIGHTS.forEach(function (spec) {
       var light = new THREE.PointLight(spec[3], spec[4], spec[5], 1.6);
       light.position.set(spec[0], spec[1], spec[2]);
       group.add(light);
@@ -1352,9 +1348,7 @@
       });
       dynamics.valves.forEach(function (wheel) { wheel.rotation.z = t * wheel.userData.speed; });
       flowMaterials.forEach(function (material) { material.map.offset.x = -t * 0.22; });
-      dynamics.clouds.forEach(function (cloud) {
-        cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + 20) % 40) - 20;
-      });
+      LP.driftClouds(dynamics.clouds, t);
       for (var s = 0; s < steamCount; s += 1) {
         var seed = steamSeeds[s];
         var age = (t * 0.18 + seed.age) % 1;
@@ -1386,13 +1380,8 @@
     }
 
     update(0);
-    /* clouds / waterLights / waterLevel / colorAnchors：城市光云、水面霓虹源与色彩锚点交给投影层，把云心、镜面反射点与牌心投影到画布上作为公开结果。 */
-    return {
-      group: group, update: update, dispose: dispose, aoExclude: aoExclude,
-      clouds: dynamics.clouds, colorAnchors: colorAnchors,
-      anchorLights: colorAnchors.filter(function (entry) { return !!entry.light; }).length,
-      waterLights: NEON_LIGHTS.concat(anchorLights).map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water
-    };
+    /* clouds / waterLights / waterLevel / colorAnchors（LP.regionExports）：城市光云、水面霓虹源与色彩锚点交给投影层，把云心、镜面反射点与牌心投影到画布上作为公开结果。 */
+    return Object.assign({ group: group, update: update, dispose: dispose, aoExclude: aoExclude }, LP.regionExports(dynamics, anchors, NEON_LIGHTS, T.water));
   }
 
   window.ZhiyuRegionSystem = {

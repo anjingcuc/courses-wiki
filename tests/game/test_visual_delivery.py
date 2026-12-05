@@ -14,7 +14,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from conftest import DELIVERED_DIR
+from conftest import DELIVERED_DIR, VIEWPORTS
 from test_t01_expedition import answer_key
 from test_t02_economy import answer_trial, browse_all_intel_pages
 from test_t04_rift import open_terminal_details
@@ -23,7 +23,6 @@ from test_t15_finale import callout, open_game
 
 pytestmark = pytest.mark.game
 
-VIEWS = ((1366, 768), (1920, 1080))
 # 面板与遮罩的切入动画约 200ms，庆祝层的徽章约 0.8s 翻到正面：落盘前等动画走完。
 SETTLE_MS = 450
 
@@ -58,14 +57,14 @@ def test_terminal_layer_screens_are_delivered_at_both_viewports(game_page: Page,
     # 主菜单：有一份冒险档案时的四个入口（继续远征 / 新的远征 / 设置 / 冒险档案）。
     map_region.get_by_role("button", name="返回主菜单", exact=True).click()
     menu = game_page.get_by_role("main", name="主菜单", exact=True)
-    for width, height in VIEWS:
+    for width, height in VIEWPORTS:
         use_view(game_page, width, height)
         expect(menu.get_by_role("button", name="继续远征", exact=True)).to_be_visible()
         deliver(game_page, "menu", width, height)
     menu.get_by_role("button", name="继续远征", exact=True).click()
     expect(map_region).to_be_visible()
 
-    for width, height in VIEWS:
+    for width, height in VIEWPORTS:
         use_view(game_page, width, height)
         # 节点详情：下一可玩地标的面板（含章节与进度两行分舱字段）。
         open_terminal_details(game_page)
@@ -105,7 +104,7 @@ def test_terminal_layer_screens_are_delivered_at_both_viewports(game_page: Page,
 def test_celebration_keyframes_are_delivered_at_both_viewports(game_page: Page, game_url: str) -> None:
     """成就解锁（徽章翻到正面、金色粒子爆发）与升星（三颗星依次点亮、带冲击波）的关键帧在两种分辨率下各采一张：
     每种分辨率都从一份全新档案出发，采到的是同一组成就与同一次升星。"""
-    for width, height in VIEWS:
+    for width, height in VIEWPORTS:
         game_page.goto(game_url)
         game_page.wait_for_load_state("networkidle")
         game_page.evaluate("localStorage.clear()")

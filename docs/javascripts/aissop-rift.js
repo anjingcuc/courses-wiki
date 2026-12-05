@@ -455,7 +455,7 @@
     navigation.appendChild(previous);
     navigation.appendChild(element("span", "", "全部作答后手动交卷，或等待截止时间自动交卷。"));
     navigation.appendChild(button("放弃裂隙", "zg-rift-abandon", function () {
-      var confirmAbandon = button("确认放弃裂隙", "zg-primary", function () {
+      var confirmAbandon = button("确认放弃裂隙", "zg-primary zg-danger", function () {
         game.closeModal(false);
         settle(game, "abandoned");
         renderResult(game);

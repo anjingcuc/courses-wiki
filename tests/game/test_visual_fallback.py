@@ -124,7 +124,7 @@ def landmark_data_anchor(page: Page, level_id: str) -> list[float]:
 
 def test_illustration_feedback_and_panels_match_the_three_dimensional_map(game_page: Page, game_url: str) -> None:
     """降级版复用同一套反馈动效：升星仍是三颗星依次点亮（约 1.8s），成就解锁仍有全屏庆祝层（约 2.5s）；
-    节点详情与设置仍是切角玻璃面板。"""
+    节点详情与三维模式同为直角终端面板（ADR-0004）。"""
     open_illustrated_map(game_page, game_url)
     callout(game_page).get_by_role("button", name="跳过引导", exact=True).click()
     open_terminal_details(game_page)
@@ -132,7 +132,7 @@ def test_illustration_feedback_and_panels_match_the_three_dimensional_map(game_p
     style = details.evaluate(
         "node => { const s = getComputedStyle(node); return { clip: s.clipPath, blur: s.backdropFilter || s.webkitBackdropFilter || '', edge: s.borderTopWidth, animation: s.animationName }; }"
     )
-    assert style["clip"].startswith("polygon(") and "blur" in style["blur"] and style["edge"] == "1px" and style["animation"] == "zg-panel-open", style
+    assert style["clip"] == "none" and "blur" not in style["blur"] and style["edge"] == "1px" and style["animation"] == "zg-panel-open", style
     game_page.get_by_role("button", name="进入情报站", exact=True).click()
     browse_all_intel_pages(game_page)
     game_page.get_by_role("button", name="完成破译", exact=True).click()

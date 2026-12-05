@@ -1,4 +1,6 @@
-/* 《智域守望》1600×900 逻辑舞台与 DOM 界面。 */
+/* 《智域守望》1600×900 逻辑舞台与 DOM 界面：结构、布局与地标标签族（世界层）的样式。
+   终端层的外观（面板、按钮、颜色语义、角标）自视觉第三轮 T04 起集中在 aissop-ui.css（ADR-0004）；
+   这里被它覆盖的旧规则已删除，只保留仍被世界层投影元素或布局消费的声明。 */
 body.zg-active {
   overflow: hidden;
 }
@@ -40,38 +42,36 @@ body.zg-active .md-content__inner {
 .zg-root input {
   font: inherit;
 }
+/* 世界层投影按钮的基础样式：地标标签（.zg-node）、异常信号入口（.zg-anomaly-entry）与星尘彩蛋（.zg-stardust）被排除在
+   aissop-ui.css 的终端层描边按钮重置之外，仍从这里取描边、圆角、内边距、文字色与悬停过渡；终端层按钮的全部外观由
+   aissop-ui.css 给出。旧的 46px 最小高度与实心底色对谁都已被覆盖，已删。 */
 .zg-root button {
-  min-height: 46px;
   border: 1px solid rgba(84, 244, 255, 0.45);
   border-radius: 10px;
   padding: 0.7rem 1.2rem;
   color: #effdff;
-  background: rgba(12, 30, 55, 0.92);
   cursor: pointer;
   transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
 }
-.zg-root button:hover {
+/* 悬停反馈只属于世界层这三个元素（地标标签的描边转青、窄屏标签与异常入口上浮 2px）；
+   终端层按钮的悬停在 aissop-ui.css（描边转主色加左侧色条）。三维模式下投影标签的 transform 由下方更高特异性的规则钉在锚点上。 */
+.zg-root .zg-node:hover,
+.zg-root .zg-anomaly-entry:hover,
+.zg-root .zg-stardust:hover {
   transform: translateY(-2px);
   border-color: var(--zg-cyan);
-  background: rgba(22, 58, 89, 0.96);
 }
+/* 键盘焦点是青色（可交互）；地标标签自身的焦点环在三维模式下画在建筑轮廓上（.zg-focus-ring）。 */
 .zg-root button:focus-visible,
 .zg-root a:focus-visible,
 .zg-root input:focus-visible {
-  outline: 3px solid var(--zg-gold);
+  outline: 3px solid var(--zg-cyan);
   outline-offset: 4px;
 }
 .zg-root button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
   transform: none;
-}
-.zg-primary {
-  border-color: var(--zg-cyan) !important;
-  color: #03121b !important;
-  background: linear-gradient(135deg, #9affff, #54d8ff) !important;
-  font-weight: 800;
-  box-shadow: 0 0 28px rgba(84, 244, 255, 0.24);
 }
 .zg-frame {
   position: absolute;
@@ -129,14 +129,9 @@ body.zg-active .md-content__inner {
   z-index: 1;
   width: 780px;
   padding: 58px 68px;
-  border: 1px solid rgba(84, 244, 255, 0.26);
-  border-radius: 24px;
-  background: linear-gradient(145deg, rgba(12, 25, 51, 0.94), rgba(8, 10, 29, 0.94));
-  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.45);
 }
 .zg-eyebrow {
   color: var(--zg-cyan);
-  font-size: 18px;
   letter-spacing: 0.28em;
   text-transform: uppercase;
 }
@@ -161,16 +156,11 @@ body.zg-active .md-content__inner {
   width: 360px;
   margin: 34px auto 0;
 }
-.zg-menu-actions .zg-primary {
-  min-height: 64px;
-  font-size: 23px;
-}
 .zg-menu-alert {
   margin: 0 0 6px;
   padding: 18px 22px;
   border: 1px solid #ffadc0;
   border-left-width: 5px;
-  border-radius: 12px;
   color: #ffe2ea;
   background: rgba(97, 22, 45, 0.38);
   font-size: 17px;
@@ -195,18 +185,10 @@ body.zg-active .md-content__inner {
   z-index: 5;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 20px;
-}
-.zg-brand-small {
-  color: var(--zg-cyan);
-  font-size: 22px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
 }
 .zg-topbar-actions {
   display: flex;
-  gap: 12px;
 }
 .zg-map {
   padding-top: 34px;
@@ -467,12 +449,12 @@ body.zg-active .md-content__inner {
 }
 .zg-focus-ring.is-focused {
   visibility: visible;
-  fill: rgba(255, 211, 106, 0.12);
-  stroke: var(--zg-gold);
+  fill: rgba(84, 244, 255, 0.12);
+  stroke: var(--zg-cyan);
 }
 .zg-focus-ring.is-tutorial {
   visibility: visible;
-  stroke: var(--zg-gold);
+  stroke: var(--zg-cyan);
   animation: zg-focus-ring-pulse 1.4s ease-in-out infinite;
 }
 @keyframes zg-focus-ring-pulse {
@@ -581,7 +563,7 @@ body.zg-active .md-content__inner {
   .zg-map-field.is-projected .zg-node:focus-visible,
   .zg-map-field.is-illustrated .zg-node:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px var(--zg-gold), 0 0 34px color-mix(in srgb, var(--node-accent) 38%, transparent);
+    box-shadow: 0 0 0 3px var(--zg-cyan), 0 0 34px color-mix(in srgb, var(--node-accent) 38%, transparent);
   }
 }
 /* ---------- 视觉 T08：等距插画降级 ----------
@@ -639,7 +621,8 @@ body.zg-active .md-content__inner {
   }
 }
 /* ---------- 视觉 T03：区域视图条 ----------
-   曙光港区 / 系统中枢 / 暗潮深渊 与地图总览。贴在地图区域右上角，详情面板最高只到它下方。 */
+   曙光港区 / 系统中枢 / 暗潮深渊 与地图总览。贴在地图区域右上角，详情面板最高只到它下方。
+   按钮本体的切角、悬停与按下态由 aissop-ui.css 的世界层规则给出（ADR-0004）。 */
 .zg-region-bar {
   position: absolute;
   z-index: 4;
@@ -648,31 +631,6 @@ body.zg-active .md-content__inner {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-.zg-root .zg-region-button {
-  min-height: 32px;
-  padding: 0 12px;
-  border: 1px solid rgba(84, 244, 255, 0.4);
-  border-radius: 6px;
-  color: #d5f7ff;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  background: rgba(7, 16, 34, 0.72);
-  backdrop-filter: blur(6px);
-  transition: border-color 140ms ease, box-shadow 140ms ease, color 140ms ease;
-}
-.zg-root .zg-region-button:hover {
-  border-color: var(--zg-cyan);
-  box-shadow: 0 0 14px rgba(84, 244, 255, 0.35);
-}
-.zg-root .zg-region-button[aria-pressed="true"] {
-  color: #06111e;
-  border-color: var(--zg-cyan);
-  background: linear-gradient(135deg, #a9ffff, #66bfff);
-}
-.zg-root .zg-region-overview[aria-pressed="true"] {
-  background: linear-gradient(135deg, #ffe9a8, #ffd36a);
-  border-color: var(--zg-gold);
 }
 /* 区域视图里其它区域的地标标签淡出：镜头已聚焦本区，远处的名字只作方位提示，不与本区抢眼；仍可点击、键盘可达。 */
 .zg-map-field:not(.zg-map-pending)[data-view="dawn"] .zg-node:not([data-region="dawn"]),
@@ -696,19 +654,11 @@ body.zg-active .md-content__inner {
   max-height: calc(96% - 56px);
   overflow-y: auto;
   padding: 28px;
-  border: 1px solid rgba(84, 244, 255, 0.38);
-  border-radius: 18px;
-  background: rgba(7, 18, 38, 0.94);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
 }
 .zg-node-detail h3 {
   margin: 12px 0 6px;
   color: #f0fbff;
   font-size: 34px;
-}
-.zg-node-detail .zg-node-chapter {
-  color: #d5e6f8;
-  font-weight: 700;
 }
 .zg-node-detail p {
   color: #a9bdd4;
@@ -823,7 +773,6 @@ body.zg-active .md-content__inner {
 .zg-signal-missing {
   padding: 28px;
   border: 1px dashed #ffbb6e;
-  border-radius: 12px;
   color: #ffdcaa;
   background: rgba(73, 43, 19, 0.35);
 }
@@ -836,14 +785,12 @@ body.zg-active .md-content__inner {
 /* 真实样本附件：与“信号缺失”（文件不存在）不同，这里是刻意不接入，用红色实线边框区分。 */
 .zg-signal-blocked {
   border: 1px solid #ff6f9f;
-  border-radius: 10px;
   color: #ffd0dd;
   background: rgba(90, 15, 60, 0.4);
 }
 .zg-archive-note {
   padding: 12px 16px;
   border-left: 4px solid #d9a85c;
-  border-radius: 8px;
   color: #e8d9b5;
   background: rgba(122, 90, 42, 0.18);
   line-height: 1.6;
@@ -894,10 +841,6 @@ body.zg-active .md-content__inner {
 .zg-dialog {
   width: min(560px, calc(100% - 40px));
   padding: 32px;
-  border: 1px solid rgba(84, 244, 255, 0.4);
-  border-radius: 18px;
-  background: #0b1428;
-  box-shadow: 0 24px 90px #000;
 }
 .zg-dialog h2 {
   margin: 0 0 12px;
@@ -906,7 +849,6 @@ body.zg-active .md-content__inner {
 }
 .zg-dialog p {
   color: #adc0d7;
-  line-height: 1.75;
 }
 .zg-setting-row {
   display: flex;
@@ -914,9 +856,6 @@ body.zg-active .md-content__inner {
   gap: 14px;
   min-height: 56px;
   padding: 12px 16px;
-  border: 1px solid #31526d;
-  border-radius: 10px;
-  cursor: pointer;
 }
 .zg-setting-row input {
   width: 22px;
@@ -927,10 +866,6 @@ body.zg-active .md-content__inner {
   display: grid;
   gap: 12px;
   margin-top: 24px;
-}
-.zg-danger {
-  border-color: #ff839d !important;
-  color: #ffdce4 !important;
 }
 .zg-noscript {
   position: fixed;
@@ -973,13 +908,8 @@ body.zg-active .md-content__inner {
   align-items: center;
   gap: 12px;
 }
-.zg-intel-locate {
-  border-color: var(--zg-cyan);
-  color: var(--zg-cyan);
-}
 .zg-assisted,
 .zg-assisted-badge {
-  color: #ffd36a;
   font-weight: 800;
 }
 .zg-clue-hint {
@@ -994,14 +924,11 @@ body.zg-active .md-content__inner {
   min-height: 0;
   margin: 0;
   padding: 30px 40px;
-  border: 1px solid rgba(84, 244, 255, 0.25);
-  border-radius: 20px;
-  background: rgba(7, 17, 36, 0.94);
 }
 .zg-question legend {
   padding: 0 12px;
   color: var(--zg-cyan);
-  font-size: 17px;
+  font-size: 20px;
   letter-spacing: 0.12em;
 }
 .zg-question-title {
@@ -1020,24 +947,15 @@ body.zg-active .md-content__inner {
   align-items: center;
   min-height: 90px;
   padding: 16px 20px;
-  border: 1px solid #294a66;
-  border-radius: 14px;
   color: #dceeff;
-  background: #0b1b31;
   cursor: pointer;
 }
 .zg-option:hover {
   border-color: var(--zg-cyan);
 }
-.zg-option:has(input:checked) {
-  border-color: var(--zg-gold);
-  background: #17324b;
-  box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.3);
-}
 .zg-option input {
   width: 22px;
   height: 22px;
-  accent-color: var(--zg-gold);
 }
 .zg-option-marker {
   color: var(--zg-cyan);
@@ -1075,9 +993,6 @@ body.zg-active .md-content__inner {
   flex-wrap: wrap;
   gap: 16px 24px;
   padding: 24px 28px;
-  border: 1px solid rgba(84, 244, 255, 0.3);
-  border-radius: 16px;
-  background: #0b1930;
 }
 .zg-result-score {
   color: #f4fdff;
@@ -1090,13 +1005,11 @@ body.zg-active .md-content__inner {
 .zg-perfect-badge {
   padding: 8px 14px;
   border: 1px solid var(--zg-gold);
-  border-radius: 999px;
   color: #241900;
   background: var(--zg-gold);
   font-weight: 900;
 }
 .zg-reward {
-  color: #8dffcf;
   font-size: 20px;
 }
 .zg-best {
@@ -1112,15 +1025,6 @@ body.zg-active .md-content__inner {
 }
 .zg-root .zg-review-item {
   padding: 16px 20px;
-  border: 1px solid #2a465f;
-  border-radius: 12px;
-  background: #091527;
-}
-.zg-root .zg-review-item.is-wrong {
-  border-left: 5px solid #ff839d;
-}
-.zg-root .zg-review-item.is-correct {
-  border-left: 5px solid #68efbb;
 }
 .zg-root .zg-review-item summary {
   margin: 0;
@@ -1169,9 +1073,6 @@ body.zg-active .md-content__inner {
   flex-direction: column;
   gap: 14px;
   padding: 28px;
-  border: 1px solid rgba(84, 244, 255, 0.28);
-  border-radius: 18px;
-  background: rgba(8, 20, 39, 0.96);
 }
 .zg-shop-item h3,
 .zg-shop-item p {
@@ -1201,9 +1102,6 @@ body.zg-active .md-content__inner {
   width: min(900px, 100%);
   margin: 40px auto 0;
   padding: 40px;
-  border: 1px solid rgba(84, 244, 255, 0.3);
-  border-radius: 20px;
-  background: rgba(8, 20, 39, 0.96);
 }
 .zg-archive-panel h2 {
   margin: 0 0 12px;
@@ -1211,7 +1109,6 @@ body.zg-active .md-content__inner {
 }
 .zg-archive-panel p {
   color: #a9bfd7;
-  line-height: 1.7;
 }
 .zg-archive-best {
   color: var(--zg-gold) !important;
@@ -1233,7 +1130,6 @@ body.zg-active .md-content__inner {
   width: 100%;
   padding: 16px;
   border: 1px dashed #4c718d;
-  border-radius: 12px;
   color: #cde3f7;
   background: #071426;
   cursor: pointer;
@@ -1264,9 +1160,6 @@ body.zg-active .md-content__inner {
 }
 .zg-archive-level {
   padding: 16px 18px;
-  border: 1px solid #294862;
-  border-radius: 12px;
-  background: #091527;
 }
 .zg-archive-level h3 {
   margin: 0 0 8px;
@@ -1275,7 +1168,6 @@ body.zg-active .md-content__inner {
 }
 .zg-archive-level p {
   margin: 6px 0;
-  font-size: 15px;
 }
 .zg-archive-level-status {
   color: #83f4c5 !important;
@@ -1401,12 +1293,7 @@ body.zg-active .md-content__inner {
   gap: 8px 28px;
   align-items: center;
   padding: 16px 22px;
-  border: 1px solid rgba(255, 211, 106, 0.55);
-  border-left: 6px solid var(--zg-gold);
-  border-radius: 16px;
   color: #f4f8ff;
-  background: rgba(10, 16, 34, 0.96);
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
 }
 .zg-tutorial-actions {
   display: grid;
@@ -1421,12 +1308,10 @@ body.zg-active .md-content__inner {
   margin-bottom: 10px;
 }
 .zg-tutorial-title {
-  color: var(--zg-gold);
   font-size: 19px;
   letter-spacing: 0.08em;
 }
 .zg-tutorial-dots {
-  color: var(--zg-gold);
   letter-spacing: 0.3em;
 }
 .zg-tutorial-text,
@@ -1454,22 +1339,18 @@ body.zg-active .md-content__inner {
 .zg-root .zg-tutorial-choices button {
   min-width: 120px;
 }
-.zg-root .zg-tutorial-choices button[aria-pressed="true"] {
-  border-color: var(--zg-gold);
-  box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.4);
-}
 .zg-tutorial [hidden] {
   display: none;
 }
-/* 引导高亮：节点用金色描边脉冲，详情按钮用同色描边；状态不只依赖颜色，文案同步说明。 */
+/* 引导高亮：节点与详情按钮的描边脉冲都是青色（引导指向下一目标，琥珀只留给奖励）；状态不只依赖颜色，文案同步说明。 */
 .zg-root .zg-node.is-tutorial-target {
-  outline: 4px solid var(--zg-gold);
+  outline: 4px solid var(--zg-cyan);
   outline-offset: 6px;
   animation: zg-tutorial-pulse 1.4s ease-in-out infinite;
 }
 .zg-root .zg-tutorial-target {
-  border-color: var(--zg-gold) !important;
-  box-shadow: 0 0 0 3px rgba(255, 211, 106, 0.35);
+  border-color: var(--zg-cyan) !important;
+  box-shadow: 0 0 0 3px rgba(84, 244, 255, 0.35);
 }
 @keyframes zg-tutorial-pulse {
   0%, 100% { outline-offset: 6px; }
@@ -1482,7 +1363,6 @@ body.zg-active .md-content__inner {
   right: 88px;
   padding: 12px 20px;
   border: 1px solid var(--zg-gold);
-  border-radius: 999px;
   color: #241900;
   background: var(--zg-gold);
   font-size: 22px;
@@ -1502,7 +1382,6 @@ body.zg-active .md-content__inner {
   margin: 14px 0 0;
   padding: 12px 16px;
   border-left: 4px solid var(--zg-cyan);
-  border-radius: 8px;
   color: #d5f8ff;
   background: rgba(15, 48, 68, 0.75);
   font-size: 15px;

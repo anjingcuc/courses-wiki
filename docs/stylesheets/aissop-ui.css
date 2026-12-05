@@ -1,12 +1,24 @@
-/* 《智域守望》视觉 T06：细边框切角玻璃面板、描边按钮、本地 Rajdhani 与五级反馈动效的样式。
-   与 aissop-game.css 等基础样式分开存放：这里只做外观重做，不改动任何结构、角色、可访问名称与文案。
-   玻璃面板配方（可滚动的面板也适用，不依赖伪元素）：
-     - 1px 细霓虹描边走 border（直边），两个对角的斜线用背景里的对角渐变瓦片沿裁剪边画出；
-     - 切角用 clip-path 多边形；半透明玻璃质感来自 backdrop-filter 毛玻璃 + 低不透明度渐变底；
-     - 内侧高光用 inset box-shadow；clip-path 会裁掉外侧阴影，所以面板不再画外阴影。 */
+/* 《智域守望》视觉第三轮 T04（ADR-0004）：界面几何按层分离——终端层的工业终端语言。
+   与 aissop-game.css 等基础样式分开存放：这里只做外观，不改动任何结构、角色、可访问名称与文案。
+
+   归层规则（每一处新组件先判定属于哪一层）：
+   - 终端层：玩家手里的界面——主菜单、面板、对话框、按钮、补给站、荣耀殿堂、冒险档案、设置、实验室、裂隙与试炼。
+     直角（border-radius: 0，不用 clip-path）、1px 细描边、半透明炭黑底；层次靠叠加与透明度，不靠厚阴影；
+     模糊只用在模态遮罩上，面板本体用更不透明的填充。
+   - 世界层：地图上的地标标签（.zg-node*）、轮廓环（.zg-focus-ring）、区域视图条（.zg-region-button）。
+     保留切角，由各自的规则完整给出样式；终端层的描边按钮重置用 :not() 把它们整体排除。
+   两种几何只在层间区分，同一层内不混用。
+
+   一色一职：--zg-cyan 只表示选中、下一目标、可交互；--zg-gold（琥珀）只表示奖励、金币、成就、星尘；
+   黄黑斜纹只表示危险与不可逆（.zg-danger 与裂隙的「放弃裂隙」），一屏最多一两处。
+
+   角标配方（可滚动的面板同样适用，不依赖伪元素）：四角的 L 形角标三角、十字定位标与右上主色短条都是背景图层，
+   画在元素自己的盒子上，内容滚动时留在原位。编号即纹理：区域码、节点码用 ::before / ::after 的 attr() 生成，
+   一律带空的替代文本（content: "…" / ""），不进入可访问名称——不带替代文本的生成内容会成为按钮名的一部分。 */
 
 /* ---------- 本地字体：Rajdhani 500 / 700（SIL OFL 1.1，许可见 assets/fonts/rajdhani/OFL.txt）----------
-   只取拉丁与数字子集，中文继续走站内黑体 Noto Sans SC：按字形回退，不整体换字体。 */
+   只取拉丁与数字子集，中文继续走站内黑体 Noto Sans SC：按字形回退，不整体换字体。
+   Rajdhani 的 x 高度小：同一档字号比 Noto Sans SC 再放大 1px。 */
 @font-face {
   font-family: "Rajdhani";
   font-style: normal;
@@ -27,13 +39,46 @@
   --zg-num: "Rajdhani", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --zg-edge: rgba(84, 244, 255, 0.55);
   --zg-edge-soft: rgba(84, 244, 255, 0.28);
-  --zg-glass: linear-gradient(160deg, rgba(14, 32, 60, 0.76), rgba(5, 10, 26, 0.68));
-  --zg-chamfer: 20px;
+  --zg-panel: rgba(11, 15, 21, 0.86);
+  --zg-panel-card: rgba(15, 20, 27, 0.8);
+  --zg-panel-modal: rgba(8, 11, 17, 0.94);
+  --zg-hairline: rgba(160, 200, 220, 0.16);
+  --zg-corner: rgba(84, 244, 255, 0.7);
+  --zg-cross: rgba(84, 244, 255, 0.4);
+  --zg-bar: var(--zg-cyan);
+}
+/* 角标图层：右上主色短条；每角一枚 8px 角标三角与两条 18px 的 L 形边（比 1px 描边更亮更厚）；每角一枚 9px 十字定位标。
+   自定义属性在声明它的元素上求值，所以这份清单与使用它的面板声明在一起，庆祝徽章才能用 --celebrate 重新着色。 */
+.zg-root,
+.zg-celebration-badge {
+  --zg-marks:
+    linear-gradient(var(--zg-bar), var(--zg-bar)) right 26px top 0 / 40px 3px no-repeat,
+    linear-gradient(to bottom right, var(--zg-corner) 50%, transparent 50%) left top / 8px 8px no-repeat,
+    linear-gradient(var(--zg-corner), var(--zg-corner)) left top / 18px 2px no-repeat,
+    linear-gradient(var(--zg-corner), var(--zg-corner)) left top / 2px 18px no-repeat,
+    linear-gradient(to bottom left, var(--zg-corner) 50%, transparent 50%) right top / 8px 8px no-repeat,
+    linear-gradient(var(--zg-corner), var(--zg-corner)) right top / 18px 2px no-repeat,
+    linear-gradient(var(--zg-corner), var(--zg-corner)) right top / 2px 18px no-repeat,
+    linear-gradient(to top left, var(--zg-corner) 50%, transparent 50%) right bottom / 8px 8px no-repeat,
+    linear-gradient(var(--zg-corner), var(--zg-corner)) right bottom / 18px 2px no-repeat,
+    linear-gradient(var(--zg-corner), var(--zg-corner)) right bottom / 2px 18px no-repeat,
+    linear-gradient(to top right, var(--zg-corner) 50%, transparent 50%) left bottom / 8px 8px no-repeat,
+    linear-gradient(var(--zg-corner), var(--zg-corner)) left bottom / 18px 2px no-repeat,
+    linear-gradient(var(--zg-corner), var(--zg-corner)) left bottom / 2px 18px no-repeat,
+    linear-gradient(var(--zg-cross), var(--zg-cross)) 13px 17px / 9px 1px no-repeat,
+    linear-gradient(var(--zg-cross), var(--zg-cross)) 17px 13px / 1px 9px no-repeat,
+    linear-gradient(var(--zg-cross), var(--zg-cross)) right 13px top 17px / 9px 1px no-repeat,
+    linear-gradient(var(--zg-cross), var(--zg-cross)) right 17px top 13px / 1px 9px no-repeat,
+    linear-gradient(var(--zg-cross), var(--zg-cross)) right 13px bottom 17px / 9px 1px no-repeat,
+    linear-gradient(var(--zg-cross), var(--zg-cross)) right 17px bottom 13px / 1px 9px no-repeat,
+    linear-gradient(var(--zg-cross), var(--zg-cross)) left 13px bottom 17px / 9px 1px no-repeat,
+    linear-gradient(var(--zg-cross), var(--zg-cross)) left 17px bottom 13px / 1px 9px no-repeat;
 }
 
-/* ---------- 玻璃面板 ----------
-   大面板（主菜单、节点详情、对话框、补给站卡片、档案面板、实验室卡片与场景、裂隙结算、异常信号、题目卡）用 20px 切角，
-   面板内的小卡片（成就、复盘条目、关卡记录、设置行、选项卡、实验场景入口）用 10px 切角与更轻的毛玻璃，形成层次。 */
+/* ---------- 终端层面板 ----------
+   大面板（主菜单、节点详情、对话框、补给站卡片、档案面板、实验室卡片 / 场景 / 证据面板、裂隙结算、异常信号、题目卡）
+   直角 + 1px 细描边 + 半透明炭黑底 + 四角角标；面板内的小卡片（成就、复盘条目、关卡记录、设置行、选项卡、实验模式与拓扑）
+   用更轻的描边与填充，形成层次。两者都不模糊、不投影。 */
 .zg-menu-panel,
 .zg-node-detail,
 .zg-dialog,
@@ -42,6 +87,9 @@
 .zg-lab-card,
 .zg-lab-challenge,
 .zg-lab-inspector,
+.zg-lab-panel,
+.zg-lab-step,
+.zg-lab-notice,
 .zg-rift-chip-box,
 .zg-rift-result-summary,
 .zg-anomaly-brief,
@@ -50,84 +98,226 @@
 .zg-question,
 .zg-result-summary,
 .zg-drop-pending,
-.zg-starboost-status {
+.zg-starboost-status,
+.zg-tutorial {
   border: 1px solid var(--zg-edge);
   border-radius: 0;
-  background:
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
-    var(--zg-glass);
-  clip-path: polygon(var(--zg-chamfer) 0, 100% 0, 100% calc(100% - var(--zg-chamfer)), calc(100% - var(--zg-chamfer)) 100%, 0 100%, 0 var(--zg-chamfer));
-  -webkit-backdrop-filter: blur(14px) saturate(1.25);
-  backdrop-filter: blur(14px) saturate(1.25);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(84, 244, 255, 0.08);
+  background: var(--zg-marks), var(--zg-panel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   animation: zg-panel-open 200ms ease-out both;
 }
-.zg-achievement,
-.zg-review-item,
-.zg-archive-level,
-.zg-setting-row,
-.zg-option,
-.zg-rift-chip,
-.zg-anomaly-cache-item,
-.zg-lab-modes,
-.zg-lab-topology {
-  --zg-chamfer: 10px;
+/* 对话框压在当前界面之上：逻辑关系是「覆盖」，所以只淡入；其余面板从所在界面展开。模态遮罩负责毛玻璃，对话框本体用更不透明的炭黑。 */
+.zg-dialog {
+  background: var(--zg-marks), var(--zg-panel-modal);
+  animation-name: zg-panel-fade;
+}
+/* 奖励类面板（异常奖励、待领取掉落、道具补星）的描边与角标是琥珀；裂隙面板沿用裂隙的紫色身份。 */
+.zg-anomaly-reward,
+.zg-drop-pending,
+.zg-starboost-status {
+  --zg-edge: rgba(255, 211, 106, 0.5);
+  --zg-corner: rgba(255, 211, 106, 0.7);
+  --zg-cross: rgba(255, 211, 106, 0.4);
+  --zg-bar: var(--zg-gold);
+}
+.zg-rift-chip-box,
+.zg-rift-result-summary {
+  --zg-edge: rgba(201, 156, 255, 0.5);
+  --zg-corner: rgba(201, 156, 255, 0.7);
+  --zg-cross: rgba(201, 156, 255, 0.4);
+  --zg-bar: #c99cff;
+}
+/* 小卡片带 .zg-root 前缀（0,2,0）：与各模块样式表里带前缀的同名规则同一特异性格，本文件后加载即胜出，状态类再在其后覆盖描边。 */
+.zg-root .zg-achievement,
+.zg-root .zg-review-item,
+.zg-root .zg-archive-level,
+.zg-root .zg-setting-row,
+.zg-root .zg-option,
+.zg-root .zg-rift-chip,
+.zg-root .zg-anomaly-cache-item,
+.zg-root .zg-lab-modes,
+.zg-root .zg-lab-topology,
+.zg-root .zg-lab-mode {
   border: 1px solid var(--zg-edge-soft);
   border-radius: 0;
-  background:
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge-soft) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge-soft) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
-    linear-gradient(160deg, rgba(12, 28, 52, 0.62), rgba(5, 10, 26, 0.5));
-  clip-path: polygon(var(--zg-chamfer) 0, 100% 0, 100% calc(100% - var(--zg-chamfer)), calc(100% - var(--zg-chamfer)) 100%, 0 100%, 0 var(--zg-chamfer));
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: var(--zg-panel-card);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   animation: zg-panel-open 200ms ease-out both;
 }
-/* 状态色仍由各模块的语义类表达：这里只保证它们落在新的描边上。 */
-.zg-root .zg-review-item.is-wrong { --zg-edge-soft: rgba(255, 131, 157, 0.6); border-left-width: 3px; border-left-color: #ff839d; }
-.zg-root .zg-review-item.is-correct { --zg-edge-soft: rgba(104, 239, 187, 0.5); border-left-width: 3px; border-left-color: #68efbb; }
-.zg-achievement.is-unlocked { border-color: rgba(84, 244, 255, 0.85); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 22px rgba(84, 244, 255, 0.14); }
-.zg-achievement.is-claimed { border-color: rgba(131, 244, 197, 0.6); }
-.zg-option:has(input:checked) { border-color: var(--zg-gold); background: linear-gradient(160deg, rgba(60, 46, 16, 0.5), rgba(20, 16, 6, 0.4)); box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 .zg-setting-row { cursor: pointer; }
+/* 状态色仍由各模块的语义类表达：这里只保证它们落在新的描边上。 */
+.zg-root .zg-review-item.is-wrong { border-left: 3px solid #ff839d; }
+.zg-root .zg-review-item.is-correct { border-left: 3px solid #68efbb; }
+.zg-achievement.is-unlocked { border-color: rgba(84, 244, 255, 0.85); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 22px rgba(84, 244, 255, 0.12); }
+.zg-achievement.is-claimed { border-color: rgba(131, 244, 197, 0.6); }
 /* 对话框与遮罩一起淡入；节点详情在地图右侧展开。 */
 .zg-modal-backdrop { animation: zg-backdrop-in 200ms ease-out both; }
-.zg-tutorial {
-  --zg-chamfer: 12px;
-  position: absolute;
-  border: 1px solid var(--zg-edge);
-  border-left: 3px solid var(--zg-gold);
-  border-radius: 0;
-  background:
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-gold) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-chamfer) var(--zg-chamfer) no-repeat border-box,
-    linear-gradient(160deg, rgba(14, 30, 54, 0.86), rgba(6, 12, 28, 0.8));
-  clip-path: polygon(var(--zg-chamfer) 0, 100% 0, 100% calc(100% - var(--zg-chamfer)), calc(100% - var(--zg-chamfer)) 100%, 0 100%, 0 var(--zg-chamfer));
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  animation: zg-panel-open 200ms ease-out both;
-}
-/* 面板打开：约 200ms 的展开加淡入。 */
+/* 面板切换：展开（位移加轻微缩放）约 200ms；对话框只淡出 / 淡入。 */
 @keyframes zg-panel-open {
   from { opacity: 0; transform: translateY(8px) scale(0.985); }
   to { opacity: 1; transform: none; }
+}
+@keyframes zg-panel-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes zg-backdrop-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
-/* ---------- 描边按钮：1px 霓虹描边代替实心色块 ----------
-   高 36–40px（主按钮 44px），7px 切角；悬停描边发亮并有扫描线（::after 伪元素动画），按下约 120ms 的位移。
-   clip-path 会裁掉 outline 与外侧阴影，所以键盘焦点环改画在内侧（金色 inset 描边），仍然清晰可见。 */
-/* 切角玻璃按钮：排除地图上的三个投影元素——地标标签（.zg-node）、异常信号入口（.zg-anomaly-entry）与星尘彩蛋（.zg-stardust）。
-   它们的位置来自 aissop-game.css 的 is-projected 规则（position:absolute + 由 --project-x/y 合成的 transform）或各自样式表；
-   这里的 position: relative 会把异常入口拖离投影锚点（静止时只是碰巧落在内容原点上）。
-   :not() 用选择器列表写法，排除项不抬高特异性（仍是 0,2,1）：区域视图条按下态（.zg-region-button[aria-pressed]，0,3,0）等规则原有的层叠关系不变。 */
-.zg-root button:not(.zg-node, .zg-anomaly-entry, .zg-stardust) {
+/* ---------- 一色一职：选中是青色 ----------
+   试炼选项、裂隙芯片、异常缓存条目、实验接入方式的选中态与单选控件本身都是青色；琥珀只留给奖励。 */
+.zg-option:has(input:checked),
+.zg-rift-chip:has(input:checked),
+.zg-anomaly-cache-item:has(input:checked),
+.zg-lab-mode:has(input:checked) {
+  border-color: var(--zg-cyan);
+  background-color: rgba(84, 244, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.35);
+}
+.zg-option input,
+.zg-rift-chip input,
+.zg-lab-mode input,
+.zg-tutorial-choices input {
+  accent-color: var(--zg-cyan);
+}
+.zg-anomaly-log-line:has(input:checked) {
+  border-color: var(--zg-cyan);
+  background: rgba(9, 36, 48, 0.75);
+}
+.zg-anomaly-process-table tr:has(input:checked) td {
+  background: rgba(9, 36, 48, 0.75);
+}
+.zg-root .zg-lab-choice[aria-pressed="true"],
+.zg-root .zg-tutorial-choices button[aria-pressed="true"] {
+  --zg-btn-edge: var(--zg-cyan);
+  border-color: var(--zg-cyan);
+  background-color: rgba(84, 244, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.45);
+}
+.zg-lab-choice[aria-pressed="true"] .zg-lab-choice-marker {
+  color: var(--zg-cyan);
+}
+.zg-lab-track.is-drop-target,
+.zg-lab-cmd.is-on-track {
+  border-color: var(--zg-cyan);
+}
+.zg-lab-track.is-drop-target {
+  background: rgba(9, 36, 48, 0.6);
+}
+.zg-lab-wire.is-connected {
+  stroke: var(--zg-cyan);
+}
+.zg-lab-active,
+.zg-lab-cmd-slot,
+.zg-lab-chain-item::before {
+  color: #d5f7ff;
+}
+/* 引导指向下一步：首次引导的标题、圆点、高亮与键盘焦点都是青色（可交互、下一目标）。 */
+.zg-tutorial { border-left: 4px solid var(--zg-cyan); }
+.zg-tutorial-title,
+.zg-tutorial-dots {
+  color: var(--zg-cyan);
+}
+.zg-assisted,
+.zg-assisted-badge {
+  color: #d9c2ff;
+}
+/* 奖励是琥珀：结算页的金币奖励行。 */
+.zg-reward {
+  color: var(--zg-gold);
+}
+
+/* ---------- 终端层按钮：直角 + 1px 细描边 ----------
+   高 36–40px（主按钮 44px）；悬停约 150ms：描边转主色并在左侧亮起 3px 色条；按压约 150ms：黑白反转并下沉 1px。
+   :not() 用选择器列表写法，排除项不抬高特异性（仍是 0,2,1）。排除的是世界层的四个投影 / 切角元素——
+   地标标签（.zg-node）、异常信号入口（.zg-anomaly-entry）、星尘彩蛋（.zg-stardust）与区域视图条（.zg-region-button）：
+   前三个的位置来自 aissop-game.css 的 is-projected 规则（position:absolute + 由 --project-x/y 合成的 transform）或各自样式表，
+   这里的 position: relative 会把异常入口拖离投影锚点；区域视图条保留切角，由下方自己的规则完整给出样式。 */
+.zg-root button:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+  --zg-btn-fill: rgba(12, 17, 24, 0.78);
+  --zg-btn-edge: rgba(84, 244, 255, 0.5);
+  --zg-btn-accent: var(--zg-cyan);
+  --zg-btn-bar: transparent;
+  position: relative;
+  min-height: 38px;
+  padding: 0 18px;
+  border: 1px solid var(--zg-btn-edge);
+  border-radius: 0;
+  color: #dff9ff;
+  background-color: var(--zg-btn-fill);
+  box-shadow: inset 3px 0 0 var(--zg-btn-bar);
+  font: 500 15px/1.2 var(--zg-num);
+  letter-spacing: 0.06em;
+  transition: transform 150ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+.zg-root button::after {
+  content: none;
+}
+/* 悬停 / 按压不作用于任何投影元素与区域视图条：它们的位置来自投影 transform（--project-x/y），清掉 transform 会把元素甩回地图左上角——
+   异常入口被甩离指针后失去悬停又弹回，于是每帧在两处之间振荡，鼠标永远点不中。
+   这两条保持链式 :not()（特异性随排除项累加，现为 0,6,1）：改用列表写法会把特异性降到 0,4,1，让变体按钮的规则意外胜出。 */
+.zg-root button:hover:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust):not(.zg-region-button) {
+  --zg-btn-edge: var(--zg-btn-accent);
+  --zg-btn-bar: var(--zg-btn-accent);
+  transform: none;
+  color: #ffffff;
+}
+.zg-root button:active:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust):not(.zg-region-button) {
+  transform: translateY(1px);
+  background-color: #e6f7ff;
+  color: var(--zg-ink);
+}
+/* 键盘焦点：外扩 2px 的青色焦点环（不再被裁剪路径切掉）。地标标签的焦点由建筑轮廓上的 .zg-focus-ring 表达（aissop-game.css）。 */
+.zg-root button:focus-visible:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+  outline: 2px solid var(--zg-cyan);
+  outline-offset: 2px;
+}
+/* 主按钮：更高的 44px、青色描边与淡淡的青色底，仍是描边而非实心块。特异性抬到 0,3,0，不必再用 !important 压过通用规则。 */
+.zg-root .zg-primary:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+  min-height: 44px;
+  --zg-btn-edge: var(--zg-cyan);
+  --zg-btn-fill: rgba(84, 244, 255, 0.14);
+  color: #f3ffff;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.zg-root .zg-hall-entry:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+  --zg-btn-edge: rgba(255, 211, 106, 0.7);
+  --zg-btn-accent: var(--zg-gold);
+  color: #ffe9b8;
+}
+.zg-root .zg-starboost-use:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+  --zg-btn-edge: rgba(255, 211, 106, 0.7);
+  --zg-btn-accent: var(--zg-gold);
+}
+.zg-root .zg-intel-locate:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button),
+.zg-root .zg-rift-entry:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+  --zg-btn-edge: rgba(201, 156, 255, 0.8);
+  --zg-btn-accent: #c99cff;
+}
+/* 危险与不可逆：黄黑斜纹。只有不可逆的确认按钮（清除 / 替换进度、放弃裂隙、消耗加星卡）带斜纹：左侧一道黄黑相间的
+   斜纹条带加琥珀描边；同一屏里最多一两处，其余警示只用文字与描边。规则放在主按钮与各变体之后：
+   「确认放弃裂隙」同时是主按钮，斜纹与琥珀仍要胜出。 */
+.zg-root .zg-danger:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button),
+.zg-root .zg-rift-abandon:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+  --zg-btn-edge: rgba(255, 211, 106, 0.8);
+  --zg-btn-fill: rgba(34, 27, 10, 0.88);
+  --zg-btn-accent: var(--zg-gold);
+  color: #ffe9b8;
+  padding-left: 24px;
+  background-image: repeating-linear-gradient(135deg, var(--zg-gold) 0 7px, var(--zg-ink) 7px 14px);
+  background-size: 8px 100%;
+  background-position: left top;
+  background-repeat: no-repeat;
+}
+
+/* ---------- 世界层：地图区域视图条（保留切角）----------
+   曙光港区 / 系统中枢 / 暗潮深渊 / 地图总览。完整给出自己的样式，不依赖终端层的描边按钮规则：
+   7px 切角 + 对角斜线瓦片 + 毛玻璃，悬停描边发亮并出扫描线，按下约 120ms 的位移。
+   按下态统一为青色：当前视图属于「选中」，琥珀只留给奖励（「地图总览」此前是金色）。 */
+.zg-root .zg-region-button {
   --zg-btn-chamfer: 7px;
   --zg-btn-fill: linear-gradient(180deg, rgba(12, 28, 52, 0.6), rgba(6, 14, 30, 0.5));
   --zg-btn-edge: rgba(84, 244, 255, 0.5);
@@ -149,21 +339,15 @@
   text-shadow: 0 0 10px rgba(84, 244, 255, 0.28);
   transition: transform 120ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease, background 150ms ease;
 }
-.zg-root button::after {
-  content: none;
-}
-/* 悬停 / 按压的位移重置不作用于任何投影元素：它们的位置来自投影 transform（--project-x/y），清掉 transform 会把元素甩回地图左上角——
-   异常入口被甩离指针后失去悬停又弹回，于是每帧在两处之间振荡，鼠标永远点不中。
-   这两条保持链式 :not()（特异性随排除项累加）：改用列表写法会把特异性从 0,5,1 降到 0,4,1，让 .zg-primary:hover（0,5,0）意外胜出。 */
-.zg-root button:hover:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust) {
+.zg-root .zg-region-button:hover:not(:disabled) {
   --zg-btn-edge: var(--zg-cyan);
   transform: none;
   color: #ffffff;
   background-color: transparent;
   box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.35), inset 0 0 20px rgba(84, 244, 255, 0.16);
 }
-/* 扫描线：悬停时一条横向光带自上而下扫过，约 500ms 一轮；星尘彩蛋与异常信号入口是圆钮（各自的样式表给出悬停反馈），不参与。 */
-.zg-root button:hover:not(:disabled):not(.zg-anomaly-entry, .zg-stardust)::after {
+/* 扫描线：悬停时一条横向光带自上而下扫过，约 500ms 一轮。 */
+.zg-root .zg-region-button:hover:not(:disabled)::after {
   content: "";
   position: absolute;
   left: 0;
@@ -178,70 +362,9 @@
   from { transform: translateY(-100%); }
   to { transform: translateY(260%); }
 }
-.zg-root button:active:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust) {
-  transform: translateY(1px) scale(0.985);
-  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.6), inset 0 0 26px rgba(84, 244, 255, 0.28);
-}
-/* 地标标签的焦点由建筑轮廓上的 .zg-focus-ring 表达（aissop-game.css），标签自身不加内阴影环。 */
-.zg-root button:focus-visible:not(.zg-node) {
-  outline: none;
-  border-color: var(--zg-gold);
-  box-shadow: inset 0 0 0 2px var(--zg-gold);
-}
-/* 主按钮：更高的 44px、更亮的青色描边与淡淡的青色玻璃底，仍是描边而非实心块。 */
-.zg-root .zg-primary {
-  min-height: 44px;
-  border-color: var(--zg-cyan) !important;
-  color: #f3ffff !important;
-  --zg-btn-edge: var(--zg-cyan);
-  background:
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-cyan) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-cyan) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
-    linear-gradient(180deg, rgba(84, 244, 255, 0.2), rgba(84, 244, 255, 0.06)) !important;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  box-shadow: inset 0 0 22px rgba(84, 244, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-.zg-root .zg-primary:hover:not(:disabled):not(.zg-node) {
-  background-color: transparent;
-  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.7), inset 0 0 26px rgba(84, 244, 255, 0.32);
-}
-.zg-root .zg-danger {
-  --zg-btn-edge: #ff839d;
-}
-.zg-root .zg-hall-entry {
-  --zg-btn-edge: rgba(255, 211, 106, 0.7);
-  color: #ffe9b8;
-}
-.zg-root .zg-starboost-use {
-  --zg-btn-edge: rgba(255, 211, 106, 0.7);
-}
-.zg-root .zg-intel-locate,
-.zg-root .zg-rift-entry {
-  --zg-btn-edge: rgba(201, 156, 255, 0.8);
-}
-/* 地图区域视图条：与顶栏同属细带控件，高 36px。 */
-.zg-root .zg-region-button {
-  min-height: 36px;
-  padding: 0 14px;
-  border: 1px solid rgba(84, 244, 255, 0.4);
-  border-radius: 0;
-  color: #d5f7ff;
-  background:
-    linear-gradient(135deg, transparent calc(50% - 1px), rgba(84, 244, 255, 0.4) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
-    linear-gradient(135deg, transparent calc(50% - 1px), rgba(84, 244, 255, 0.4) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
-    rgba(7, 16, 34, 0.72);
-  --zg-btn-edge: rgba(84, 244, 255, 0.4);
-  font-size: 12px;
-  transition: transform 120ms ease, border-color 150ms ease, box-shadow 150ms ease, color 150ms ease, background 150ms ease;
-}
-.zg-root .zg-region-button:hover {
-  --zg-btn-edge: var(--zg-cyan);
-  background-color: transparent;
-  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.4), inset 0 0 14px rgba(84, 244, 255, 0.2);
-}
 .zg-root .zg-region-button:active:not(:disabled) {
   transform: translateY(1px) scale(0.985);
+  box-shadow: inset 0 0 0 1px rgba(84, 244, 255, 0.6), inset 0 0 26px rgba(84, 244, 255, 0.28);
 }
 .zg-root .zg-region-button[aria-pressed="true"] {
   color: #f3ffff;
@@ -252,19 +375,67 @@
     linear-gradient(180deg, rgba(84, 244, 255, 0.26), rgba(84, 244, 255, 0.08));
   box-shadow: inset 0 0 14px rgba(84, 244, 255, 0.25);
 }
-.zg-root .zg-region-overview[aria-pressed="true"] {
-  color: #fff4d6;
-  border-color: var(--zg-gold);
-  background:
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-gold) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-gold) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / var(--zg-btn-chamfer) var(--zg-btn-chamfer) no-repeat border-box,
-    linear-gradient(180deg, rgba(255, 211, 106, 0.26), rgba(255, 211, 106, 0.08));
-  box-shadow: inset 0 0 14px rgba(255, 211, 106, 0.25);
+
+/* ---------- 编号即纹理 ----------
+   区域码与节点码用大写宽字距的 Rajdhani 作装饰层：地图视口左下报出当前区域（data-view），聚焦地标时在其上方报出节点码
+   （data-focus-level）；实验室卡片与档案里的关卡记录在右上角的留白里报出自己的编号。
+   生成内容一律带空的替代文本（/ ""），只是纹理，不进入可访问名称。 */
+.zg-map-field::after {
+  content: "SECTOR " attr(data-view) / "";
+  position: absolute;
+  z-index: 1;
+  left: 16px;
+  bottom: 12px;
+  color: var(--zg-cyan);
+  opacity: 0.6;
+  font: 700 13px/1 var(--zg-num);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.zg-map-field::before {
+  content: none;
+}
+.zg-map-field[data-focus-level]::before {
+  content: "NODE " attr(data-focus-level) / "";
+  position: absolute;
+  z-index: 1;
+  left: 16px;
+  bottom: 32px;
+  color: #d5f7ff;
+  opacity: 0.7;
+  font: 700 13px/1 var(--zg-num);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.zg-lab-card[data-lab-id]::after,
+.zg-archive-level[data-archive-level]::after {
+  position: absolute;
+  z-index: 1;
+  right: 16px;
+  top: 3px;
+  color: var(--zg-cyan);
+  opacity: 0.55;
+  font: 700 12px/1 var(--zg-num);
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.zg-lab-card[data-lab-id]::after {
+  content: attr(data-lab-id) / "";
+}
+.zg-archive-level[data-archive-level]::after {
+  content: attr(data-archive-level) / "";
+}
+.zg-lab-card,
+.zg-archive-level {
+  position: relative;
 }
 
-/* 窄屏：品牌文字可换行、顶栏整体可换行，操作按钮落到品牌下方而不是溢出视口（390px 下六个按钮仍可点）；
-   首次引导条回到文档流（aissop-game.css 的窄屏规则特异性低于本文件的桌面规则）。
-   星尘彩蛋的定位（桌面绝对定位、窄屏回到文档流）全部由 aissop-achievements.css 给出：它已被排除在描边按钮重置之外，这里不再需要补丁。 */
+/* 窄屏：品牌文字可换行、顶栏整体可换行，操作按钮落到品牌下方而不是溢出视口（390px 下六个按钮仍可点）。
+   首次引导条的桌面 / 窄屏定位全部由 aissop-game.css 给出；星尘彩蛋的定位全部由 aissop-achievements.css 给出。 */
 @media (max-width: 700px) {
   .zg-root .zg-topbar {
     flex-wrap: wrap;
@@ -272,17 +443,14 @@
   .zg-root .zg-brand-small {
     white-space: normal;
   }
-  .zg-root .zg-tutorial {
-    position: relative;
-    left: auto;
-    right: auto;
-    top: auto;
-    width: 100%;
-    margin: 14px 0 0;
+  /* 窄屏的地图区域是竖排的标签列表而不是视口，区域码与节点码没有落点，不显示。 */
+  .zg-map-field::before,
+  .zg-map-field::after {
+    content: none;
   }
 }
 
-/* ---------- 顶栏：细带 + 图标 HUD ---------- */
+/* ---------- 顶栏：直角细带 + 图标 HUD ---------- */
 .zg-topbar {
   justify-content: flex-start;
   min-height: 44px;
@@ -290,13 +458,7 @@
   padding: 4px 6px 4px 14px;
   border: 1px solid var(--zg-edge-soft);
   border-radius: 0;
-  background:
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge-soft) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) left top / 10px 10px no-repeat border-box,
-    linear-gradient(135deg, transparent calc(50% - 1px), var(--zg-edge-soft) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)) right bottom / 10px 10px no-repeat border-box,
-    linear-gradient(90deg, rgba(10, 22, 44, 0.62), rgba(10, 22, 44, 0.3));
-  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: linear-gradient(90deg, rgba(11, 15, 21, 0.82), rgba(11, 15, 21, 0.55));
 }
 .zg-topbar-actions {
   gap: 8px;
@@ -304,9 +466,8 @@
 }
 .zg-brand-small {
   color: var(--zg-cyan);
-  font: 700 15px/1.2 var(--zg-num);
+  font: 700 16px/1.2 var(--zg-num);
   letter-spacing: 0.14em;
-  text-shadow: 0 0 12px rgba(84, 244, 255, 0.35);
   white-space: nowrap;
 }
 /* HUD：金币 / 星级 / 道具三格，图标 + Rajdhani 小字号数字；由反馈模块挂进每一块顶栏。 */
@@ -324,8 +485,8 @@
   height: 30px;
   padding: 0 10px 0 8px;
   border: 1px solid rgba(84, 244, 255, 0.22);
-  background: rgba(8, 20, 40, 0.55);
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  border-radius: 0;
+  background: rgba(11, 15, 21, 0.7);
   color: #d5f7ff;
 }
 .zg-hud-item svg {
@@ -334,7 +495,7 @@
   flex: none;
 }
 .zg-hud-item b {
-  font: 700 15px/1 var(--zg-num);
+  font: 700 16px/1 var(--zg-num);
   letter-spacing: 0.04em;
 }
 .zg-hud-item[data-hud-coins] { color: var(--zg-gold); }
@@ -347,6 +508,88 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ---------- 面板内部：分舱式版面 ----------
+   不写段落：节点详情的章节与进度是两行带细线的字段；对话框的说明与状态行是 14px 的小数据。 */
+.zg-root .zg-node-detail .zg-node-chapter,
+.zg-root .zg-node-detail .zg-node-progress {
+  margin: 10px 0 0;
+  padding: 8px 0 0 12px;
+  border-top: 1px solid var(--zg-hairline);
+  border-left: 2px solid var(--zg-edge);
+  color: #d5e6f8;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.zg-root .zg-node-detail .zg-node-progress {
+  border-left-color: transparent;
+  color: #a9bdd4;
+  font-weight: 500;
+}
+.zg-root .zg-dialog > p,
+.zg-root .zg-setting-status,
+.zg-root .zg-audio-status {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.zg-root .zg-dialog > p {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--zg-hairline);
+}
+.zg-root .zg-archive-panel > p:not(.zg-archive-best),
+.zg-root .zg-archive-level p {
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* ---------- 终端层的其余盒子一律直角 ----------
+   提示条、警示框、徽章、进度条、实验里的数据块与情报站的外壳（纸面内容窗内部的代码块与插图保持各自的纸面排版）。 */
+.zg-root .zg-menu-alert,
+.zg-root .zg-signal-missing,
+.zg-root .zg-signal-blocked,
+.zg-root .zg-archive-note,
+.zg-root .zg-archive-panel input[type="file"],
+.zg-root .zg-perfect-badge,
+.zg-root .zg-coin-toast,
+.zg-root .zg-audio-status,
+.zg-root .zg-achievement-bar,
+.zg-root .zg-achievement-notice,
+.zg-root .zg-anomaly-notice,
+.zg-root .zg-anomaly-safety,
+.zg-root .zg-anomaly-log-line,
+.zg-root .zg-rift-timer,
+.zg-root .zg-rift-completion-badge,
+.zg-root .zg-rift-chip-badge,
+.zg-root .zg-drop-result,
+.zg-root .zg-drop-pity-badge,
+.zg-root .zg-drop-pending-row,
+.zg-root .zg-drop-rules,
+.zg-root .zg-result-summary > .zg-starboost-badge,
+.zg-root .zg-lab-hex,
+.zg-root .zg-lab-pool,
+.zg-root .zg-lab-track,
+.zg-root .zg-lab-output,
+.zg-root .zg-lab-results,
+.zg-root .zg-lab-panel-tag,
+.zg-root .zg-lab-log,
+.zg-root .zg-lab-strings,
+.zg-root .zg-lab-chain-item,
+.zg-root .zg-intel-heading,
+.zg-root .zg-intel-source-note,
+.zg-root .zg-intel-notice,
+.zg-root .zg-intel-nav,
+.zg-root .zg-intel-safety,
+.zg-root .zg-intel-card {
+  border-radius: 0;
+}
+/* 封存的破坏性命令卡只是不可用的卡片，不是不可逆操作：去掉警示斜纹，用描边与删除线表达。 */
+.zg-root .zg-lab-cmd.is-sealed {
+  border-color: rgba(255, 173, 192, 0.6);
+  background-color: rgba(40, 22, 28, 0.9);
+  background-image: none;
+  cursor: not-allowed;
 }
 
 /* ---------- 字体：数字与英文标签用 Rajdhani，中文按字形回退到站内黑体 Noto Sans SC ---------- */
@@ -382,6 +625,11 @@
 .zg-eyebrow {
   font-weight: 700;
 }
+/* 纯拉丁的小字：Rajdhani 的 x 高度小，比同档中文大 1px（眉标 18 → 19，实验编号 14 → 15，异常元信息 15 → 16，翻页 13 → 14）。 */
+.zg-root .zg-eyebrow { font-size: 19px; }
+.zg-root .zg-lab-scene-number { font-size: 15px; }
+.zg-root .zg-anomaly-meta { font-size: 16px; }
+.zg-root .zg-intel-nav span { font-size: 14px; }
 .zg-result-score,
 .zg-shop-balance,
 .zg-rift-result-score {
@@ -442,18 +690,22 @@
   from { transform: scale(0.4); opacity: 1; }
   to { transform: scale(3.4); opacity: 0; }
 }
+/* 徽章与终端层面板同一语言：直角、2px 描边、四角角标随 --celebrate 着色（成就金、登场橙、实验紫、入门青）。 */
 .zg-celebration-badge {
+  --zg-corner: var(--celebrate);
+  --zg-cross: color-mix(in srgb, var(--celebrate) 55%, transparent);
+  --zg-bar: var(--celebrate);
   position: relative;
   display: grid;
   place-items: center;
   width: 150px;
   height: 150px;
   border: 2px solid var(--celebrate);
+  border-radius: 0;
   color: var(--celebrate);
-  background: rgba(10, 12, 24, 0.72);
+  background: var(--zg-marks), rgba(10, 12, 24, 0.72);
   font: 700 78px/1 var(--zg-num);
   text-shadow: 0 0 26px color-mix(in srgb, var(--celebrate) 80%, transparent);
-  clip-path: polygon(26px 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%, 0 26px);
   box-shadow: inset 0 0 48px color-mix(in srgb, var(--celebrate) 28%, transparent);
   animation: zg-badge-flip 950ms cubic-bezier(0.2, 0.8, 0.2, 1) 100ms both;
 }
@@ -505,7 +757,7 @@
 .zg-celebration-kicker {
   display: block;
   color: var(--celebrate);
-  font: 700 18px/1.5 var(--zg-num);
+  font: 700 19px/1.5 var(--zg-num);
   letter-spacing: 0.42em;
 }
 .zg-celebration-name {
@@ -578,7 +830,7 @@
   padding: 10px 16px 10px 20px;
   border: 1px solid rgba(84, 244, 255, 0.28);
   border-top: 3px solid rgb(213, 247, 255);
-  border-radius: 4px 4px 12px 12px;
+  border-radius: 0;
   background: linear-gradient(180deg, rgba(12, 30, 55, 0.92), rgba(6, 16, 32, 0.96));
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   animation: zg-drop-arrive 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;

@@ -218,7 +218,8 @@ def test_trial_shuffle_draft_resume_scoring_explanations_and_best_score(game_pag
     expect(result.get_by_text("完美通关", exact=True)).to_be_visible()
     expect(result.get_by_role("heading", name="卷后解析", exact=True)).to_be_visible()
     expect(result.locator("details")).to_have_count(10)
-    expect(result.locator("details").first).to_have_css("background-color", "rgb(9, 21, 39)")
+    # 复盘条目是终端层的小卡片：半透明炭黑填充（视觉第三轮 T04 起由 aissop-ui.css 的小卡片组给出）。
+    expect(result.locator("details").first).to_have_css("background-color", "rgba(15, 20, 27, 0.8)")
     expect(result.locator("summary").first).to_have_css("color", "rgb(230, 244, 255)")
     assert "+200" in result.inner_text()
     game_page.screenshot(path="test-results/t01-result-1366.png", full_page=True)

@@ -1,4 +1,5 @@
-"""视觉 T06：玻璃面板、描边按钮、本地 Rajdhani 与五级反馈动效。
+"""视觉 T06：面板、描边按钮、本地 Rajdhani 与五级反馈动效（几何自视觉第三轮 T04 起按 ADR-0004 改为终端层直角，
+完整的分层几何与一色一职断言在 test_visual_terminal.py）。
 
 接缝与 T02–T05 相同：构建后的真实课程主页（game_url），只通过公开结果观察——
 面板与按钮的计算样式（裁剪路径、描边、毛玻璃、动画名与时长）、反馈层的
@@ -41,28 +42,44 @@ node => {
 """
 
 
+def shadow_parts(value: str) -> list[str]:
+    """按顶层逗号拆分 box-shadow（rgba() 内部的逗号不算）。"""
+    parts, depth, start = [], 0, 0
+    for index, char in enumerate(value):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(value[start:index])
+            start = index + 1
+    parts.append(value[start:])
+    return parts
+
+
 def assert_glass_panel(page: Page, selector: str, label: str) -> None:
-    """细边框 + 裁剪路径切角 + 毛玻璃 + 内侧高光，并以约 200ms 的展开淡入开场。"""
+    """视觉第三轮 T04 起（ADR-0004）终端层面板是直角工业终端：1px 细描边、不模糊、没有厚阴影，
+    并以约 200ms 的展开淡入开场；四角角标与炭黑底的完整断言在 test_visual_terminal.py。"""
     panel = page.locator(selector).first
     expect(panel).to_be_visible()
     style = panel.evaluate(PANEL_STYLE_JS)
     context = f"{label}（{selector}）：{style}"
-    assert style["clip"].startswith("polygon("), f"{context} 切角未用裁剪路径实现"
+    assert style["clip"] == "none", f"{context} 应直角化，不再用裁剪路径切角"
     assert style["borderWidth"] == "1px" and style["borderStyle"] == "solid", f"{context} 不是 1px 细边框"
-    assert "blur" in style["blur"], f"{context} 没有毛玻璃"
-    assert "inset" in style["shadow"], f"{context} 缺少内侧高光"
-    assert style["animation"] == "zg-panel-open", f"{context} 没有面板开场动画"
+    assert "blur" not in style["blur"], f"{context} 面板本体不应模糊（模糊只用在模态层）"
+    assert style["shadow"] == "none" or all("inset" in part for part in shadow_parts(style["shadow"])), f"{context} 只应有内侧高光"
+    assert style["animation"].startswith("zg-panel-"), f"{context} 没有面板开场动画"
     assert style["duration"] == "0.2s", f"{context} 开场时长应为 200ms"
 
 
-def test_main_menu_panel_is_cut_corner_glass_that_opens_in_200ms(game_page: Page, game_url: str) -> None:
-    """主菜单面板：细霓虹描边、裁剪路径切角、半透明毛玻璃与内侧高光，打开时约 200ms 展开加淡入。"""
+def test_main_menu_panel_is_right_angled_terminal_that_opens_in_200ms(game_page: Page, game_url: str) -> None:
+    """主菜单面板：直角、细霓虹描边、半透明炭黑底与内侧高光，打开时约 200ms 展开加淡入。"""
     open_game(game_page, game_url)
     assert_glass_panel(game_page, ".zg-menu-panel", "主菜单")
 
 
-def test_every_screen_panel_is_cut_corner_glass(game_page: Page, game_url: str) -> None:
-    """节点详情、补给站卡片、荣耀殿堂卡片、冒险档案面板、设置对话框、实验室枢纽卡片与实验场景同为切角玻璃面板。"""
+def test_every_screen_panel_is_right_angled_terminal(game_page: Page, game_url: str) -> None:
+    """节点详情、补给站卡片、荣耀殿堂卡片、冒险档案面板、设置对话框、实验室枢纽卡片与实验场景同为直角终端面板。"""
     open_fresh_map(game_page, game_url)
     game_page.get_by_role("button", name="终端裂谷", exact=True).click()
     assert_glass_panel(game_page, ".zg-node-detail", "节点详情")
@@ -85,8 +102,8 @@ def test_every_screen_panel_is_cut_corner_glass(game_page: Page, game_url: str) 
     assert_glass_panel(game_page, ".zg-lab-challenge", "实验场景")
 
 
-def test_rift_and_anomaly_panels_are_cut_corner_glass(game_page: Page, game_url: str) -> None:
-    """裂隙芯片选择框、裂隙结算摘要、异常简报与异常奖励框同为切角玻璃面板。"""
+def test_rift_and_anomaly_panels_are_right_angled_terminal(game_page: Page, game_url: str) -> None:
+    """裂隙芯片选择框、裂隙结算摘要、异常简报与异常奖励框同为直角终端面板。"""
     open_fresh_map(game_page, game_url)
     open_terminal_details(game_page)
     game_page.get_by_role("button", name="开始试炼", exact=True).click()
@@ -111,9 +128,8 @@ def test_rift_and_anomaly_panels_are_cut_corner_glass(game_page: Page, game_url:
 BUTTON_STYLE_JS = """
 node => {
   const style = getComputedStyle(node);
-  const scan = getComputedStyle(node, "::after");
-  const glass = style.backgroundColor.match(/rgba?\(([^)]+)\)/);
-  const channels = glass ? glass[1].split(/[,\s/]+/).filter(Boolean).map(Number) : [];
+  const glass = style.backgroundColor.match(/rgba?\\(([^)]+)\\)/);
+  const channels = glass ? glass[1].split(/[,\\s/]+/).filter(Boolean).map(Number) : [];
   return {
     height: node.offsetHeight,
     borderWidth: style.borderTopWidth,
@@ -121,15 +137,18 @@ node => {
     opaque: channels.length === 4 && channels[3] >= 0.999,
     clip: style.clipPath,
     transition: style.transitionDuration.split(",").map((part) => part.trim()),
-    scan: scan.animationName,
+    scan: getComputedStyle(node, "::after").animationName,
+    shadow: style.boxShadow,
     transform: style.transform,
   };
 }
 """
 
 
-def assert_outline_button(page: Page, locator, label: str, *, primary: bool = False, press: bool = True, hover: bool = True) -> None:
-    """1px 霓虹描边代替实心色块：高 36–40px（主按钮可到 44px）、半透明底、悬停出扫描线、按压有约 120ms 的位移。
+def assert_outline_button(page: Page, locator, label: str, *, primary: bool = False, press: bool = True, hover: bool = True, chamfered: bool = False) -> None:
+    """1px 霓虹描边代替实心色块：高 36–40px（主按钮可到 44px）、半透明底。
+    终端层按钮直角（ADR-0004），过渡约 150ms：悬停描边转青并在左侧亮起色条，按压有 1px 位移；
+    世界层的区域视图条（chamfered=True）保留切角、约 120ms 的位移与悬停扫描线。
     不可用的按钮按设计没有悬停与按压反馈，只核对静态样式。"""
     style = locator.evaluate(BUTTON_STYLE_JS)
     context = f"{label}：{style}"
@@ -137,13 +156,17 @@ def assert_outline_button(page: Page, locator, label: str, *, primary: bool = Fa
     assert 36 <= style["height"] <= upper, f"{context} 高度应在 36–{upper}px"
     assert style["borderWidth"] == "1px" and style["borderStyle"] == "solid", f"{context} 不是 1px 描边"
     assert not style["opaque"], f"{context} 仍是实心色块"
-    assert style["clip"].startswith("polygon("), f"{context} 没有切角"
-    assert "0.12s" in style["transition"], f"{context} 按压位移应约 120ms"
+    assert style["clip"].startswith("polygon(") if chamfered else style["clip"] == "none", f"{context} 切角与层不符：{style['clip']}"
+    assert ("0.12s" if chamfered else "0.15s") in style["transition"], f"{context} 过渡时长与层不符"
     if not hover:
         return
     locator.hover()
-    scan = locator.evaluate(BUTTON_STYLE_JS)
-    assert scan["scan"] == "zg-scan", f"{label} 悬停后没有扫描线：{scan['scan']}"
+    if chamfered:
+        assert locator.evaluate(BUTTON_STYLE_JS)["scan"] == "zg-scan", f"{label} 悬停后没有扫描线"
+    else:
+        # 描边与色条约 150ms 过渡：等两者都落定为青色再读（色条是 3px 宽的内侧阴影）。
+        expect(locator).to_have_css("border-top-color", "rgb(84, 244, 255)")
+        expect(locator).to_have_css("box-shadow", "rgb(84, 244, 255) 3px 0px 0px 0px inset")
     if not press:
         return
     box = locator.bounding_box()
@@ -155,8 +178,9 @@ def assert_outline_button(page: Page, locator, label: str, *, primary: bool = Fa
     assert pressed["transform"] not in ("none", ""), f"{label} 按下后没有位移"
 
 
-def test_buttons_are_outline_style_with_scanline_and_press(game_page: Page, game_url: str) -> None:
-    """主菜单、顶栏、节点详情、对话框、补给站与地图区域条上的按钮统一为描边按钮；主按钮可到 44px。"""
+def test_buttons_are_outline_style_with_color_bar_and_press(game_page: Page, game_url: str) -> None:
+    """主菜单、顶栏、节点详情、对话框与补给站上的按钮统一为直角描边按钮，悬停在左侧亮起青色色条；
+    地图区域条保留切角与扫描线（世界层）；主按钮可到 44px。"""
     open_game(game_page, game_url)
     menu = game_page.locator(".zg-menu-actions")
     assert_outline_button(game_page, menu.get_by_role("button", name="开始游戏", exact=True), "主按钮「开始游戏」", primary=True, press=False)
@@ -169,14 +193,14 @@ def test_buttons_are_outline_style_with_scanline_and_press(game_page: Page, game
     open_fresh_map(game_page, game_url)
     map_region = game_page.get_by_role("region", name="世界地图", exact=True)
     assert_outline_button(game_page, map_region.get_by_role("button", name="补给站", exact=True), "顶栏「补给站」", press=False)
-    assert_outline_button(game_page, map_region.get_by_role("button", name="地图总览", exact=True), "区域条「地图总览」", press=False)
+    assert_outline_button(game_page, map_region.get_by_role("button", name="地图总览", exact=True), "区域条「地图总览」", press=False, chamfered=True)
     game_page.get_by_role("button", name="终端裂谷", exact=True).click()
     details = game_page.get_by_role("complementary", name="节点详情", exact=True)
     assert_outline_button(game_page, details.get_by_role("button", name="进入情报站", exact=True), "详情「进入情报站」", primary=True)
     game_page.keyboard.press("Escape")
     game_page.get_by_role("button", name="补给站", exact=True).click()
     shop = game_page.get_by_role("region", name="补给站", exact=True)
-    # 全新档案没有金币，「购买」不可用：只核对静态样式；扫描线与按压在「返回地图」上核对。
+    # 全新档案没有金币，「购买」不可用：只核对静态样式；色条与按压在「返回地图」上核对。
     assert_outline_button(game_page, shop.get_by_role("button", name=re.compile(r"^购买 线索卡")), "补给站「购买」", primary=True, hover=False)
     assert_outline_button(game_page, shop.get_by_role("button", name="返回地图", exact=True), "补给站「返回地图」")
 

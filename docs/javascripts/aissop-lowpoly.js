@@ -237,9 +237,28 @@
     });
   }
 
-  /* 自发光网格（顶点色即光色，可大于 1 进入泛光）。 */
+  /* 自发光网格（顶点色即光色，可大于 1 进入泛光）。
+     HDR 上限（规格 #86 §3）：发光件的有效倍率 = 顶点色 × 材质倍率，夹在 HDR_MAX 以内——泛光阈值降到 1.0 后，
+     再高的倍率经色调映射已看不出更亮，只会拖慢低档机。夹在着色器里做：无论网格由 kit.build / kitGeometry 哪条路装成、
+     材质倍率是否在运行期改动（如机械臂 mastered 时 ×1.9），都统一生效。 */
+  var HDR_MAX = 3;
+  function clampHdrShader(shader) {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      "outgoingLight = min(outgoingLight, vec3(" + HDR_MAX + ".0));\n#include <opaque_fragment>"
+    );
+  }
+  /* 单色光（[r, g, b]，可大于 1）的 HDR 上限：按比例整体压低，色相不变。 */
+  function hdrColor(color) {
+    var peak = Math.max(color[0], color[1], color[2]);
+    var factor = peak > HDR_MAX ? HDR_MAX / peak : 1;
+    return [color[0] * factor, color[1] * factor, color[2] * factor];
+  }
   function glowMaterial(THREE, intensity) {
-    return new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true, fog: true, color: new THREE.Color(intensity || 1, intensity || 1, intensity || 1) });
+    var scale = intensity || 1;
+    var material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true, fog: true, color: new THREE.Color(scale, scale, scale) });
+    material.onBeforeCompile = clampHdrShader;
+    return material;
   }
 
   function canvasTexture(THREE, width, height, draw) {
@@ -489,14 +508,16 @@
     return tube;
   }
 
-  /* 信号灯泡：update 时由 blink 驱动明暗（color 为 [r, g, b]）。 */
+  /* 信号灯泡：update 时由 blink 驱动明暗（color 为 [r, g, b]，受 HDR_MAX 夹限）。 */
   function bulb(THREE, color, radius) {
     var size = radius || 0.07;
-    return new THREE.Mesh(cylinder(THREE, size, size, 0.07, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(color) }));
+    var light = hdrColor(color);
+    return new THREE.Mesh(cylinder(THREE, size, size, 0.07, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(light[0], light[1], light[2]) }));
   }
 
   function blink(lamp, color, t, phase) {
-    lamp.material.color.setRGB(color[0], color[1], color[2]);
+    var light = hdrColor(color);
+    lamp.material.color.setRGB(light[0], light[1], light[2]);
     if (Math.sin(t * 2.4 + phase) < 0.2) lamp.material.color.multiplyScalar(0.08);
   }
 

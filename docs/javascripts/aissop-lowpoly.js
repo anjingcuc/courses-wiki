@@ -692,6 +692,36 @@
     return { object: board.screen, color: color.getHex(), light: light };
   }
 
+  /* 色彩锚点套件（三区共用）：登记表与放置函数，区域不再各写一份 anchor() 与两张表。host 是区域的 { group, textures, aoExclude }；
+     settings.anchorLights 为 false（低档）时不建点光源；defaults 是该区的色板、支架与灯的默认值（color / frameColor / mount / hdr /
+     intensity / distance / reflection），place(spec) 按 colorAnchor 的规格再放一块牌，规格里的键覆盖默认值。
+     返回 { anchors（登记表：投影层据此投影牌心，也是盏数的账）, lights（倒影登记，regionExports 并入 waterLights）, place }。 */
+  function anchorKit(THREE, host, settings, defaults) {
+    var anchors = [];
+    var lights = [];
+    var anchorHost = { group: host.group, textures: host.textures, aoExclude: host.aoExclude, lights: lights };
+    return {
+      anchors: anchors,
+      lights: lights,
+      place: function (spec) {
+        anchors.push(colorAnchor(THREE, anchorHost, Object.assign({ light: settings.anchorLights !== false }, defaults, spec)));
+      }
+    };
+  }
+
+  /* 区域交给投影层的公开结果（三区同一份）：城市光云（dynamics.clouds）、色彩锚点的登记表与其中建了点光源的盏数、水面霓虹源
+     ——区域的霓虹点光源与锚点的倒影登记，规格同为 [x, y, z, color, 强度, 距离]（强度对霓虹源是坎德拉，对锚点是倒影光带的
+     强度，不跟坎德拉走）——与水面高度。kit 是 anchorKit 的返回。 */
+  function regionExports(dynamics, kit, neonLights, waterLevel) {
+    return {
+      clouds: dynamics.clouds,
+      colorAnchors: kit.anchors,
+      anchorLights: kit.anchors.filter(function (entry) { return !!entry.light; }).length,
+      waterLights: neonLights.concat(kit.lights).map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }),
+      waterLevel: waterLevel
+    };
+  }
+
   /* 旗：细杆 + 双面旗面（旗面顶点动画由区域的 update 驱动）。spec: { x, y, z, color, poleHeight }，
      palette: { pole, poleRoughness, poleMetalness, clothRoughness, clothGlow }。返回 { mesh, base }。 */
   function flag(THREE, host, spec, palette) {
@@ -752,6 +782,16 @@
     });
     host.group.add(group);
     return { mesh: group, discs: discs };
+  }
+
+  /* 城市光云的漂移（三区同一公式）：每朵云沿 x 轴在 x0 两侧各 CLOUD_DRIFT_SPAN / 2 单位的区间里循环漂移，t = 0 落在原位（x0）——
+     减少动态效果下 update(0) 反复调用，云停在各自区域的上空，而不是漂移区间里偏西的回绕点。clouds 是区域的 dynamics.clouds
+     （{ mesh, speed, x0 }），由区域的 update 每帧调用。 */
+  var CLOUD_DRIFT_SPAN = 40;
+  function driftClouds(clouds, t) {
+    clouds.forEach(function (cloud) {
+      cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + CLOUD_DRIFT_SPAN / 2) % CLOUD_DRIFT_SPAN) - CLOUD_DRIFT_SPAN / 2;
+    });
   }
 
   /* 霓虹倒影光带的贴图：沿长度方向自光源端（亮）向观众端衰减到透明，横向柔和收边，并按水面涟漪断成明暗相间的条带。 */
@@ -898,9 +938,12 @@
     billboard: billboard,
     drawBillboard: drawBillboard,
     colorAnchor: colorAnchor,
+    anchorKit: anchorKit,
+    regionExports: regionExports,
     flag: flag,
     cloudTexture: cloudTexture,
     cityCloud: cityCloud,
+    driftClouds: driftClouds,
     streakTexture: streakTexture,
     lightStreak: lightStreak,
     finishLandmark: finishLandmark,

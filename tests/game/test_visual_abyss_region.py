@@ -20,7 +20,7 @@ import os
 import re
 from pathlib import Path
 
-from conftest import DELIVERED_DIR, assert_projected_label_is_operable, building_click_point, wait_for_labels_settled
+from conftest import DELIVERED_DIR, VIEWPORTS, assert_projected_label_is_operable, building_click_point, wait_for_labels_settled
 from test_visual_region import anchors, canvas_point, distance, open_map, region_button, wait_for_stable_anchors, zoom_onto
 from test_visual_projection import ALL_MAINLINE, completed, seed_archive, wait_for_projection
 
@@ -29,7 +29,6 @@ pytestmark = pytest.mark.game
 ABYSS = ("plague-zone", "hunter-core")
 HEADINGS = {"plague-zone": "暗潮疫区", "hunter-core": "猎手核心", "old-world-archive": "旧世界档案"}
 ARCHIVE = "old-world-archive"
-VIEWS = ((1366, 768), (1920, 1080))
 
 
 def complete_mainline(archive: dict) -> None:
@@ -253,7 +252,7 @@ def test_abyss_views_render_at_both_viewports(game_page: Page, game_url: str) ->
        SCREENSHOT_RECORD=delivered 时写入 screenshots/delivered/。"""
     record = os.environ.get("SCREENSHOT_RECORD")
     open_map(game_page, game_url, reduced=True)
-    for width, height in VIEWS:
+    for width, height in VIEWPORTS:
         game_page.set_viewport_size({"width": width, "height": height})
         game_page.wait_for_timeout(400)
         if record == "delivered":
@@ -287,7 +286,7 @@ def test_abyss_views_render_at_both_viewports(game_page: Page, game_url: str) ->
         expect(game_page.locator(".zg-map-field")).to_have_attribute("data-view", "overview")
 
     open_map_with_mainline_complete(game_page, game_url, reduced=True)
-    for width, height in VIEWS:
+    for width, height in VIEWPORTS:
         game_page.set_viewport_size({"width": width, "height": height})
         game_page.wait_for_timeout(400)
         region_button(game_page, "暗潮深渊").click()

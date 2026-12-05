@@ -18,6 +18,8 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import Page, expect
 
+from conftest import settle
+
 
 pytestmark = pytest.mark.game
 
@@ -71,6 +73,6 @@ def test_game_map_overview_matches_pre_upgrade_baseline(scene_page: Page, game_u
     expect(page.locator(".zg-map-field")).to_have_attribute("data-view", "overview")
     page.evaluate("document.fonts.ready")
     # Three.js 首帧在 loadThree().then 内同步绘制；再等两帧确保合成器拿到已绘制的画布。
-    page.evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    settle(page)
     assert canvas.evaluate("node => node.tagName") == "CANVAS"
     baseline.assert_matches("map-1366x768", page.screenshot(full_page=True))

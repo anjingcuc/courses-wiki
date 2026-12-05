@@ -22,6 +22,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import Page
 
+from conftest import page_points, projected_points, rec709_luma, settle
 from test_visual_brightness import REGION_MODULES, VIEWS, canvas_brightness, channels, record, show_view
 from test_visual_region import open_map
 
@@ -40,18 +41,10 @@ REFLECTION_HALF = 16
 REFLECTION_PEAK_PERCENTILE = 0.98
 REFLECTION_PEAK_FLOOR = 100.0
 
-SETTLE_JS = "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
-# 投影坐标与标签的 data-anchor-x/y 同一布局像素空间（地图内容盒的布局尺寸，1366×768 下为 1468×620）；游戏界面可能整体
-# 缩放（地图区域的 CSS 尺寸 ≠ 布局尺寸），按画布盒子的宽度比例换算成页面坐标——同 conftest 的 PROJECTED_ANCHOR_JS。
-CANVAS_SCALE_JS = "node => node.getBoundingClientRect().width / node.offsetWidth"
 # 采样点正上方的元素仍是画布本身才算没被标签盖住（与 conftest 的 CLICKABLE_JS 同一判据）。
 UNCOVERED_JS = """
 ([x, y]) => document.elementFromPoint(x, y) === document.querySelector('canvas.zg-map-canvas')
 """
-
-
-def settle(page: Page) -> None:
-    page.evaluate(SETTLE_JS)
 
 
 def canvas_box(page: Page) -> dict:
@@ -60,26 +53,11 @@ def canvas_box(page: Page) -> dict:
     return box
 
 
-def projected_points(page: Page, name: str) -> dict[str, list[tuple[float, float]]]:
-    """画布 data-<name>-points 上的投影结果（"dawn:x,y,x,y;system:…"，布局像素，原点在画布左上角）。"""
-    text = page.locator("canvas.zg-map-canvas").get_attribute(f"data-{name}-points") or ""
-    points: dict[str, list[tuple[float, float]]] = {}
-    for group in text.split(";"):
-        if not group:
-            continue
-        region, _, numbers = group.partition(":")
-        values = [float(value) for value in numbers.split(",") if value]
-        points[region] = list(zip(values[0::2], values[1::2]))
-    return points
-
-
 def uncovered_points(page: Page, points: list[tuple[float, float]]) -> list[dict]:
-    """落在画布内且没有被标签盖住的投影点，换算成页面坐标。"""
+    """落在画布内且没有被标签盖住的投影点（conftest 的 projected_points 给的布局像素，经 page_points 换成页面坐标）。"""
     box = canvas_box(page)
-    scale = page.locator("canvas.zg-map-canvas").evaluate(CANVAS_SCALE_JS)
     found = []
-    for x, y in points:
-        page_point = {"x": box["x"] + x * scale, "y": box["y"] + y * scale}
+    for page_point in page_points(page, points):
         inside = box["x"] + 24 < page_point["x"] < box["x"] + box["width"] - 24 and box["y"] + 24 < page_point["y"] < box["y"] + box["height"] - 24
         if inside and page.evaluate(UNCOVERED_JS, [page_point["x"], page_point["y"]]):
             found.append(page_point)
@@ -90,7 +68,7 @@ def luma_stats(page: Page, clip: dict, peak_percentile: float = 0.95) -> dict:
     """截图区域的 Rec.709 亮度：均值 RGB（转 HSV 取色相）、均值亮度与 peak_percentile 分位亮度。"""
     with Image.open(BytesIO(page.screenshot(clip=clip))) as image:
         rgb = image.convert("RGB")
-        luma = rgb.convert("L", (0.2126, 0.7152, 0.0722, 0))
+        luma = rec709_luma(rgb)
         pixels = rgb.width * rgb.height
         histogram = luma.histogram()
         total = sum(index * count for index, count in enumerate(histogram))

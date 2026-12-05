@@ -6,7 +6,8 @@
      直角（border-radius: 0，不用 clip-path）、1px 细描边、半透明炭黑底；层次靠叠加与透明度，不靠厚阴影；
      模糊只用在模态遮罩上，面板本体用更不透明的填充。
    - 世界层：地图上的地标标签（.zg-node*）、轮廓环（.zg-focus-ring）、区域视图条（.zg-region-button）。
-     保留切角，由各自的规则完整给出样式；终端层的描边按钮重置用 :not() 把它们整体排除。
+     保留各自的切角或圆角（标签是 10px 圆角渐变标签，区域视图条是切角，轮廓环是多边形），由各自的规则完整给出样式；
+     这些按钮建元素时统一带标记类 .zg-world，终端层的描边按钮重置用 :not(.zg-world) 把它们整体排除。
    两种几何只在层间区分，同一层内不混用。
 
    一色一职：--zg-cyan 只表示选中、下一目标、可交互；--zg-gold（琥珀）只表示奖励、金币、成就、星尘；
@@ -231,11 +232,12 @@
 
 /* ---------- 终端层按钮：直角 + 1px 细描边 ----------
    高 36–40px（主按钮 44px）；悬停约 150ms：描边转主色并在左侧亮起 3px 色条；按压约 150ms：黑白反转并下沉 1px。
-   :not() 用选择器列表写法，排除项不抬高特异性（仍是 0,2,1）。排除的是世界层的四个投影 / 切角元素——
-   地标标签（.zg-node）、异常信号入口（.zg-anomaly-entry）、星尘彩蛋（.zg-stardust）与区域视图条（.zg-region-button）：
-   前三个的位置来自 aissop-game.css 的 is-projected 规则（position:absolute + 由 --project-x/y 合成的 transform）或各自样式表，
-   这里的 position: relative 会把异常入口拖离投影锚点；区域视图条保留切角，由下方自己的规则完整给出样式。 */
-.zg-root button:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+   世界层的四个投影 / 切角元素——地标标签（.zg-node）、异常信号入口（.zg-anomaly-entry）、星尘彩蛋（.zg-stardust）与
+   区域视图条（.zg-region-button）——建元素时统一带标记类 .zg-world，终端层的按钮规则只用 :not(.zg-world) 把它们整体排除：
+   往后新增世界层元素只需带上这个类，不必再改这里的选择器。前三个的位置来自 aissop-game.css 的 is-projected 规则
+   （position:absolute + 由 --project-x/y 合成的 transform）或各自样式表，这里的 position: relative 会把异常入口拖离投影锚点；
+   区域视图条保留切角，由下方自己的规则完整给出样式。基础重置的特异性是 0,2,1（:not() 里只有一个类）。 */
+.zg-root button:not(.zg-world) {
   --zg-btn-fill: rgba(12, 17, 24, 0.78);
   --zg-btn-edge: rgba(84, 244, 255, 0.5);
   --zg-btn-accent: var(--zg-cyan);
@@ -257,25 +259,26 @@
 }
 /* 悬停 / 按压不作用于任何投影元素与区域视图条：它们的位置来自投影 transform（--project-x/y），清掉 transform 会把元素甩回地图左上角——
    异常入口被甩离指针后失去悬停又弹回，于是每帧在两处之间振荡，鼠标永远点不中。
-   这两条保持链式 :not()（特异性随排除项累加，现为 0,6,1）：改用列表写法会把特异性降到 0,4,1，让变体按钮的规则意外胜出。 */
-.zg-root button:hover:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust):not(.zg-region-button) {
+   特异性 0,3,1：:where(:not(:disabled)) 不计特异性，只剩 .zg-root、伪类与标签名——比各变体按钮的规则（0,3,0）高一级，
+   悬停照旧压过主按钮 / 危险按钮的配色；再往下压就会被变体盖掉（此前写成链式 :not()，四个排除项把特异性抬到 0,7,1）。 */
+.zg-root button:hover:where(:not(:disabled)):not(.zg-world) {
   --zg-btn-edge: var(--zg-btn-accent);
   --zg-btn-bar: var(--zg-btn-accent);
   transform: none;
   color: #ffffff;
 }
-.zg-root button:active:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust):not(.zg-region-button) {
+.zg-root button:active:where(:not(:disabled)):not(.zg-world) {
   transform: translateY(1px);
   background-color: #e6f7ff;
   color: var(--zg-ink);
 }
 /* 键盘焦点：外扩 2px 的青色焦点环（不再被裁剪路径切掉）。地标标签的焦点由建筑轮廓上的 .zg-focus-ring 表达（aissop-game.css）。 */
-.zg-root button:focus-visible:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+.zg-root button:focus-visible:not(.zg-world) {
   outline: 2px solid var(--zg-cyan);
   outline-offset: 2px;
 }
 /* 主按钮：更高的 44px、青色描边与淡淡的青色底，仍是描边而非实心块。特异性抬到 0,3,0，不必再用 !important 压过通用规则。 */
-.zg-root .zg-primary:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+.zg-root .zg-primary:not(.zg-world) {
   min-height: 44px;
   --zg-btn-edge: var(--zg-cyan);
   --zg-btn-fill: rgba(84, 244, 255, 0.14);
@@ -283,25 +286,25 @@
   font-weight: 700;
   letter-spacing: 0.14em;
 }
-.zg-root .zg-hall-entry:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+.zg-root .zg-hall-entry:not(.zg-world) {
   --zg-btn-edge: rgba(255, 211, 106, 0.7);
   --zg-btn-accent: var(--zg-gold);
   color: #ffe9b8;
 }
-.zg-root .zg-starboost-use:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+.zg-root .zg-starboost-use:not(.zg-world) {
   --zg-btn-edge: rgba(255, 211, 106, 0.7);
   --zg-btn-accent: var(--zg-gold);
 }
-.zg-root .zg-intel-locate:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button),
-.zg-root .zg-rift-entry:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+.zg-root .zg-intel-locate:not(.zg-world),
+.zg-root .zg-rift-entry:not(.zg-world) {
   --zg-btn-edge: rgba(201, 156, 255, 0.8);
   --zg-btn-accent: #c99cff;
 }
 /* 危险与不可逆：黄黑斜纹。只有不可逆的确认按钮（清除 / 替换进度、放弃裂隙、消耗加星卡）带斜纹：左侧一道黄黑相间的
    斜纹条带加琥珀描边；同一屏里最多一两处，其余警示只用文字与描边。规则放在主按钮与各变体之后：
    「确认放弃裂隙」同时是主按钮，斜纹与琥珀仍要胜出。 */
-.zg-root .zg-danger:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button),
-.zg-root .zg-rift-abandon:not(.zg-node, .zg-anomaly-entry, .zg-stardust, .zg-region-button) {
+.zg-root .zg-danger:not(.zg-world),
+.zg-root .zg-rift-abandon:not(.zg-world) {
   --zg-btn-edge: rgba(255, 211, 106, 0.8);
   --zg-btn-fill: rgba(34, 27, 10, 0.88);
   --zg-btn-accent: var(--zg-gold);
@@ -518,23 +521,58 @@
   white-space: nowrap;
 }
 
-/* ---------- 面板内部：分舱式版面 ----------
-   不写段落：节点详情的章节与进度是两行带细线的字段；对话框的说明与状态行是 14px 的小数据。 */
-.zg-root .zg-node-detail .zg-node-chapter,
-.zg-root .zg-node-detail .zg-node-progress {
-  margin: 10px 0 0;
-  padding: 8px 0 0 12px;
-  border-top: 1px solid var(--zg-hairline);
-  border-left: 2px solid var(--zg-edge);
+/* ---------- 面板内部：分舱式版面（规格 #86 §11）----------
+   不写段落：节点详情的名称之下是带标签的字段行——状态、章节、历史最高、裂隙状态——每行「标签 + 值」，行间一条细线；
+   说明性文字（解锁条件、档案说明、道具说明、殿堂说明）压成一行小数据。补给站卡片的持有数同样是字段行；补星记录
+   （角色与可访问名称不变）里的几行本来就是「标签：值」，只在行间加细线。
+   标签列：真标签是 .zg-field-label（文案自带）；状态 / 章节 / 裂隙的标签由 CSS 按行的 data-field 生成（::before，带空的替代文本，
+   不进入可访问名称，也不改动文案）。 */
+.zg-root .zg-field {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 7px 0;
   color: #d5e6f8;
   font-size: 14px;
-  font-weight: 600;
   line-height: 1.5;
 }
-.zg-root .zg-node-detail .zg-node-progress {
-  border-left-color: transparent;
-  color: #a9bdd4;
+.zg-root .zg-field + .zg-field {
+  border-top: 1px solid var(--zg-hairline);
+}
+.zg-root .zg-field[data-field]::before {
+  content: attr(data-field) / "";
+}
+.zg-root .zg-field-label,
+.zg-root .zg-field[data-field]::before {
+  color: #8fa6bf;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.zg-root .zg-field-value {
+  min-width: 0;
   font-weight: 500;
+}
+.zg-root .zg-node-note,
+.zg-root .zg-shop-desc,
+.zg-root .zg-hall-note,
+.zg-root .zg-achievement-desc,
+.zg-root .zg-starboost-rule {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* 隐藏成就的悬念行（.zg-achievement-teaser）保留它自己的淡紫色，不在这里统一改色。 */
+.zg-root .zg-node-note,
+.zg-root .zg-shop-desc,
+.zg-root .zg-hall-note,
+.zg-root .zg-starboost-rule {
+  color: #a9bdd4;
+}
+.zg-root .zg-starboost-status p + p {
+  padding-top: 6px;
+  border-top: 1px solid var(--zg-hairline);
 }
 .zg-root .zg-dialog > p,
 .zg-root .zg-setting-status,
@@ -902,8 +940,9 @@
    T04 新增的动效都要能被 .zg-reduced-motion 关闭：悬停 / 按压的 150ms 过渡与面板、遮罩的 200ms 切入动画由 aissop-game.css 的
    全局 animation: none / transition: none 兜底；这里再撤掉按压的 1px 位移（黑白反转是状态反馈，保留）与区域视图条的悬停扫描线
    （动画停了它会剩一条静止的半透明带）。系统级的 prefers-reduced-motion 同样处理。
-   终端层按钮的按压规则是链式 :not()（特异性 0,7,1），这里要压过它必须保持同样的链式写法（现为 0,8,1）。 */
-.zg-root.zg-reduced-motion button:active:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust):not(.zg-region-button),
+   终端层按钮的按压规则特异性是 0,3,1：.zg-reduced-motion 版多一个类（0,4,1）直接压过它；系统级媒体查询版保持同样的
+   :where 写法（同为 0,3,1）并排在它之后，靠先后顺序胜出。 */
+.zg-root.zg-reduced-motion button:active:where(:not(:disabled)):not(.zg-world),
 .zg-root.zg-reduced-motion .zg-region-button:active:not(:disabled) {
   transform: none;
 }
@@ -911,7 +950,7 @@
   content: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .zg-root button:active:not(:disabled):not(.zg-node):not(.zg-anomaly-entry):not(.zg-stardust):not(.zg-region-button),
+  .zg-root button:active:where(:not(:disabled)):not(.zg-world),
   .zg-root .zg-region-button:active:not(:disabled) {
     transform: none;
   }

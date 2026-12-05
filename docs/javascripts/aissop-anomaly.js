@@ -131,7 +131,7 @@
   }
 
   function entryButton(game, active) {
-    var node = button("", "zg-anomaly-entry", function () { game.showAnomaly(); });
+    var node = button("", "zg-anomaly-entry zg-world", function () { game.showAnomaly(); });
     node.setAttribute("data-anomaly-id", active.id);
     node.setAttribute("data-anomaly-kind", active.kind);
     node.setAttribute("data-anomaly-level", active.levelId);

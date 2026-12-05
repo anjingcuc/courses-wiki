@@ -14,6 +14,7 @@ from playwright.sync_api import Page, expect
 
 from conftest import (
     PROJECTED_ANCHOR_JS,
+    VIEWPORTS,
     assert_detail_panel_does_not_cover,
     assert_label_is_clickable,
     assert_projected_label_is_operable,
@@ -73,7 +74,7 @@ def wait_for_projection(page: Page) -> None:
 def test_labels_are_projected_above_their_buildings_and_clickable(game_page: Page, game_url: str) -> None:
     """十一处可见地标的名称标签底边中点落在建筑顶部的投影锚点上，完整露出且可点击。"""
     open_projected_map(game_page, game_url)
-    for width, height in ((1366, 768), (1920, 1080)):
+    for width, height in VIEWPORTS:
         game_page.set_viewport_size({"width": width, "height": height})
         expect(game_page.locator(".zg-node")).to_have_count(11)
         for level_id in VISIBLE_WHEN_FRESH:

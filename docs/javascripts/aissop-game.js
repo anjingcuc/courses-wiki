@@ -2233,12 +2233,12 @@
     bar.setAttribute("role", "group");
     bar.setAttribute("aria-label", "区域视图");
     window.ZhiyuCampaign.regions.forEach(function (region) {
-      var node = button(region.name, "zg-region-button", function () { self.showRegion(region.id); });
+      var node = button(region.name, "zg-region-button zg-world", function () { self.showRegion(region.id); });
       node.setAttribute("data-region", region.id);
       node.setAttribute("aria-pressed", "false");
       bar.appendChild(node);
     });
-    var overview = button("地图总览", "zg-region-button zg-region-overview", function () { self.showRegion(null); });
+    var overview = button("地图总览", "zg-region-button zg-region-overview zg-world", function () { self.showRegion(null); });
     overview.setAttribute("data-region", "overview");
     overview.setAttribute("aria-pressed", "true");
     bar.appendChild(overview);
@@ -2350,6 +2350,18 @@
     return requirement;
   };
 
+  /* 分舱字段（规格 #86 §11）：面板里的一行「标签 + 值」，行间细线由 aissop-ui.css 画。spec.label 是文案自带的真标签（如「历史最高 」，
+     带着它后面的空格，拆成两段后拼回去与原文一字不差）；spec.name 是由 CSS 按行的 data-field 生成的标签（状态 / 章节 / 裂隙），
+     带空的替代文本，不进入可访问名称，也不改动文案。二者只给其一。 */
+  Game.prototype.appendDetailField = function (container, spec) {
+    var row = element("div", "zg-field");
+    if (spec.name) row.setAttribute("data-field", spec.name);
+    if (spec.label) row.appendChild(element("span", "zg-field-label", spec.label));
+    row.appendChild(element("span", "zg-field-value", spec.value));
+    container.appendChild(row);
+    return row;
+  };
+
   Game.prototype.showNodeDetails = function (levelId) {
     var level = this.getLevel(levelId);
     this.levelId = level.id;
@@ -2373,21 +2385,29 @@
     var availability = unlocked ? "当前可进入" : "节点锁定";
     if (level.kind === "side") availability = "支线 · " + availability;
     if (level.kind === "archive") availability = "隐藏档案 · " + (unlocked ? "已开放" : "未开放");
-    details.appendChild(element("span", "zg-eyebrow", availability));
+    /* 分舱式版面（规格 #86 §11）：名称之下是带标签的字段行——状态、章节、历史最高（有成绩后）与裂隙状态（裂隙模块追加）——
+       行间细线；说明性文字（解锁条件、档案说明）压成一行小数据（.zg-node-note），不写段落。文案一字不改。 */
     details.appendChild(element("h3", "", level.name));
-    details.appendChild(element("p", "zg-node-chapter", level.formalTitle));
+    var fields = element("div", "zg-fields");
+    this.appendDetailField(fields, { name: "状态", value: availability });
+    this.appendDetailField(fields, { name: "章节", value: level.formalTitle });
+    details.appendChild(fields);
     if (!unlocked) {
-      details.appendChild(element("p", "zg-node-progress", this.unlockText(level.id)));
+      details.appendChild(element("p", "zg-node-note", this.unlockText(level.id)));
     } else if (level.kind === "archive") {
       /* 档案只供查阅：不评星、不设试炼、不发金币，因此没有历史成绩与加星入口。 */
-      details.appendChild(element("p", "zg-node-progress", this.isArchiveViewed() ? "档案已查阅 · 不设试炼与星级" : "档案已开放 · 不设试炼与星级"));
-      details.appendChild(element("p", "zg-archive-note", level.archiveNote));
+      details.appendChild(element("p", "zg-node-note", this.isArchiveViewed() ? "档案已查阅 · 不设试炼与星级" : "档案已开放 · 不设试炼与星级"));
+      details.appendChild(element("p", "zg-node-note zg-archive-note", level.archiveNote));
       details.appendChild(button("查阅旧世界档案", "zg-primary", function () { self.showIntel(null, level.id); }));
     } else {
       var best = progressState.best;
-      var progress = best && best.attempts ? "历史最高 " + best.correct + " / 10 · 原始 " + best.stars + " 星" : "原始星级尚未建立，可直接进入试炼。";
-      if (progressState.draft) progress = "检测到未交卷试炼，可继续当前进度。";
-      details.appendChild(element("p", "zg-node-progress", progress));
+      if (progressState.draft) {
+        details.appendChild(element("p", "zg-node-note", "检测到未交卷试炼，可继续当前进度。"));
+      } else if (best && best.attempts) {
+        this.appendDetailField(fields, { label: "历史最高 ", value: best.correct + " / 10 · 原始 " + best.stars + " 星" });
+      } else {
+        details.appendChild(element("p", "zg-node-note", "原始星级尚未建立，可直接进入试炼。"));
+      }
       if (best && best.attempts && window.ZhiyuStarboost) {
         window.ZhiyuStarboost.appendDetails(details, best);
         var boostEligibility = window.ZhiyuStarboost.eligibility(this.state, level.id);
@@ -2938,9 +2958,10 @@
       var count = window.ZhiyuEconomy.inventoryCount(self.state, item.family);
       var card = element("article", "zg-shop-item");
       card.appendChild(element("h3", "", item.name));
-      card.appendChild(element("p", "", item.description));
+      /* 道具说明压成一行小数据（.zg-shop-desc），持有数是「标签 + 值」的字段行——拼回去仍是「持有 N / 9」。 */
+      card.appendChild(element("p", "zg-shop-desc", item.description));
       card.appendChild(element("strong", "zg-shop-price", item.price + " 金币"));
-      card.appendChild(element("p", "zg-shop-stock", "持有 " + count + " / 9"));
+      self.appendDetailField(card, { label: "持有 ", value: count + " / 9" });
       var buy = button("购买 " + item.name + " · " + item.price + " 金币", "zg-primary", function () {
         window.ZhiyuEconomy.purchase(self.state, itemId);
         self.save();
@@ -3228,7 +3249,7 @@
     visibleNodes.forEach(function (levelId) {
       var level = self.getLevel(levelId);
       var state = self.nodeState(levelId);
-      var node = button("", "zg-node zg-node-" + level.visual + " is-" + state + (levelId === nextId ? " is-next" : ""), function () {
+      var node = button("", "zg-node zg-world zg-node-" + level.visual + " is-" + state + (levelId === nextId ? " is-next" : ""), function () {
         /* 点名称标签与点建筑本身是同一件事：镜头先以该地标为锚轻微推近，详情面板随即打开。 */
         if (self.mapFx) self.mapFx.pushIn(levelId);
         self.showNodeDetails(levelId);

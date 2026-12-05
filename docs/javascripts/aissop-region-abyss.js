@@ -858,8 +858,6 @@
   function build(THREE, options) {
     var settings = options || {};
     var low = settings.tier === "low";
-    /* 低档不下发色彩锚点的点光源（按片元计价）：牌面仍是自发光的深渊色彩身份，倒影光带照铺。 */
-    var anchorLightOn = settings.anchorLights !== false;
     var reduced = !!settings.reduced;
     var archiveUnlocked = !!settings.archiveUnlocked;
     var random = LP.rng(0xab15);
@@ -1088,9 +1086,8 @@
     /* 局部彩色光：裂隙沟的红、疫区的孢子绿、档案处的金（未解锁时为暗紫）；再给两座地标的前脸一盏柔和的暖玫瑰补光，
        否则朝向镜头的一面只被全局冷色补光照到、在坑洞的暗色里读不出层次。前两盏是立在污染水面上的霓虹源：
        位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
-    /* 色彩锚点（规格 #86 §2，V3-T03）的点光源登记在这里，与霓虹源一并交给投影层；牌本身在下方「动态物」一节建（装配件 colorAnchor 在 aissop-lowpoly.js）。 */
-    var colorAnchors = [];
-    var anchorLights = [];
+    /* 色彩锚点（规格 #86 §2，V3-T03）的牌与点光源在下方「动态物」一节由套件 LP.anchorKit 建（aissop-lowpoly.js），倒影登记由
+       LP.regionExports 与霓虹源一并交给投影层。 */
     var NEON_LIGHTS = [[-7.0, T.floor + 0.7, 18.9, 0xff4a2a, 0.6, 6], [-13.0, 1.2, 15.0, 0x7dff6a, 0.45, 5]];
     var FILL_LIGHTS = [[2.0, 0.6, 13.2, archiveUnlocked ? 0xffd36a : 0x6a3a9a, 0.5, 5], [-9.5, 3.2, 17.2, 0xff9a8a, 0.55, 13]];
     NEON_LIGHTS.concat(FILL_LIGHTS).forEach(function (spec) {
@@ -1207,20 +1204,17 @@
       { title: "结构失稳", subtitle: "UNSTABLE", color: "#ffffff" }
     ]);
 
-    /* 色彩锚点（规格 #86 §2，V3-T03；装配件 colorAnchor 在 aissop-lowpoly.js）：深渊的三块高饱和自发光广告牌，偏品红——牌面本身就是
+    /* 色彩锚点（规格 #86 §2，V3-T03；套件 LP.anchorKit 在 aissop-lowpoly.js）：深渊的三块高饱和自发光广告牌，偏品红——牌面本身就是
        深渊的色彩身份，坑洞的低洼与暗部是留给它的负空间。不参与轮播；每块带一盏同色点光源向坑底的岩面泼色，并登记为水面霓虹源
-       （anchorLights 并入 waterLights，投影层在污染水洼的镜面点铺倒影光带）。选位：坑底西侧坍塌坡道旁与猎手核心前方的路南侧——
-       都是坑底最暗的地方，立牌的光正好落在那里；光强 10 cd / 距离 16（坑洞约 24 × 10 单位，三盏才照得到大半）。 */
-    var anchorHost = { group: group, textures: textures, aoExclude: aoExclude, lights: anchorLights };
-    var ANCHOR = { color: "#ff2ad4", frameColor: 0x2a2428, mount: { kind: "posts", color: P.rust, spread: 0.4, height: 1.6, roughness: 0.7, metalness: 0.4 } };
-    function anchor(x, y, z, rotationY, width, height) {
-      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, { x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, color: ANCHOR.color, frameColor: ANCHOR.frameColor, mount: ANCHOR.mount, intensity: 10, distance: 16, reflection: 1.5, light: anchorLightOn }));
-    }
-    anchor(-17.8, T.floor + 1.975, 16.4, 0.25, 1.5, 0.75);
-    anchor(-2.6, T.floor + 1.95, 17.9, 0.1, 1.4, 0.7);
+       （倒影登记由 LP.regionExports 并入 waterLights，投影层在污染水洼的镜面点铺倒影光带）。选位：坑底西侧坍塌坡道旁与猎手核心前方的路南侧——
+       都是坑底最暗的地方，立牌的光正好落在那里；光强 10 cd / 距离 16（坑洞约 24 × 10 单位，三盏才照得到大半）。低档不下发点光源
+       （按片元计价），牌面仍是自发光的深渊色彩身份，倒影光带照铺。 */
+    var anchors = LP.anchorKit(THREE, { group: group, textures: textures, aoExclude: aoExclude }, settings, { color: "#ff2ad4", frameColor: 0x2a2428, mount: { kind: "posts", color: P.rust, spread: 0.4, height: 1.6, roughness: 0.7, metalness: 0.4 }, intensity: 10, distance: 16, reflection: 1.5 });
+    anchors.place({ x: -17.8, y: T.floor + 1.975, z: 16.4, rotationY: 0.25, width: 1.5, height: 0.75 });
+    anchors.place({ x: -2.6, y: T.floor + 1.95, z: 17.9, rotationY: 0.1, width: 1.4, height: 0.7 });
     /* 第三块立在疫区与猎手核心两座基座之间的巷子里（基座半径 2.4 与 2.2，巷宽约 2.9）：这一带只吃到环境光，是视图里最暗的
        一块坑底，牌下的品红光正好落在那里；数量止于三——保留负空间，不为塞满而加。 */
-    anchor(-9.0, T.floor + 1.95, 16.0, 0.1, 1.3, 0.65);
+    anchors.place({ x: -9.0, y: T.floor + 1.95, z: 16.0, rotationY: 0.1, width: 1.3, height: 0.65 });
 
     var FLAG_PALETTE = { pole: 0x6a5a58, poleRoughness: 0.6, poleMetalness: 0.5, clothRoughness: 0.95, clothGlow: 0.2 };
     function flag(x, y, z, color, poleHeight) {
@@ -1306,9 +1300,7 @@
       });
       blinkers.forEach(function (spot) { blink(spot.bulb, spot.color, t, spot.phase); });
       flowMaterials.forEach(function (material) { material.map.offset.x = -t * 0.22; });
-      dynamics.clouds.forEach(function (cloud) {
-        cloud.mesh.position.x = cloud.x0 + ((t * cloud.speed + 20) % 40) - 20;
-      });
+      LP.driftClouds(dynamics.clouds, t);
       dynamics.mists.forEach(function (mist) {
         mist.mesh.position.x = mist.x0 + Math.sin(t * mist.speed + mist.phase) * 2.2;
         mist.mesh.rotation.y = Math.sin(t * mist.speed * 0.7 + mist.phase) * 0.06;
@@ -1367,14 +1359,9 @@
       textures.forEach(function (texture) { texture.dispose(); });
     }
 
-    /* clouds / waterLights / waterLevel / colorAnchors：城市光云、水面霓虹源与色彩锚点交给投影层，把云心、镜面反射点与牌心投影到画布上作为公开结果；
+    /* clouds / waterLights / waterLevel / colorAnchors（LP.regionExports）：城市光云、水面霓虹源与色彩锚点交给投影层，把云心、镜面反射点与牌心投影到画布上作为公开结果；
        waterLevel 取污染水洼自身的表面（全局水面之上 0.04），倒影落在它上面。 */
-    return {
-      group: group, update: update, dispose: dispose, aoExclude: aoExclude,
-      clouds: dynamics.clouds, colorAnchors: colorAnchors,
-      anchorLights: colorAnchors.filter(function (entry) { return !!entry.light; }).length,
-      waterLights: NEON_LIGHTS.concat(anchorLights).map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water + 0.04
-    };
+    return Object.assign({ group: group, update: update, dispose: dispose, aoExclude: aoExclude }, LP.regionExports(dynamics, anchors, NEON_LIGHTS, T.water + 0.04));
   }
 
   window.ZhiyuRegionAbyss = {

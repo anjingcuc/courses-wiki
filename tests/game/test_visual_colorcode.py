@@ -20,8 +20,9 @@ import pytest
 from PIL import Image
 from playwright.sync_api import Page
 
+from conftest import REC_709, projected_points, settle
 from test_visual_brightness import REGION_MODULES, canvas_brightness, channels, record, show_view
-from test_visual_lightcloud import canvas_box, projected_points, settle, uncovered_points
+from test_visual_lightcloud import canvas_box, uncovered_points
 from test_visual_region import open_map
 
 
@@ -37,7 +38,7 @@ FOG_HUE_GAP = 40.0
 
 def luma(hex_color: str) -> float:
     r, g, b = channels(hex_color)
-    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+    return (REC_709[0] * r + REC_709[1] * g + REC_709[2] * b) / 255
 
 
 def hue(hex_color: str) -> float:
@@ -180,7 +181,7 @@ def test_each_region_has_color_anchor_billboards_that_splash_their_color(game_pa
         face = patch(game_page, point, (6, 4))
         face_hue, saturation, _ = hsv(face)
         face_hue *= 360
-        face_luma = 0.2126 * face[0] + 0.7152 * face[1] + 0.0722 * face[2]
+        face_luma = REC_709[0] * face[0] + REC_709[1] * face[1] + REC_709[2] * face[2]
         sides = {name: {"rgb": tuple(round(value) for value in rgb), "hue": round(hue_of(rgb), 1), "saturation": round(hsv(rgb)[1], 2)} for name, rgb in board_sides(game_page, point, face).items()}
         tinted = [(hue_distance(frame_hue, face_hue) - hue_distance(side["hue"], face_hue), name) for name, side in sides.items() if side["saturation"] >= SPLASH_TINT_FLOOR]
         gain, best = max(tinted, default=(-1.0, "none"))

@@ -20,7 +20,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import Page, expect
 
-from conftest import ROOT, assert_projected_label_is_operable, wait_for_labels_settled
+from conftest import ROOT, assert_projected_label_is_operable, page_points, projected_points, rec709_luma, wait_for_labels_settled
 from test_t15_finale import callout, open_fresh_map, wait_for_canvas
 from test_visual_region import open_map, region_button, wait_for_stable_anchors
 from test_visual_tiers import canvas, choose_tier, start_trial_and_complete, wait_for_tier
@@ -33,31 +33,12 @@ REGION_VIEWS = {"dawn": "曙光港区", "system": "系统中枢", "abyss": "暗�
 ANCHOR_LIGHTS_PER_REGION = 3
 BLOOM_BY_TIER = {"high": "full", "mid": "full", "low": "half"}
 
-# 色彩锚点牌心的页面坐标：data-billboard-points 形如 "dawn:x,y,x,y;system:…"，坐标相对地图区域的内容边缘（与 data-anchor-x/y 同一空间）。
-BILLBOARD_POINTS_JS = """
-() => {
-  const field = document.querySelector('.zg-map-field');
-  const box = field.getBoundingClientRect();
-  const scale = box.width / field.offsetWidth;
-  const out = {};
-  for (const group of (document.querySelector('canvas.zg-map-canvas').dataset.billboardPoints || '').split(';')) {
-    if (!group) continue;
-    const [region, flat] = group.split(':');
-    const numbers = flat.split(',').map(Number);
-    out[region] = [];
-    for (let index = 0; index + 1 < numbers.length; index += 2) {
-      out[region].push([box.x + (field.clientLeft + numbers[index]) * scale, box.y + (field.clientTop + numbers[index + 1]) * scale]);
-    }
-  }
-  return out;
-}
-"""
-
 
 def halo_brightness(shot: bytes, points: dict[str, list[list[float]]], *, inner: int = 8, outer: int = 20) -> dict[str, float]:
-    """每块色彩锚点牌心四周（半径 inner–outer 的圆环）的平均亮度，按区取均值：泛光把发光件的晕开到这一圈，锚点灯把墙照亮到这里。"""
+    """每块色彩锚点牌心四周（半径 inner–outer 的圆环）的平均亮度，按区取均值：泛光把发光件的晕开到这一圈，锚点灯把墙照亮到这里。
+    牌心的页面坐标取自画布的 data-billboard-points（conftest 的 projected_points + page_points，与 data-anchor-x/y 同一空间）。"""
     with Image.open(BytesIO(shot)) as image:
-        luma = image.convert("L", (0.2126, 0.7152, 0.0722, 0))
+        luma = rec709_luma(image)
     data = luma.tobytes()
     width, height = luma.size
     out = {}
@@ -133,9 +114,10 @@ def test_low_tier_glows_less_around_emissive_anchors_than_high_tier(game_page: P
             expect(game_page.locator(".zg-map-field")).to_have_attribute("data-view", region)
             wait_for_stable_anchors(game_page, lead_ms=300)
             game_page.wait_for_timeout(700)
-            points = game_page.evaluate(BILLBOARD_POINTS_JS)
-            assert len(points[region]) == ANCHOR_LIGHTS_PER_REGION, f"{name} 应有三块色彩锚点：{points}"
-            report["halo"].setdefault(region, {})[tier] = halo_brightness(game_page.screenshot(), {region: points[region]})[region]
+            layout = projected_points(game_page, "billboard").get(region, [])
+            assert len(layout) == ANCHOR_LIGHTS_PER_REGION, f"{name} 应有三块色彩锚点：{layout}"
+            points = [(point["x"], point["y"]) for point in page_points(game_page, layout)]
+            report["halo"].setdefault(region, {})[tier] = halo_brightness(game_page.screenshot(), {region: points})[region]
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / "low-tier-halo.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     for region, name in REGION_VIEWS.items():

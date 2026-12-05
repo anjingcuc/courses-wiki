@@ -565,7 +565,7 @@
 
   function appendStardust(field, game) {
     if (!field || field.querySelector(".zg-stardust")) return;
-    var egg = button("", "zg-stardust", function () { showStardust(game); });
+    var egg = button("", "zg-stardust zg-world", function () { showStardust(game); });
     egg.setAttribute("aria-label", "微弱的星尘光点");
     egg.title = "似乎有什么在闪烁";
     egg.setAttribute("data-stardust", game.state.exploration && game.state.exploration.stardust ? "found" : "unfound");

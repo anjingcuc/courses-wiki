@@ -329,6 +329,8 @@
   function build(THREE, options) {
     var settings = options || {};
     var low = settings.tier === "low";
+    /* 低档不下发色彩锚点的点光源（按片元计价）：牌面仍是自发光的港区色彩身份，倒影光带照铺。 */
+    var anchorLightOn = settings.anchorLights !== false;
     var random = LP.rng(0xda7);
     var group = new THREE.Group();
     var textures = [];
@@ -608,7 +610,7 @@
     var anchorHost = { group: group, textures: textures, aoExclude: aoExclude, lights: anchorLights };
     var ANCHOR = { color: "#ff6a1f", frameColor: 0x2a3446, mount: { kind: "wall" } };
     function anchor(x, y, z, rotationY, width, height) {
-      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, { x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, color: ANCHOR.color, frameColor: ANCHOR.frameColor, mount: ANCHOR.mount }));
+      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, { x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, color: ANCHOR.color, frameColor: ANCHOR.frameColor, mount: ANCHOR.mount, light: anchorLightOn }));
     }
     anchor(-9.25, 1.9, -4.64, 0.15, 1.3, 0.65);
     anchor(7.6, T.dock + 0.9, 2.31, 0.3, 1.4, 0.7);
@@ -638,8 +640,9 @@
 
     /* 局部彩色光：城门暖光、数据中心冷光、维修带紫光，让广场上有光晕 spill。它们立在水面之上，也是湿地反射的霓虹源：
        位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
+    /* 锚点的泼色灯有两处来源：colorAnchor 自己建的那盏，和这里按霓虹源规格为它补的一盏（T03 调色时就在）——低档两处都不建。 */
     var NEON_LIGHTS = [[-5.5, 1.6, -2.2, 0xffc866, 0.9, 6], [-13.0, 1.2, -0.9, 0x36d9e8, 0.6, 5], [9.5, 1.6, -4.4, 0xc185ff, 0.6, 5]];
-    NEON_LIGHTS.concat(anchorLights).forEach(function (spec) {
+    NEON_LIGHTS.concat(anchorLightOn ? anchorLights : []).forEach(function (spec) {
       var light = new THREE.PointLight(spec[3], spec[4], spec[5], 1.6);
       light.position.set(spec[0], spec[1], spec[2]);
       group.add(light);
@@ -747,6 +750,7 @@
     return {
       group: group, update: update, dispose: dispose, aoExclude: aoExclude,
       clouds: dynamics.clouds, colorAnchors: colorAnchors,
+      anchorLights: colorAnchors.filter(function (entry) { return !!entry.light; }).length,
       waterLights: NEON_LIGHTS.concat(anchorLights).map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water
     };
   }

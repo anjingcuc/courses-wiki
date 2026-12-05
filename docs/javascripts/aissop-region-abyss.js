@@ -858,6 +858,8 @@
   function build(THREE, options) {
     var settings = options || {};
     var low = settings.tier === "low";
+    /* 低档不下发色彩锚点的点光源（按片元计价）：牌面仍是自发光的深渊色彩身份，倒影光带照铺。 */
+    var anchorLightOn = settings.anchorLights !== false;
     var reduced = !!settings.reduced;
     var archiveUnlocked = !!settings.archiveUnlocked;
     var random = LP.rng(0xab15);
@@ -1212,7 +1214,7 @@
     var anchorHost = { group: group, textures: textures, aoExclude: aoExclude, lights: anchorLights };
     var ANCHOR = { color: "#ff2ad4", frameColor: 0x2a2428, mount: { kind: "posts", color: P.rust, spread: 0.4, height: 1.6, roughness: 0.7, metalness: 0.4 } };
     function anchor(x, y, z, rotationY, width, height) {
-      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, { x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, color: ANCHOR.color, frameColor: ANCHOR.frameColor, mount: ANCHOR.mount, intensity: 10, distance: 16, reflection: 1.5 }));
+      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, { x: x, y: y, z: z, rotationY: rotationY, width: width, height: height, color: ANCHOR.color, frameColor: ANCHOR.frameColor, mount: ANCHOR.mount, intensity: 10, distance: 16, reflection: 1.5, light: anchorLightOn }));
     }
     anchor(-17.8, T.floor + 1.975, 16.4, 0.25, 1.5, 0.75);
     anchor(-2.6, T.floor + 1.95, 17.9, 0.1, 1.4, 0.7);
@@ -1370,6 +1372,7 @@
     return {
       group: group, update: update, dispose: dispose, aoExclude: aoExclude,
       clouds: dynamics.clouds, colorAnchors: colorAnchors,
+      anchorLights: colorAnchors.filter(function (entry) { return !!entry.light; }).length,
       waterLights: NEON_LIGHTS.concat(anchorLights).map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water + 0.04
     };
   }

@@ -8,13 +8,16 @@
   var STORAGE_KEY = "zhiyu-watch:archive:v1";
   var ARCHIVE_VERSION = 1;
   /* 渲染档位（视觉 T08）：高 / 中 / 低三档只影响阴影、后处理与粒子密度，不改变任何玩法、可交互性与奖励。
-     自动检测仍按渲染器名（软件渲染走低档，否则高档），玩家可在设置里手动覆盖，偏好随冒险档案保存。 */
+     自动检测仍按渲染器名（软件渲染走低档，否则高档），玩家可在设置里手动覆盖，偏好随冒险档案保存。
+     视觉第三轮 T05（规格 #86 §3、工单 #91）：低档的泛光减半（strength 0.35 → 0.175，bloom 是它对泛光的倍率），
+     并不下发色彩锚点的 9 盏点光源——点光源按片元计价，每盏都要在全部受光材质的着色循环里走一遍，
+     低档只留自发光牌面与倒影光带承载色编码（V3-T03）。中档泛光不减（它省的是遮蔽与阴影贴图）。 */
   var RENDER_TIERS = ["high", "mid", "low"];
   var RENDER_TIER_PREFERENCES = ["auto"].concat(RENDER_TIERS);
   var TIER_FEATURES = {
-    high: { label: "高档", sao: true, shadowSize: 2048, half: false, note: "全部后处理与 2048 阴影贴图" },
-    mid: { label: "中档", sao: false, shadowSize: 1024, half: false, note: "关闭环境光遮蔽，阴影贴图降到 1024" },
-    low: { label: "低档", sao: false, shadowSize: 0, half: true, note: "只留泛光，关闭阴影，粒子与水面细分减半" }
+    high: { label: "高档", sao: true, shadowSize: 2048, half: false, bloom: 1, anchorLights: true, note: "全部后处理与 2048 阴影贴图" },
+    mid: { label: "中档", sao: false, shadowSize: 1024, half: false, bloom: 1, anchorLights: true, note: "关闭环境光遮蔽，阴影贴图降到 1024" },
+    low: { label: "低档", sao: false, shadowSize: 0, half: true, bloom: 0.5, anchorLights: false, note: "泛光减半，关闭阴影与锚点泼色光，粒子与水面细分减半" }
   };
   var SOFTWARE_RENDERER = /swiftshader|llvmpipe|software|mesa offscreen/i;
   var activeGame = null;
@@ -79,6 +82,9 @@
       shaped.legacyArchive = { viewed: false };
     }
     if (shaped && typeof shaped.legacyArchive.viewed !== "boolean") shaped.legacyArchive.viewed = false;
+    /* 旧档案可能没有 settings（动态效果、音频与渲染档位偏好都是后来加的字段）：补上与全新档案相同的默认值，
+       否则设置对话框里改任何一项都会在 state.settings[key] 赋值时抛出未处理错误（视觉第三轮 T05 的键盘流用例撞出来的）。 */
+    if (shaped && (!shaped.settings || typeof shaped.settings !== "object" || Array.isArray(shaped.settings))) shaped.settings = { reducedMotion: false, music: false, sfx: false };
     /* 音频偏好与首次引导只做归一化，不改写玩家选择：旧档案缺少这些字段时保持默认（关闭 / 已完成）。 */
     if (shaped && shaped.settings) {
       if (shaped.settings.music !== undefined && typeof shaped.settings.music !== "boolean") shaped.settings.music = false;
@@ -259,6 +265,37 @@
     return left.length === right.length && left.every(function (value, index) { return value === right[index]; });
   }
 
+  /* 弹层里的 Tab（视觉第三轮 T05，工单 #91）：aria-modal 只约束辅助技术，键盘的 Tab 仍会走到弹层之外的界面甚至浏览器工具栏。
+     焦点只在对话框内循环——从最后一个控件 Tab 绕回第一个、从第一个 Shift+Tab 绕到最后一个；焦点已在弹层之外时拉回对话框。
+     可聚焦控件按 DOM 顺序取（与阅读顺序一致），跳过禁用、tabindex=-1 与没有盒子的控件。 */
+  var FOCUSABLE_SELECTOR = "button, input, select, textarea, a[href], [tabindex]";
+  function trapTabInModal(dialog, event) {
+    var nodes = dialog.querySelectorAll(FOCUSABLE_SELECTOR);
+    var focusables = [];
+    for (var index = 0; index < nodes.length; index += 1) {
+      var node = nodes[index];
+      if (node.disabled || node.tabIndex < 0 || !node.getClientRects().length) continue;
+      focusables.push(node);
+    }
+    if (!focusables.length) {
+      event.preventDefault();
+      return;
+    }
+    var first = focusables[0];
+    var last = focusables[focusables.length - 1];
+    var active = document.activeElement;
+    if (!dialog.contains(active)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   function Game(root) {
     this.root = root;
     this.screen = root.querySelector("[data-game-screen]");
@@ -363,8 +400,14 @@
     if (request && typeof request.catch === "function") request.catch(function () { self.onFullscreenChange(); });
   };
 
-  /* Esc：先关弹层并把焦点交还给触发元素；否则执行当前界面登记的返回动作。 */
+  /* Esc：先关弹层并把焦点交还给触发元素；否则执行当前界面登记的返回动作。
+     弹层打开期间的 Tab 只在对话框内循环（见 trapTabInModal），焦点不会落到弹层之外的界面或浏览器工具栏上。 */
   Game.prototype.onKeyDown = function (event) {
+    if (event.key === "Tab" && this.modal.firstChild) {
+      var dialog = this.modal.querySelector(".zg-dialog");
+      if (dialog) trapTabInModal(dialog, event);
+      return;
+    }
     if (event.key !== "Escape") return;
     if (this.modal.firstChild) {
       event.preventDefault();
@@ -887,8 +930,9 @@
     renderer.toneMappingExposure = 1.1;
     /* 渲染档位（视觉 T08）：自动检测按渲染器名——软件渲染（SwiftShader / llvmpipe）走低档，否则高档；
        玩家在设置里选了高 / 中 / 低 则以其选择为准。高档全部后处理与 2048 阴影；中档关环境光遮蔽、阴影降到 1024；
-       低档只留泛光、关阴影、粒子与水面细分减半。档位与三档各自开关的效果作为公开结果写在画布的 data-render-* 上，
-       三档的玩法与可交互性完全一致。 */
+       低档泛光减半、关阴影与锚点泼色光、粒子与水面细分减半。档位与三档各自开关的效果作为公开结果写在画布的 data-render-* 上
+       （泛光档位 data-render-bloom：full / half；场景点光源总数 data-render-lights 与其中色彩锚点的盏数 data-render-anchor-lights
+       在区域建好后补写），三档的玩法与可交互性完全一致。 */
     var gl = renderer.getContext();
     var debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
     var rendererName = String(debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || "");
@@ -900,6 +944,7 @@
     canvas.setAttribute("data-render-sao", features.sao ? "on" : "off");
     canvas.setAttribute("data-render-shadows", features.shadowSize ? String(features.shadowSize) : "off");
     canvas.setAttribute("data-render-particles", features.half ? "half" : "full");
+    canvas.setAttribute("data-render-bloom", features.bloom >= 1 ? "full" : features.bloom > 0 ? "half" : "off");
     /* 低档关闭阴影：在首帧之前设定，材质直接按无阴影编译，不需要运行期重编。 */
     renderer.shadowMap.enabled = features.shadowSize > 0;
     var Dawn = window.ZhiyuRegionDawn || null;
@@ -1140,8 +1185,13 @@
     var islands = landmarks;
     /* 区域地貌：三大区域各自由区域模块产出，每帧依次 update，环境光遮蔽时各自隐藏雾层与特效。
        渲染档位、减少动态效果与档案解锁状态一并交给区域：暗潮深渊据此决定迷雾穹罩是静止笼罩、散开还是直接散尽。 */
-    var regions = regionModules.map(function (module) { return module.build(THREE, { tier: tier, reduced: reduced, archiveUnlocked: archiveUnlocked }); });
+    var regions = regionModules.map(function (module) { return module.build(THREE, { tier: tier, reduced: reduced, archiveUnlocked: archiveUnlocked, anchorLights: features.anchorLights }); });
     regions.forEach(function (entry) { scene.add(entry.group); });
+    /* 公开结果：场景里的点光源总数与其中色彩锚点的盏数（按片元计价的灯，低档据此减负），写在画布 data-render-lights / data-render-anchor-lights 上。 */
+    var pointLightCount = 0;
+    scene.traverse(function (object) { if (object.isPointLight) pointLightCount += 1; });
+    canvas.setAttribute("data-render-lights", String(pointLightCount));
+    canvas.setAttribute("data-render-anchor-lights", String(regions.reduce(function (sum, entry) { return sum + (entry.anchorLights || 0); }, 0)));
     /* 地标与三区都已在场景里：此刻把天球、落日、城市光云与霓虹一并烘进环境贴图，水面与金属才有真实的天光反射。 */
     captureEnvironment();
     /* 城市光云与水面霓虹源的公开结果（规格 #86 §5–§6）：区域交出自己的云与立在水面上的霓虹点光源，投影层每帧把云心、
@@ -1221,8 +1271,9 @@
     composer.addPass(new api.RenderPass(scene, camera));
     /* 泛光：阈值取 1.0——渲染目标里只有 HDR 大于 1 的像素（霓虹窗格、广告牌、光柱）才晕开；此前阈值 50 高于场景里
        任何像素，泛光从未生效。强度与半径取温和值，辉光只抬亮发光件周围，不把画面糊成一片。发光件的 HDR 倍率由
-       lowpoly 夹在 3 以内，低档机不被泛光拖慢。 */
-    var bloomPass = new api.UnrealBloomPass(new THREE.Vector2(width, height), 0.35, 0.4, 1.0);
+       lowpoly 夹在 3 以内，低档机不被泛光拖慢。低档的强度减半（features.bloom = 0.5，规格 #86 §3「中低档可减半」）：
+       软件渲染下泛光仍是最便宜的一档后处理，关掉它霓虹就只是一块平涂，所以只减半而不关闭。 */
+    var bloomPass = new api.UnrealBloomPass(new THREE.Vector2(width, height), 0.35 * features.bloom, 0.4, 1.0);
     composer.addPass(bloomPass);
     var saoPass = null;
     if (features.sao) {
@@ -2864,6 +2915,24 @@
     screen.appendChild(element("p", "zg-shop-balance", "金币：" + this.state.coins));
     screen.appendChild(element("p", "zg-shop-note", "固定价格 · 每类道具包含所有等级最多持有 9 个。"));
     var grid = element("div", "zg-shop-grid");
+    /* 购买或激活后整屏重绘，焦点会丢回文档开头：重绘后把它留在同一张道具卡的第一个可用控件上（键盘玩家不必从页面顶部
+       重新 Tab 过来）；这张卡里没有可用控件时顺延到后面卡片的第一个可用按钮，全都没有则交给顶栏「返回地图」。 */
+    var refocusItem = function (itemId) {
+      self.showShop();
+      self.queueFocus(function () {
+        var name = window.ZhiyuEconomy.catalog[itemId].name;
+        var cards = this.screen.querySelectorAll(".zg-shop-item");
+        var start = 0;
+        for (var index = 0; index < cards.length; index += 1) {
+          if (cards[index].querySelector("h3").textContent === name) { start = index; break; }
+        }
+        for (var offset = 0; offset < cards.length; offset += 1) {
+          var enabled = cards[(start + offset) % cards.length].querySelector("button:not(:disabled)");
+          if (enabled) return enabled;
+        }
+        return this.screen.querySelector(".zg-topbar button");
+      });
+    };
     Object.keys(window.ZhiyuEconomy.catalog).forEach(function (itemId) {
       var item = window.ZhiyuEconomy.catalog[itemId];
       var count = window.ZhiyuEconomy.inventoryCount(self.state, item.family);
@@ -2875,7 +2944,7 @@
       var buy = button("购买 " + item.name + " · " + item.price + " 金币", "zg-primary", function () {
         window.ZhiyuEconomy.purchase(self.state, itemId);
         self.save();
-        self.showShop();
+        refocusItem(itemId);
       });
       buy.disabled = count >= 9 || self.state.coins < item.price;
       card.appendChild(buy);
@@ -2883,7 +2952,7 @@
         var arm = button(self.state.doubleCorePending ? "双倍核心待发" : "激活双倍核心", "", function () {
           window.ZhiyuEconomy.armDoubleCore(self.state);
           self.save();
-          self.showShop();
+          refocusItem(itemId);
         });
         arm.disabled = self.state.doubleCorePending || self.state.inventory.doubleCore <= 0;
         card.appendChild(arm);

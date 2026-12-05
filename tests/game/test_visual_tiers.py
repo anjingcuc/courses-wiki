@@ -29,11 +29,11 @@ RESULTS = ROOT / "test-results"
 ARCHIVE_KEY = "zhiyu-watch:archive:v1"
 
 # 三档的公开声明（画布 data-render-*）：高档全部后处理与 2048 阴影；中档关环境光遮蔽、阴影降到 1024；
-# 低档只留泛光、关阴影、粒子与水面细分减半。三档都保留泛光。
+# 低档泛光减半、关阴影与色彩锚点的点光源、粒子与水面细分减半（V3-T05）。三档都保留泛光。
 TIERS = {
-    "high": {"sao": "on", "shadows": "2048", "particles": "full"},
-    "mid": {"sao": "off", "shadows": "1024", "particles": "full"},
-    "low": {"sao": "off", "shadows": "off", "particles": "half"},
+    "high": {"sao": "on", "shadows": "2048", "particles": "full", "bloom": "full", "anchor_lights": "9"},
+    "mid": {"sao": "off", "shadows": "1024", "particles": "full", "bloom": "full", "anchor_lights": "9"},
+    "low": {"sao": "off", "shadows": "off", "particles": "half", "bloom": "half", "anchor_lights": "0"},
 }
 RADIO = {"auto": "自动", "high": "高档", "mid": "中档", "low": "低档"}
 STATUS_LINE = {"high": "高档", "mid": "中档", "low": "低档"}
@@ -94,6 +94,8 @@ def wait_for_tier(page: Page, tier: str) -> None:
     expect(canvas(page)).to_have_attribute("data-render-sao", TIERS[tier]["sao"])
     expect(canvas(page)).to_have_attribute("data-render-shadows", TIERS[tier]["shadows"])
     expect(canvas(page)).to_have_attribute("data-render-particles", TIERS[tier]["particles"])
+    expect(canvas(page)).to_have_attribute("data-render-bloom", TIERS[tier]["bloom"])
+    expect(canvas(page)).to_have_attribute("data-render-anchor-lights", TIERS[tier]["anchor_lights"])
 
 
 def assert_tier_declaration(page: Page, tier: str, preference: str) -> None:

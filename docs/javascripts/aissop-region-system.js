@@ -10,17 +10,20 @@
   var LP = window.ZhiyuLowPoly;
   var LANDMARK_IDS = ["pipeline-foundry", "mirror-isle", "boot-gate", "process-tower", "automation-workshop"];
 
-  /* ---------- 色板：钢板青灰、混凝土暖灰、锈色与安全黄；光色为线性高动态范围（可大于 1，进入泛光） ---------- */
+  /* ---------- 色板：钢板青灰、混凝土暖灰、锈色与安全黄；光色为线性高动态范围（可大于 1，进入泛光）。
+     底色提亮（规格 #86 §7，V3-T03）：平台暗部 deckDark（甲板侧板、桩柱基座）从近黑 0x1a2226 提到约 0x2e3a44 的青灰，
+     基座与台阶的暗混凝土 concreteDark 从 0x2a2d2a 提到 0x383b37——与曙光港区的崖面同一明度；
+     建筑墙体色板 walls 与状态发光件的熄灭态底色不动。 ---------- */
   var P = {
     deck: 0x3a474b,
-    deckDark: 0x1a2226,
+    deckDark: 0x2e3a44,
     grate: 0x273135,
     steel: 0x7a858a,
     steelDark: 0x2b3438,
     rust: 0x8a4e2a,
     safety: 0xe3a82a,
     concrete: 0x5c5f58,
-    concreteDark: 0x2a2d2a,
+    concreteDark: 0x383b37,
     brick: 0x6a5044,
     glass: 0x1a2c30,
     walls: [0x505c5e, 0x5e6258, 0x4a565e, 0x705c46, 0x4e6058, 0x6a5e52],
@@ -38,8 +41,10 @@
   };
   /* 高度：平台甲板 -0.6（架在水上，桩柱落到水下）；地标基座 0；检修栈桥 1.9。 */
   var T = { deck: -0.6, pad: 0, catwalk: 1.9, water: -3.0, floor: -3.8 };
-  /* 雾色同时是天空底色（ADR-0003 色调基调）：取有明度的青绿灰，工业区的天际不是黑烟。 */
-  var FOG_COLOR = 0x2a4a4c;
+  /* 雾色同时是天空底色（ADR-0003 色调基调）：取有明度的青绿灰，工业区的天际不是黑烟。
+     色编码（规格 #86 §4，V3-T03）：中枢青绿偏琥珀——青绿里补一点暖（红通道抬到蓝通道之上），饱和度压低免得成了区域滤镜，
+     相对亮度 0.33（此前 0x2a4a4c 为 0.26）；与云色青绿灰、广告牌的青绿同属一个色彩身份。 */
+  var FOG_COLOR = 0x425a56;
   /* 城市光云的色编码（规格 #86 §5，GLOSSARY「色编码」）：中枢青绿偏琥珀，云染成青绿灰——本区的色彩身份，不随视图变化。 */
   var CLOUD_COLOR = 0x9fd2c4;
 
@@ -1255,6 +1260,23 @@
       { title: "电梯检修", subtitle: "LIFT CHECK", color: "#ffb060" }
     ]);
 
+    /* 色彩锚点（规格 #86 §2，V3-T03；装配件 colorAnchor 在 aissop-lowpoly.js）：中枢的三块高饱和自发光广告牌，偏青绿——牌面本身就是
+       中枢的色彩身份，暗部是留给它的负空间。不参与轮播；每块带一盏同色点光源向周围的钢板与甲板泼色，并登记为水面霓虹源
+       （anchorLights 并入 waterLights，投影层在水面镜面点铺倒影光带）。选位避开地标基座、标签与视线上的遮挡：西侧罐区旁的双柱立牌
+       （冷却塔正前方不用：牌面在视图里叠在塔顶青色光环的泛光上，被洗成近白）、泵房前脸、东侧罐区的双柱立牌——保留负空间，不为塞满而加。 */
+    var colorAnchors = [];
+    var anchorLights = [];
+    var anchorHost = { group: group, textures: textures, aoExclude: aoExclude, lights: anchorLights };
+    /* HDR 倍率 1.1（刚过泛光阈值 1.0）：ACES 的输入矩阵把约三分之一的绿通道折进红通道，青绿越亮越被压成近白，大面积牌面的
+       自泛光还会再把自己推高——与暗潮深渊把高动态范围光的最高通道控制在 1.8 左右是同一条规律。曙光偏橙、深渊偏品红不受影响，仍用默认的 2。 */
+    var ANCHOR = { color: "#1fffd0", frameColor: 0x2a3236, hdr: 1.1 };
+    function anchor(spec) {
+      colorAnchors.push(LP.colorAnchor(THREE, anchorHost, Object.assign({ color: ANCHOR.color, frameColor: ANCHOR.frameColor, hdr: ANCHOR.hdr }, spec)));
+    }
+    anchor({ x: -17.0, y: 1.25, z: 6.3, rotationY: 0.35, width: 1.3, height: 0.65, mount: { kind: "posts", color: P.steel, spread: 0.4, height: 1.5, roughness: 0.6, metalness: 0.5 } });
+    anchor({ x: -7.3, y: T.deck + 0.6, z: 5.22, rotationY: 0.2, width: 1.2, height: 0.6, mount: { kind: "wall" } });
+    anchor({ x: 14.9, y: 1.15, z: 6.6, rotationY: 0.6, width: 1.4, height: 0.7, mount: { kind: "posts", color: P.steel, spread: 0.4, height: 1.4, roughness: 0.6, metalness: 0.5 } });
+
     var FLAG_PALETTE = { pole: 0x8a94a8, poleRoughness: 0.5, poleMetalness: 0.6, clothRoughness: 0.9, clothGlow: 0.25 };
     function flag(x, y, z, color, poleHeight) {
       dynamics.flags.push(LP.flag(THREE, { group: group }, { x: x, y: y, z: z, color: color, poleHeight: poleHeight }, FLAG_PALETTE));
@@ -1274,7 +1296,7 @@
     /* 局部彩色光：铸厂炉火暖橙、高塔品红、引导门黄绿。它们立在甲板上方、水面之上，也是湿地反射的霓虹源：
        位置交给投影层（waterLights）算出各自在水面的镜面点，写在画布 data-water-points 上。 */
     var NEON_LIGHTS = [[11.0, 1.4, 3.6, 0xff9a5a, 0.9, 6], [-11.0, 1.6, 5.6, 0xff6a9a, 0.6, 5], [-3.5, 1.8, 5.0, 0xc8f060, 0.5, 5]];
-    NEON_LIGHTS.forEach(function (spec) {
+    NEON_LIGHTS.concat(anchorLights).forEach(function (spec) {
       var light = new THREE.PointLight(spec[3], spec[4], spec[5], 1.6);
       light.position.set(spec[0], spec[1], spec[2]);
       group.add(light);
@@ -1361,10 +1383,11 @@
     }
 
     update(0);
-    /* clouds / waterLights / waterLevel：城市光云与水面霓虹源交给投影层，把云心和镜面反射点投影到画布上作为公开结果。 */
+    /* clouds / waterLights / waterLevel / colorAnchors：城市光云、水面霓虹源与色彩锚点交给投影层，把云心、镜面反射点与牌心投影到画布上作为公开结果。 */
     return {
       group: group, update: update, dispose: dispose, aoExclude: aoExclude,
-      clouds: dynamics.clouds, waterLights: NEON_LIGHTS.map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water
+      clouds: dynamics.clouds, colorAnchors: colorAnchors,
+      waterLights: NEON_LIGHTS.concat(anchorLights).map(function (spec) { return { position: [spec[0], spec[1], spec[2]], color: spec[3], intensity: spec[4] }; }), waterLevel: T.water
     };
   }
 

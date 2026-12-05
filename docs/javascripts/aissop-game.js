@@ -1146,12 +1146,16 @@
     captureEnvironment();
     /* 城市光云与水面霓虹源的公开结果（规格 #86 §5–§6）：区域交出自己的云与立在水面上的霓虹点光源，投影层每帧把云心、
      * 以及光源关于水面的镜面点投影到画布上（与 data-anchor-x/y 同一布局像素空间），写在 data-cloud-points / data-water-points
-     * 上——亮度门槛测试据此采样云本体与水面反射点，不写死像素位置。 */
+     * 上——亮度门槛测试据此采样云本体与水面反射点，不写死像素位置。
+     * 色彩锚点（规格 #86 §2，V3-T03）：区域交出本区的自发光广告牌 colorAnchors（[{ object, color }]），牌心同样投影到画布，
+     * 写在 data-billboard-points 上——色编码测试据此采样牌面与它四周的泼色。 */
     var regionClouds = [];
+    var colorAnchors = [];
     var waterLights = [];
     regions.forEach(function (entry, index) {
       var regionId = regionOrder[index][0];
       (entry.clouds || []).forEach(function (cloud) { regionClouds.push({ region: regionId, object: cloud.mesh }); });
+      (entry.colorAnchors || []).forEach(function (anchor) { colorAnchors.push({ region: regionId, object: anchor.object }); });
       (entry.waterLights || []).forEach(function (light) {
         waterLights.push({ region: regionId, position: new THREE.Vector3(light.position[0], light.position[1], light.position[2]), level: entry.waterLevel, color: light.color, intensity: light.intensity });
       });
@@ -1743,10 +1747,11 @@
       extras.forEach(function (entry) { if (kept.indexOf(entry) < 0) unregister(entry); });
       extras = kept;
     }
-    /* 公开的投影结果：城市光云的云心（data-cloud-points）与霓虹在水面的镜面点（data-water-points），
+    /* 公开的投影结果：城市光云的云心（data-cloud-points）、霓虹在水面的镜面点（data-water-points）与色彩锚点广告牌的牌心
+        （data-billboard-points，规格 #86 §2），
        "dawn:x,y,x,y;system:…"——与标签的 data-anchor-x/y 同一布局像素空间（原点在画布左上角，界面整体缩放时按画布盒子
        比例换算），取整。取整后的坐标不变就不写 DOM（与雾色同一做法）；云漂移时约每 100–200ms 才变一次整数像素。 */
-    var pointKeys = { cloud: "", water: "" };
+    var pointKeys = { cloud: "", water: "", billboard: "" };
     var probeWorld = new THREE.Vector3();
     var viewDirection = new THREE.Vector3();
     function publishPoints(name, entries, worldOf) {
@@ -1795,6 +1800,7 @@
       });
       publishPoints("cloud", regionClouds, function (entry, target) { entry.object.getWorldPosition(target); });
       publishPoints("water", waterLights, mirrorOnWater);
+      publishPoints("billboard", colorAnchors, function (entry, target) { entry.object.getWorldPosition(target); });
     }
     var domObserver = new MutationObserver(function () {
       domDirty = true;

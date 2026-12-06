@@ -1,0 +1,96 @@
+{
+  "levelId": "boot-gate",
+  "questions": [
+    {
+      "id": "install-bios-role",
+      "q": "根据原正文，个人电脑启动时加载的第一个程序（BIOS）存储在哪里，职责是什么？",
+      "opts": [
+        "存储在主板芯片中，负责检测硬件并加载启动设备上的引导程序",
+        "存储在硬盘最后一个扇区，负责查杀引导区病毒",
+        "存储在 U 盘中，负责格式化分区",
+        "由操作系统提供，负责显示桌面"
+      ],
+      "a": 0,
+      "explain": "“引导程序”一节指出个人电脑启动时加载的第一个程序实际上存储在主板芯片中；BIOS 即基本输入输出系统，负责检测硬件并加载启动设备上的引导程序。",
+      "intelRef": "boot-process"
+    },
+    {
+      "id": "install-uefi-benefit",
+      "q": "以下哪一项是原正文列出的 UEFI 相对 BIOS 的好处？",
+      "opts": [
+        "可以跳过设备自检阶段，启动速度更快",
+        "必须依赖 MBR 分区表才能加载系统",
+        "不再支持对引导代码的签名校验",
+        "取消了 Secure Boot 安全启动"
+      ],
+      "a": 0,
+      "explain": "“UEFI 的好处”列出：不依赖分区表、每个 UEFI App 都是文件；可跳过设备自检阶段，启动更快；支持签名校验等安全处理；可开启 Secure Boot。其余选项与正文相反。",
+      "intelRef": "uefi-benefits"
+    },
+    {
+      "id": "install-boot-partition-pairing",
+      "q": "关于启动程序与磁盘分区类型的对应关系，原正文的说法是？",
+      "opts": [
+        "BIOS 与 MBR 对应；UEFI 与 GPT 对应，但也兼容 MBR",
+        "BIOS 只能与 GPT 搭配",
+        "UEFI 只能与 MBR 搭配",
+        "启动程序与分区类型可以任意组合，无需对应"
+      ],
+      "a": 0,
+      "explain": "“启动程序与磁盘分区类型”一节说明：启动程序要与磁盘分区类型相对应才能正常启动，BIOS 与 MBR 对应，UEFI 与 GPT 对应但也兼容 MBR；新版本 Windows 10 仅支持 UEFI 启动与 GPT 分区。",
+      "intelRef": "boot-partition"
+    },
+    {
+      "id": "install-check-partition-type",
+      "q": "在已装好 Windows 的电脑上查看某块磁盘是 MBR 还是 GPT，原正文给出的操作路径是？",
+      "opts": [
+        "磁盘管理中右键磁盘，依次点击“属性”→“卷”查看分区类型",
+        "在任务管理器的“性能”页查看磁盘型号",
+        "用 format 命令重新格式化后查看文件系统",
+        "打开注册表编辑器搜索 PartitionTable"
+      ],
+      "a": 0,
+      "explain": "“检查分区类型”一节：通过磁盘管理右键磁盘，依次点击“属性”->“卷”即可查看某个磁盘的分区类型。",
+      "intelRef": "check-partition"
+    },
+    {
+      "id": "install-iso-meaning",
+      "q": "制作 Windows 安装 U 盘前需要先下载 ISO 文件，它是什么？",
+      "opts": [
+        "光盘镜像文件，包含安装 Windows 所需要的所有文件",
+        "U 盘制作工具，能够把镜像写入 U 盘",
+        "分区表备份文件，用于恢复引导记录",
+        "驱动程序压缩包"
+      ],
+      "a": 0,
+      "explain": "“所需材料”一节：安装 Windows 需要先下载对应版本的光盘镜像，即 ISO 文件，它包含安装 Windows 所需要的所有文件；Rufus 则是把 ISO 写入 U 盘的制作工具。",
+      "intelRef": "install-media"
+    },
+    {
+      "id": "install-rufus-steps",
+      "q": "按原正文使用 Rufus 制作可启动 U 盘的步骤，下列描述正确的是？",
+      "opts": [
+        "以管理员权限运行 Rufus，选择 ISO 后默认按 GPT+UEFI 方式写入，U 盘资料会被抹除",
+        "以普通用户权限运行 Rufus，并选择 MBR+BIOS 方式写入",
+        "制作过程会保留 U 盘原有资料",
+        "Rufus 会自动下载 Windows 镜像，无需准备 ISO"
+      ],
+      "a": 0,
+      "explain": "“操作步骤”一节：插上可用 U 盘（资料会被抹除），使用管理员权限运行 Rufus，选择 ISO 文件，选择启动和分区方式（默认 GPT+UEFI），点击“开始”并等待完成。",
+      "intelRef": "media-steps"
+    },
+    {
+      "id": "install-usb-boot-order",
+      "q": "制作好安装 U 盘后，原正文给出的 U 盘启动顺序是？",
+      "opts": [
+        "重启进入 BIOS/UEFI 关闭安全启动 → 再次重启 → 按品牌快捷键进入启动菜单 → 选择 U 盘启动项",
+        "直接拔掉硬盘再开机即可自动从 U 盘启动",
+        "在 Windows 设置中开启 Secure Boot 后重启",
+        "先格式化系统盘，再插入 U 盘开机"
+      ],
+      "a": 0,
+      "explain": "“U 盘启动”一节：关闭安全启动后，重启通过启动设备菜单选择 U 盘启动；步骤为重启进入 BIOS/UEFI 关闭安全启动、再次重启、按不同品牌快捷键进入启动菜单、选择 U 盘上的启动项进入安装。",
+      "intelRef": "usb-boot"
+    }
+  ]
+}

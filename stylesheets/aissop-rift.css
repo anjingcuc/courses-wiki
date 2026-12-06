@@ -1,0 +1,181 @@
+/* 《智域守望》裂隙模式独立界面；不覆盖主线星级与完美徽记样式。 */
+.zg-rift {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 34px 70px;
+}
+.zg-rift h2,
+.zg-rift-result h2 {
+  margin: 0;
+  color: #f1f7ff;
+  font-size: 38px;
+}
+.zg-rift-setup {
+  align-items: stretch;
+  justify-content: center;
+  padding-inline: max(70px, 14%);
+}
+.zg-rift-intro,
+.zg-rift-rule {
+  margin: 0;
+  color: #a9bfd7;
+  line-height: 1.75;
+}
+.zg-rift-chip-box {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 12px 0;
+  padding: 24px;
+  border: 1px solid rgba(185, 135, 255, 0.45);
+  border-radius: 18px;
+  background: rgba(18, 15, 46, 0.92);
+}
+.zg-rift-chip-box legend {
+  padding: 0 12px;
+  color: #d9b9ff;
+  font-size: 18px;
+}
+.zg-rift-chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 14px 16px;
+  border: 1px solid #4b3e70;
+  border-radius: 12px;
+  color: #e8e1ff;
+  background: #15152f;
+  cursor: pointer;
+}
+.zg-rift-chip:has(input:checked) {
+  border-color: #d4b5ff;
+  box-shadow: inset 0 0 0 1px rgba(212, 181, 255, 0.35);
+}
+.zg-rift-chip:has(input:disabled) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.zg-rift-chip input {
+  width: 22px;
+  height: 22px;
+  accent-color: #c99cff;
+}
+.zg-rift-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.zg-rift-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.zg-rift-timer {
+  min-width: 190px;
+  margin: 0;
+  padding: 12px 20px;
+  border: 1px solid #c99cff;
+  border-radius: 12px;
+  color: #f2ddff;
+  background: rgba(55, 27, 85, 0.75);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 28px;
+  font-weight: 900;
+  text-align: center;
+}
+.zg-rift-timer.is-critical {
+  border-color: #ff839d;
+  color: #ffdce4;
+}
+.zg-rift-progress,
+.zg-rift-used-chip {
+  margin: 0;
+  color: #a9bfd7;
+}
+.zg-rift-used-chip {
+  color: #e0c3ff;
+}
+.zg-rift-question {
+  min-height: 0;
+}
+.zg-rift-nav {
+  margin-top: auto;
+}
+.zg-rift-result {
+  height: 100%;
+  overflow-y: auto;
+  padding: 42px 70px;
+  scrollbar-color: #5b437d #091426;
+}
+.zg-rift-result-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin: 20px 0;
+  padding: 24px 28px;
+  border: 1px solid rgba(201, 156, 255, 0.45);
+  border-radius: 16px;
+  background: #16162f;
+}
+.zg-rift-result-score {
+  color: #f5efff;
+  font-size: 40px;
+}
+.zg-rift-completion-badge,
+.zg-rift-chip-badge {
+  padding: 8px 14px;
+  border: 1px solid #d7b6ff;
+  border-radius: 999px;
+  color: #21102f;
+  background: #d7b6ff;
+  font-weight: 900;
+}
+.zg-rift-chip-badge {
+  color: #efe1ff;
+  background: #372654;
+}
+.zg-rift-drop-seam {
+  color: #a99ac4;
+}
+.zg-rift-entry {
+  border-color: rgba(201, 156, 255, 0.7) !important;
+}
+.zg-rift-node-badge {
+  position: absolute;
+  right: 10px;
+  top: -14px;
+  padding: 3px 8px;
+  border: 1px solid #3d2158;
+  border-radius: 999px;
+  color: #f3e8ff;
+  background: #6e3b96;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0;
+}
+
+@media (max-width: 700px) {
+  .zg-rift,
+  .zg-rift-result {
+    padding: 24px 18px;
+  }
+  .zg-rift-chip-box {
+    grid-template-columns: 1fr;
+    padding: 18px;
+  }
+  .zg-rift-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .zg-rift-timer {
+    min-width: 0;
+    font-size: 24px;
+  }
+  .zg-rift-node-badge {
+    right: 8px;
+    top: 4px;
+  }
+}

@@ -1,0 +1,561 @@
+/* ============================================================
+ * base.css — 《蟒蛇远征》基础：隐藏 Material 外壳、设计 token（全站唯一来源）、
+ *             挂载根、标题栏 / 舞台布局、窄屏重排、按钮、弹窗结构、动效减弱
+ * 表面外观（木 / 钢 chrome 框、卷轴标题牌、羊皮纸面、钢板图标按钮、空态插画）在 chrome.css。
+ * 规则只挂在 body.pq-active / .pq-root 下，与隔壁 body.zg-active 互不干扰。
+ * ============================================================ */
+
+/* ---------- 隐藏 Material 外壳（只在游戏页生效） ---------- */
+body.pq-active {
+  overflow: hidden;
+}
+body.pq-active .md-header,
+body.pq-active .md-tabs,
+body.pq-active .md-footer,
+body.pq-active .md-sidebar--primary,
+body.pq-active .md-sidebar--secondary,
+body.pq-active .md-top {
+  display: none !important;
+}
+body.pq-active .md-main__inner,
+body.pq-active .md-content,
+body.pq-active .md-content__inner {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+/* instant navigation 的内容淡入会与 fixed 根叠加，关掉 */
+body.pq-active .md-container,
+body.pq-active .md-main {
+  transition: none;
+}
+body.pq-active .md-content__inner.md-typeset {
+  font-size: 1rem;
+}
+
+/* ---------- 设计 token（GDD §14、refs/README.md §2–§3）----------
+ * 全站唯一来源：其它样式表只引用 --pq-*，不写 hex / rgb（tests/pyquest/test_24_style_lint.py）。
+ * 两套表面：木 / 钢 = 游戏外壳（标题栏、弹窗、屏幕框架、图标按钮）；羊皮纸 = 阅读面。
+ * 颜色一律用 token；派生色用 color-mix(token, transparent) 表达透明度。 */
+.pq-root {
+  /* 羊皮纸（阅读面）与墨 */
+  --pq-parchment: #f3e7c9;
+  --pq-parchment-deep: #e8d5a8;
+  --pq-parchment-light: #f8f0de;
+  --pq-paper: #fffdf5;
+  --pq-cream: #fff8e8;
+  --pq-white: #ffffff;
+  --pq-ink: #2b1d0e;
+  --pq-ink-soft: rgba(43, 29, 14, 0.72);
+  /* 金 / 黄铜：星与金币、浮雕、焦点环；gold-ink 是羊皮纸上达 AA 的金字 */
+  --pq-gold: #e3a33b;
+  --pq-gold-bright: #f2c33d;
+  --pq-brass: #b8831f;
+  --pq-gold-line: rgba(227, 163, 59, 0.6);
+  --pq-gold-ink: #7d5610;
+  /* 木 / 钢（游戏外壳） */
+  --pq-wood: #3a2a1c;
+  --pq-wood-light: #6b4a2c;
+  --pq-wood-deep: #2a1d12;
+  --pq-steel-light: #8a9099;
+  --pq-steel: #565e68;
+  --pq-steel-dark: #3b4048;
+  --pq-steel-text: #eef1f5;
+  --pq-steel-text-soft: #b9c1cb;
+  /* 语义 / 地区色（GDD §14；地区强调色由各模块写在 --pq-accent） */
+  --pq-forest: #2f6b3a;
+  --pq-forest-light: #387f45;
+  --pq-forest-bright: #9ed65a;
+  --pq-river: #3aa7b8;
+  --pq-rock: #8a7a66;
+  --pq-camp: #e07a2f;
+  --pq-danger: #b23a3a;
+  --pq-danger-bright: #ffb0a8;
+  --pq-rift-purple: #6b3fa0;
+  /* 人肉 ReAct 对话里「助手」角色的紫（lab-new.css）：比裂隙紫更亮一档，两者刻意区分；violet-ink 是它在羊皮纸上的 AA 文字档 */
+  --pq-violet: #7c3aed;
+  --pq-violet-ink: #6d28d9;
+  --pq-map-sea: #2a7494;
+  --pq-code-bg: #1f1a14;
+  --pq-frame-dark: #1a1410;
+  /* 地平线色（map3d.js 的 HORIZON 同值）：3D 场景首帧上传前的视口底色，与雾色 / 穹顶地平线一致，避免闪白 */
+  --pq-horizon: #bfe0ea;
+  /* 文字用的派生色：地区强调色在羊皮纸上压暗（accent-ink）、在木 / 钢面上提亮（accent-bright）。
+   * 注意自定义属性的计算值在本块就已替换 var()：设置 --pq-accent 的元素要在自己身上重算这两个派生色
+   * （chrome.css 的 .pq-root [style*="--pq-accent"]），这里的值只是根默认（金）的派生结果 */
+  --pq-accent-ink: color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 50%, var(--pq-ink));
+  --pq-accent-bright: color-mix(in srgb, var(--pq-accent, var(--pq-gold)) 55%, var(--pq-white));
+  --pq-camp-ink: color-mix(in srgb, var(--pq-camp) 50%, var(--pq-ink));
+  --pq-river-ink: color-mix(in srgb, var(--pq-river) 55%, var(--pq-ink));
+  --pq-forest-ink: color-mix(in srgb, var(--pq-forest) 65%, var(--pq-ink));
+  /* 形状 */
+  --pq-radius: 16px;
+  --pq-radius-sm: 10px;
+  --pq-radius-pill: 999px;
+  --pq-titlebar-h: 44px;
+  /* 投影（分层：1 浮起、2 面板、3 弹窗）与斜面高光 */
+  --pq-shadow-1: 0 4px 12px color-mix(in srgb, var(--pq-ink) 12%, transparent);
+  --pq-shadow-2: 0 10px 28px color-mix(in srgb, var(--pq-ink) 18%, transparent);
+  --pq-shadow-3: 0 24px 60px color-mix(in srgb, var(--pq-ink) 40%, transparent), 0 2px 6px color-mix(in srgb, var(--pq-ink) 30%, transparent);
+  --pq-bevel-top: inset 0 1px 0 color-mix(in srgb, var(--pq-white) 45%, transparent);
+  --pq-bevel-bottom: inset 0 -1px 0 color-mix(in srgb, var(--pq-ink) 55%, transparent);
+  /* 木纹（木板缝 + 顶光）与羊皮纸面（顶光 + 陈年边晕）； stripes 由组件按需叠加 */
+  --pq-wood-grain:
+    linear-gradient(180deg, color-mix(in srgb, var(--pq-white) 6%, transparent), transparent 35%, color-mix(in srgb, var(--pq-ink) 35%, transparent)),
+    repeating-linear-gradient(90deg, transparent 0 139px, color-mix(in srgb, var(--pq-wood-light) 75%, transparent) 139px 140px, color-mix(in srgb, var(--pq-ink) 45%, transparent) 140px 141px);
+  --pq-parchment-face:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--pq-white) 40%, transparent), transparent 65%),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, color-mix(in srgb, var(--pq-brass) 16%, transparent) 100%),
+    var(--pq-parchment);
+  /* 焦点环：3px 金环 + 2px 墨色衬边——在羊皮纸与木 / 钢面上都可见（GDD §15） */
+  --pq-focus-ring: 3px solid var(--pq-gold-bright);
+  --pq-focus-casing: 0 0 0 2px var(--pq-ink);
+  /* 地区强调色：各模块（journey / map / labs 的 JS）写在 section / 弹窗 / 卡片上；这里给根默认值 */
+  --pq-accent: var(--pq-gold);
+  /* chrome 框几何：钢带宽度、铆钉图案（四角 + 左右 / 底边中点，落点距边 --pq-rivet-c） */
+  --pq-chrome-band: 4px;
+  --pq-chrome-accent: var(--pq-brass);
+  --pq-rivet-c: 7px;
+  --pq-chrome-rivets:
+    radial-gradient(circle at var(--pq-rivet-c) var(--pq-rivet-c), var(--pq-steel-light) 0 2.2px, var(--pq-steel) 2.2px 3.2px, var(--pq-ink) 3.2px 4px, transparent 4.4px),
+    radial-gradient(circle at calc(100% - var(--pq-rivet-c)) var(--pq-rivet-c), var(--pq-steel-light) 0 2.2px, var(--pq-steel) 2.2px 3.2px, var(--pq-ink) 3.2px 4px, transparent 4.4px),
+    radial-gradient(circle at var(--pq-rivet-c) calc(100% - var(--pq-rivet-c)), var(--pq-steel-light) 0 2.2px, var(--pq-steel) 2.2px 3.2px, var(--pq-ink) 3.2px 4px, transparent 4.4px),
+    radial-gradient(circle at calc(100% - var(--pq-rivet-c)) calc(100% - var(--pq-rivet-c)), var(--pq-steel-light) 0 2.2px, var(--pq-steel) 2.2px 3.2px, var(--pq-ink) 3.2px 4px, transparent 4.4px),
+    radial-gradient(circle at var(--pq-rivet-c) 50%, var(--pq-steel-light) 0 1.6px, var(--pq-steel) 1.6px 2.4px, var(--pq-ink) 2.4px 3.1px, transparent 3.4px),
+    radial-gradient(circle at calc(100% - var(--pq-rivet-c)) 50%, var(--pq-steel-light) 0 1.6px, var(--pq-steel) 1.6px 2.4px, var(--pq-ink) 2.4px 3.1px, transparent 3.4px),
+    radial-gradient(circle at 50% calc(100% - var(--pq-rivet-c)), var(--pq-steel-light) 0 1.6px, var(--pq-steel) 1.6px 2.4px, var(--pq-ink) 2.4px 3.1px, transparent 3.4px);
+  /* 标题牌：--pq-plate-lift = 容器的 padding-top，牌视觉上抬到钢带下沿（chrome.css 按容器覆写） */
+  --pq-plate-lift: 0px;
+  /* 羊皮纸：撕边蒙版（纯几何，无颜色）、纸面侧色条默认无、分层投影（drop-shadow 作用于蒙版之后的形状） */
+  --pq-deckle: url("data:image/svg+xml,%3Csvg%20xmlns='http%3A//www.w3.org/2000/svg'%20viewBox='0%200%20160%20100'%20preserveAspectRatio='none'%3E%3Cpath%20d='M3.9%200.9%20L9.0%200.8%20L14.0%200.8%20L19.1%200.4%20L24.2%201.2%20L29.3%201.1%20L34.3%201.1%20L39.4%200.9%20L44.5%201.1%20L49.6%201.3%20L54.6%201.1%20L59.7%200.7%20L64.8%201.3%20L69.9%200.7%20L74.9%200.4%20L80.0%200.6%20L85.1%200.9%20L90.1%201.3%20L95.2%200.7%20L100.3%201.1%20L105.4%200.6%20L110.4%200.4%20L115.5%201.4%20L120.6%201.0%20L125.7%200.9%20L130.7%201.1%20L135.8%200.5%20L140.9%201.3%20L146.0%200.7%20L151.0%201.4%20L159.1%203.9%20L159.5%209.0%20L159.1%2014.1%20L159.3%2019.3%20L159.0%2024.4%20L159.6%2029.5%20L159.6%2034.6%20L159.3%2039.8%20L159.6%2044.9%20L158.8%2050.0%20L159.5%2055.1%20L159.3%2060.2%20L159.1%2065.4%20L159.5%2070.5%20L158.6%2075.6%20L159.3%2080.7%20L159.0%2085.9%20L159.4%2091.0%20L156.1%2099.1%20L151.0%2099.4%20L146.0%2099.0%20L140.9%2098.9%20L135.8%2098.8%20L130.7%2098.6%20L125.7%2098.6%20L120.6%2099.2%20L115.5%2099.6%20L110.4%2099.5%20L105.4%2098.7%20L100.3%2098.6%20L95.2%2099.0%20L90.1%2099.6%20L85.1%2099.4%20L80.0%2098.8%20L74.9%2099.4%20L69.9%2099.4%20L64.8%2099.2%20L59.7%2098.9%20L54.6%2098.8%20L49.6%2099.2%20L44.5%2099.2%20L39.4%2099.1%20L34.3%2099.1%20L29.3%2098.6%20L24.2%2099.5%20L19.1%2099.2%20L14.0%2099.3%20L9.0%2099.1%20L0.9%2096.1%20L1.3%2091.0%20L1.2%2085.9%20L1.0%2080.7%20L0.8%2075.6%20L1.0%2070.5%20L1.2%2065.4%20L1.0%2060.2%20L1.3%2055.1%20L0.4%2050.0%20L0.9%2044.9%20L1.4%2039.8%20L1.0%2034.6%20L1.2%2029.5%20L0.7%2024.4%20L1.4%2019.3%20L0.6%2014.1%20L0.9%209.0Z'/%3E%3C/svg%3E");
+  --pq-parchment-stripe: transparent;
+  /* 羊皮纸上的平面纸卡：左色条 / 边框色与底色（变体在 chrome.css 按语义覆写） */
+  --pq-paper-tone: var(--pq-brass);
+  --pq-paper-tint: var(--pq-parchment-light);
+  --pq-shadow-paper:
+    drop-shadow(0 1px 0 color-mix(in srgb, var(--pq-ink) 35%, transparent))
+    drop-shadow(0 10px 18px color-mix(in srgb, var(--pq-ink) 22%, transparent));
+  --pq-river-bright: color-mix(in srgb, var(--pq-river) 55%, var(--pq-white));
+  /* 字体（排版归 #78；此处只保留既有定义） */
+  --pq-font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --pq-font-mono: "JetBrains Mono", "Fira Mono", ui-monospace, Consolas, monospace;
+
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* 游戏外壳：深色木台面，羊皮纸舞台与弹窗坐在上面 */
+  background:
+    radial-gradient(ellipse at 50% 45%, transparent 45%, color-mix(in srgb, var(--pq-ink) 55%, transparent)),
+    var(--pq-wood-grain),
+    var(--pq-wood);
+  color: var(--pq-ink);
+  font-family: var(--pq-font-body);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.6;
+  text-align: left;
+}
+.pq-root *,
+.pq-root *::before,
+.pq-root *::after {
+  box-sizing: border-box;
+}
+/* 覆盖 Material 对 .md-typeset 内 h1/h2/p 的排版默认值；
+   :where() 不计特异度，使后续 .pq-root p.xxx 之类的规则按书写顺序覆盖这里的 margin:0 */
+body.pq-active .pq-root :where(h1, h2, h3, p, dl, dt, dd, nav, section) {
+  margin: 0;
+  color: inherit;
+}
+/* 可见焦点环：金色 3px 实线（outline，测试契约）；墨色衬边（box-shadow）在 chrome.css 里只给交互控件，
+   弹窗 / 节拍卡这类大面获得焦点时保留自己的投影 */
+.pq-root :focus-visible {
+  outline: var(--pq-focus-ring);
+  outline-offset: 2px;
+}
+.pq-root code,
+.pq-root pre {
+  font-family: var(--pq-font-mono);
+}
+
+/* ---------- 纤细标题栏（结构；木 / 钢表面在 chrome.css） ---------- */
+.pq-titlebar {
+  flex: none;
+  position: relative;
+  z-index: 3;
+  height: var(--pq-titlebar-h);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+}
+.pq-logo {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.pq-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 6px;
+  border-radius: var(--pq-radius-pill);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pq-coin {
+  width: 18px;
+  height: 18px;
+}
+.pq-titlebar__spacer {
+  flex: 1;
+}
+.pq-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  cursor: pointer;
+  transition: transform var(--pq-dur-press) ease, background-color var(--pq-dur-press) ease, border-color var(--pq-dur-press) ease, box-shadow var(--pq-dur-press) ease;
+}
+.pq-icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- 舞台：固定 1600×900 逻辑坐标，按视口等比缩放 ---------- */
+.pq-frame-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 16px;
+}
+.pq-frame {
+  position: relative;
+  flex: none;
+  width: 1600px;
+  height: 900px;
+  overflow: hidden;
+  border-radius: var(--pq-radius);
+}
+.pq-stage {
+  position: relative;
+  width: 1600px;
+  height: 900px;
+  overflow: hidden;
+  transform-origin: top left;
+  color: var(--pq-ink); /* 羊皮纸舞台：外框的浅色字不继承进来 */
+  background:
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--pq-white) 50%, transparent), transparent 60%),
+    var(--pq-parchment);
+}
+.pq-screen-host {
+  position: absolute;
+  inset: 0;
+}
+.pq-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- 全屏（Fullscreen API 作用于挂载根） ---------- */
+.pq-root.pq-is-fullscreen .pq-frame-wrap {
+  padding: 16px 20px;
+}
+
+/* ---------- 窄屏：≤700px 舞台 100%×100% 重排为纵向滚动列 ---------- */
+.pq-root.pq-narrow .pq-frame,
+.pq-root.pq-narrow .pq-stage {
+  width: 100%;
+  height: 100%;
+}
+.pq-root.pq-narrow .pq-frame {
+  border-radius: 12px;
+}
+.pq-root.pq-narrow .pq-stage {
+  transform: none !important;
+}
+.pq-root.pq-narrow .pq-screen-host {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.pq-rotate-hint {
+  display: none;
+}
+.pq-root.pq-narrow .pq-rotate-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: var(--pq-radius-pill);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* JS 尚未运行时也保证窄屏布局正确 */
+@media (max-width: 700px) {
+  .pq-titlebar {
+    gap: 8px;
+    padding: 0 8px;
+  }
+  .pq-frame,
+  .pq-stage {
+    width: 100%;
+    height: 100%;
+  }
+  .pq-frame {
+    border-radius: 12px;
+  }
+  .pq-stage {
+    transform: none !important;
+  }
+  .pq-screen-host {
+    overflow-y: auto;
+  }
+  .pq-rotate-hint {
+    display: inline-flex;
+  }
+  /* 弹窗（关卡面板 / 设置 / 课件弹层 / 试炼草稿确认…）变全屏覆盖层：遮罩固定到视口（盖过标题栏），弹窗铺满、无圆角与边框 */
+  .pq-root .pq-modal-backdrop {
+    position: fixed;
+    padding: 0;
+  }
+  .pq-root .pq-modal-backdrop .pq-modal {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+/* ---------- 按钮：三态（静止 / 悬停 / 按压），按压位移 1px（GDD §14） ----------
+ * 基础 = 羊皮纸 + 墨（次要）；--primary = 深钢板 + 金色小型大写标签；--danger = 羊皮纸 + 朱砂；
+ * --ghost = 透明（在木 / 钢面上由 chrome.css 换成浅色字）。焦点环来自 .pq-root :focus-visible。 */
+.pq-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: var(--pq-radius-sm);
+  border: 1.5px solid var(--pq-ink);
+  background-color: var(--pq-parchment);
+  color: var(--pq-ink);
+  box-shadow: var(--pq-bevel-top), 0 2px 0 color-mix(in srgb, var(--pq-ink) 35%, transparent);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap; /* 标签牌不折行（窄屏审计兜底：溢出会在 test_24 的 390px 扫描里暴露） */
+  cursor: pointer;
+  transition: transform var(--pq-dur-press) ease, box-shadow var(--pq-dur-press) ease, background-color var(--pq-dur-press) ease, color var(--pq-dur-press) ease;
+}
+.pq-btn:hover {
+  background-color: var(--pq-parchment-light);
+  box-shadow: var(--pq-bevel-top), 0 3px 0 color-mix(in srgb, var(--pq-ink) 35%, transparent), var(--pq-shadow-1);
+  transform: translateY(-1px);
+}
+.pq-btn:active {
+  background-color: var(--pq-parchment-deep);
+  box-shadow: var(--pq-bevel-bottom);
+  transform: translateY(1px);
+}
+.pq-btn--primary {
+  border-color: var(--pq-ink);
+  background-color: var(--pq-steel-dark);
+  color: var(--pq-gold-bright);
+  text-shadow: 0 1px 0 var(--pq-ink);
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  box-shadow: inset 0 0 0 1px var(--pq-steel-light), var(--pq-bevel-top), 0 2px 0 var(--pq-ink);
+}
+.pq-btn--primary:hover {
+  background-color: color-mix(in srgb, var(--pq-steel) 50%, var(--pq-steel-dark));
+  box-shadow: inset 0 0 0 1px var(--pq-gold-bright), var(--pq-bevel-top), 0 3px 0 var(--pq-ink), 0 0 0 3px color-mix(in srgb, var(--pq-gold) 35%, transparent);
+}
+.pq-btn--primary:active {
+  background-color: var(--pq-wood-deep);
+  box-shadow: inset 0 2px 4px color-mix(in srgb, var(--pq-ink) 70%, transparent), inset 0 0 0 1px var(--pq-steel);
+}
+.pq-btn--ghost {
+  min-height: 36px;
+  padding: 0 14px;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--pq-ink-soft);
+  box-shadow: none;
+}
+.pq-btn--ghost:hover {
+  background-color: color-mix(in srgb, var(--pq-ink) 8%, transparent);
+  box-shadow: none;
+  transform: none;
+}
+.pq-btn--ghost:active {
+  background-color: color-mix(in srgb, var(--pq-ink) 14%, transparent);
+  box-shadow: none;
+}
+.pq-btn--danger {
+  border-color: var(--pq-danger);
+  background-color: var(--pq-parchment);
+  color: var(--pq-danger);
+}
+.pq-btn--danger:hover {
+  background-color: color-mix(in srgb, var(--pq-danger) 10%, var(--pq-parchment));
+}
+.pq-btn--danger:active {
+  background-color: color-mix(in srgb, var(--pq-danger) 18%, var(--pq-parchment));
+}
+.pq-btn--sm {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 15px;
+}
+.pq-btn[disabled],
+.pq-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+.pq-root a.pq-link {
+  color: var(--pq-forest);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- 弹窗：role=dialog，不随舞台缩放，全屏时仍在挂载根内可见（chrome 框在 chrome.css） ---------- */
+.pq-modal-host {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pq-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--pq-ink) 55%, transparent);
+  pointer-events: auto;
+}
+.pq-modal {
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 24px 24px 20px;
+  border-radius: var(--pq-radius);
+  font-family: var(--pq-font-body);
+}
+.pq-root h2.pq-modal__title {
+  margin: 0 0 12px;
+  font-size: 22px;
+  font-weight: 700;
+}
+.pq-modal__body {
+  font-size: 16px;
+}
+.pq-root .pq-modal__body p + * {
+  margin-top: 10px;
+}
+.pq-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+/* ---------- 反馈 / 占位 / 隐藏 ---------- */
+.pq-status {
+  min-height: 1.5em;
+  color: var(--pq-forest);
+  font-weight: 600;
+}
+.pq-alert {
+  min-height: 1.5em;
+  color: var(--pq-danger);
+  font-weight: 600;
+}
+.pq-loading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--pq-ink-soft);
+  font-size: 20px;
+}
+.pq-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.pq-noscript {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+.pq-noscript a {
+  color: var(--pq-gold-bright);
+}
+
+/* ---------- 动效减弱：系统偏好或用户开关都杀掉全部动画 ---------- */
+.pq-root.pq-reduced-motion *,
+.pq-root.pq-reduced-motion *::before,
+.pq-root.pq-reduced-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pq-root *,
+  .pq-root *::before,
+  .pq-root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- 动效 token（GDD §14 · #80）：时长与缓动的唯一来源 ----------
+ * 屏幕切换 0.35 s 推入、面板 0.25 s 滑入、星级 0.6 s 逐颗 + 粒子、金币 0.8 s 计数 + 飞入 HUD、解锁飞行 1.2 s；
+ * 微反馈：按压 120 ms、焦点环淡入 150 ms、HUD 脉冲 0.4 s。
+ * 使用方：stylesheets/pyquest/motion.css 只引用这里的 var()，javascripts/pyquest/motion.js 经
+ * PyQuestMotion.duration(name) 把同一批 token 换算成毫秒——后续工单不要再写秒数。
+ * 动效减弱：上面两条全局规则杀掉全部 CSS 动画 / 过渡；JS 驱动的动画由 PyQuestMotion.reduced() 判断。 */
+.pq-root {
+  --pq-dur-screen: 0.35s;
+  --pq-dur-panel: 0.25s;
+  --pq-dur-star: 0.6s;
+  --pq-dur-coin: 0.8s;
+  --pq-dur-fly: 1.2s;
+  --pq-dur-press: 120ms;
+  --pq-dur-focus: 150ms;
+  --pq-dur-pulse: 0.4s;
+  --pq-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --pq-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --pq-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}

@@ -1,0 +1,88 @@
+{
+  "week": "w04",
+  "title": "控制流与函数",
+  "decks": ["w04.html"],
+  "deckTabs": [],
+  "beats": [
+    {
+      "id": "w04-b01",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "王城核心第二站。上周取回了数据——可只想要 token > 100 的记录怎么办？这就需要「条件判断」。分支让程序做决定，循环让程序重复做事，函数给逻辑起名字。本周还引出一个贯穿全课程的思维：好的函数契约 = 好的 prompt。"
+    },
+    {
+      "id": "w04-b02",
+      "kind": "code",
+      "title": "分支：让程序做决定",
+      "code": "# 按 token 消耗分级——来自真实的 API 日志场景\nfor log in api_logs:\n    if log[\"tokens\"] < 50:\n        level = \"轻量\"\n    elif log[\"tokens\"] <= 200:\n        level = \"正常\"\n    else:\n        level = \"高消耗\"\n\n# 组合条件：高消耗 且 调用失败\nif log[\"tokens\"] > 200 and not log[\"ok\"]:\n    print(\"⚠ 需要排查：\", log)",
+      "note": "Python 用缩进表示代码块（其他语言用花括号）——缩进错了就是语法错误。`and / or / not` 组合条件；`elif` 链代替其他语言的 switch。"
+    },
+    {
+      "id": "w04-b03",
+      "kind": "code",
+      "title": "循环：重复做事",
+      "code": "# for：遍历已知集合\nfor i in range(5):\n    print(i)        # 0 1 2 3 4\n\n# while：满足条件就一直做\nwhile True:\n    q = input(\"你：\")\n    if q == \"退出\":\n        break           # 跳出整个循环\n    reply(q)",
+      "note": "循环两大杀手：off-by-one——`range(5)` 是 0–4，不是 1–5；死循环——忘写 `break` 或条件永真，用 Ctrl+C 终止。break 跳出循环；continue 跳过本轮进入下一轮。"
+    },
+    {
+      "id": "w04-b04",
+      "kind": "check",
+      "q": "下面这段代码的输出是？\nfor i in range(4):\n    if i == 2:\n        continue\n    print(i)",
+      "opts": [
+        "0 1",
+        "0 1 2 3",
+        "1 3",
+        "0 1 3"
+      ],
+      "a": 3,
+      "explain": "`range(4)` 是 0–3；i 等于 2 时 continue 跳过本轮剩下的 print、直接进入下一轮，所以只少了 2。如果换成 break，连 3 也不会打印——它跳出的是整个循环。"
+    },
+    {
+      "id": "w04-b05",
+      "kind": "playground",
+      "title": "动手：筛选与统计 API 日志",
+      "code": "logs = [\n    {\"model\": \"deepseek-chat\", \"tokens\": 730,  \"ok\": True},\n    {\"model\": \"kimi-k2\",       \"tokens\": 120,  \"ok\": True},\n    {\"model\": \"deepseek-chat\", \"tokens\": 310,  \"ok\": False},\n    {\"model\": \"glm-4.7\",       \"tokens\": 45,   \"ok\": True},\n    {\"model\": \"deepseek-chat\", \"tokens\": 205,  \"ok\": True},\n]\n\n# 1) 筛选：token 超过 200 的记录\nheavy = [l for l in logs if l[\"tokens\"] > 200]\nprint(\"高消耗记录数:\", len(heavy))\n\n# 2) 分组：每个模型被调了几次\nstats = {}\nfor l in logs:\n    stats[l[\"model\"]] = stats.get(l[\"model\"], 0) + 1\nprint(\"调用统计:\", stats)\n\n# 3) 练习：找出 tokens 最大的一条（max + key=lambda）",
+      "expect": "高消耗记录数: 3\n调用统计: {'deepseek-chat': 3, 'kimi-k2': 1, 'glm-4.7': 1}"
+    },
+    {
+      "id": "w04-b06",
+      "kind": "code",
+      "title": "函数：给逻辑起名字",
+      "code": "def estimate_cost(tokens: int, price: float = 0.001) -> float:\n    \"\"\"估算一次 API 调用的费用（元）。\n\n    >>> estimate_cost(730)\n    0.73\n    \"\"\"\n    return tokens * price / 1000\n\ncost = estimate_cost(730)          # 位置参数\ncost = estimate_cost(tokens=730)     # 关键字参数",
+      "note": "为什么需要函数：换一份数据再跑，不必复制粘贴代码。默认值参数让调用更省事；`*args / **kwargs` 收集任意数量参数——读 AI 代码必备。`lambda` 是一行匿名函数，常当 key 用：`max(logs, key=lambda l: l[\"tokens\"])`。"
+    },
+    {
+      "id": "w04-b07",
+      "kind": "point",
+      "title": "函数契约四要素",
+      "body": "① 名字——它做什么：`count_words` 而不是 `func1`，名字即文档，AI 也靠名字理解代码。② 参数——它需要什么：类型 + 含义 + 默认值，如 `text: str, topk: int = 3`。③ 返回值——它给出什么：返回 dict 还是 list？空输入返回什么？异常时抛还是返 None？④ 示例——怎么用：docstring 里放 doctest 示例，既是文档也是测试。好的函数契约 = 好的 prompt：把契约四要素写给 AI，AI 就能一次写出正确的函数；反过来，看不懂 AI 函数时，先问自己「它的契约是什么」。"
+    },
+    {
+      "id": "w04-b08",
+      "kind": "check",
+      "q": "想让 AI 一次写出正确的函数，下面哪段需求最接近「好的契约」？",
+      "opts": [
+        "帮我写个处理文本的函数，要快一点",
+        "参考网上的写法，写一个差不多的",
+        "写 count_words(text: str) -> dict，返回每个词出现的次数；空字符串返回 {}，示例 count_words(\"a b a\") 得 {\"a\": 2, \"b\": 1}",
+        "写一个函数，参数随便，返回什么都行"
+      ],
+      "a": 2,
+      "explain": "四要素齐全——名字说明做什么、参数类型说明需要什么、返回值与边界说明给出什么、示例说明怎么用。契约越完整，AI 一次写对的概率越高；「差不多的」「随便」只能换来差不多的代码。"
+    },
+    {
+      "id": "w04-b09",
+      "kind": "code",
+      "title": "动手：补全一个函数契约",
+      "code": "def top_questions(messages: list, topk: int = 2) -> list:\n    \"\"\"返回最长的 topk 条用户提问。\n\n    示例:\n    >>> top_questions([{\"role\": \"user\", \"content\": \"hi\"}])\n    ['hi']\n    \"\"\"\n    questions = [m[\"content\"] for m in messages if m[\"role\"] == \"user\"]\n    # TODO: 按 content 长度从大到小排序，取前 topk 条\n    # 提示：sorted(questions, key=len, reverse=True)[:topk]\n    return questions\n\nmsgs = [\n    {\"role\": \"user\", \"content\": \"什么是变量\"},\n    {\"role\": \"assistant\", \"content\": \"变量是名字绑定对象\"},\n    {\"role\": \"user\", \"content\": \"什么是列表推导式？举个例子\"},\n]\nprint(top_questions(msgs))",
+      "note": "课后练习：把 TODO 补完再运行，然后改参数重跑。这个函数的契约已经写在签名和 docstring 里——照着契约补实现，就是「读 AI 函数先问契约」的逆向练习。"
+    },
+    {
+      "id": "w04-b10",
+      "kind": "point",
+      "title": "带着契约去试炼",
+      "body": "本周课后：把课堂的两个运行场练习补完并改参数重跑。下周 W5「IO、异常与类」——程序「重启就失忆、断网就崩溃」怎么救：文件持久化、异常处理，再用类把状态打包。现在，王城核心的试炼开始：分支、循环、函数契约各出几题，看看你的程序会不会「做决定」。"
+    }
+  ],
+  "crossRef": ["control-flow", "class"]
+}

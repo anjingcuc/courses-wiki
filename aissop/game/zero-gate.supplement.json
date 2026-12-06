@@ -1,0 +1,81 @@
+{
+  "levelId": "zero-gate",
+  "questions": [
+    {
+      "id": "intro-course-position",
+      "q": "根据原章节的课程定位，本课程主要帮助学习者建立哪组能力？",
+      "opts": [
+        "只训练绘画与版式设计",
+        "了解 Windows 日常使用与专业工具，并建立信息安全基础",
+        "只研究 CPU 电路制造工艺",
+        "只练习办公软件排版"
+      ],
+      "a": 1,
+      "explain": "原正文“定位”说明课程同时覆盖 Windows 日常使用、专业工具和信息安全，侧重工具使用，也涉及必要的技术与原理。",
+      "intelRef": "course-arrangement"
+    },
+    {
+      "id": "intro-online-platform",
+      "q": "原章节“线上平台”指定的平台是什么？",
+      "opts": ["中国大学慕课", "代码托管平台", "视频直播平台", "在线购物平台"],
+      "a": 0,
+      "explain": "“线上平台”正文明确列出中国大学慕课，并附有本校学生身份认证方法说明。",
+      "intelRef": "course-arrangement"
+    },
+    {
+      "id": "intro-hacker-culture",
+      "q": "广义上的黑客文化在原正文中被追溯到哪个团体？",
+      "opts": [
+        "1960 年代麻省理工学院的铁路模型技术俱乐部",
+        "现代网络游戏战队",
+        "计算机硬件销售联盟",
+        "办公软件用户协会"
+      ],
+      "a": 0,
+      "explain": "“黑客是什么”指出，广义黑客文化起源于 1960 年代麻省理工学院的铁路模型技术俱乐部，成员把难题的解法技巧称为 hack。",
+      "intelRef": "security-mindset"
+    },
+    {
+      "id": "intro-hacker-programmer",
+      "q": "原正文如何概括黑客与程序员的思维差异？",
+      "opts": [
+        "黑客只需要记忆快捷键",
+        "程序员只研究心理，黑客只研究排版",
+        "黑客更强调逆向思维和心理揣摩",
+        "两者的工作与系统边界无关"
+      ],
+      "a": 2,
+      "explain": "“黑客与程序员的区别”用“更多的逆向思维和心理揣摩”概括差异；理解这种视角是为了更好地分析并防御风险。",
+      "intelRef": "security-mindset"
+    },
+    {
+      "id": "intro-information-collection",
+      "q": "原章节“信息收集”列举了哪两类搜索技巧？",
+      "opts": ["高级搜索与社工搜索", "图像渲染与音频合成", "磁盘分区与格式化", "进程注入与驱动开发"],
+      "a": 0,
+      "explain": "“信息收集”小节直接列出高级搜索和社工搜索，强调通过合法、丰富的搜索技巧获取信息。",
+      "intelRef": "security-path"
+    },
+    {
+      "id": "intro-ctf-full-name",
+      "q": "CTF 的英文全称是什么？",
+      "opts": ["Capture The Flag", "Control The File", "Create Terminal Folder", "Check The Format"],
+      "a": 0,
+      "explain": "“好玩的 CTF”写明 CTF 是 Capture The Flag，即夺旗赛，以游戏比赛的形式探索信息安全问题。",
+      "intelRef": "security-path"
+    },
+    {
+      "id": "intro-defense-directions",
+      "q": "哪一组都属于原正文“守护网络空间”列举的方向？",
+      "opts": [
+        "病毒查杀、漏洞分析、网络攻防",
+        "视频剪辑、三维建模、动画渲染",
+        "文字排版、表格美化、邮件合并",
+        "芯片制造、电路焊接、信号调制"
+      ],
+      "a": 0,
+      "explain": "原正文以成为白帽子、守护网络空间安全为目标，并列出病毒查杀、漏洞分析与网络攻防。",
+      "intelRef": "security-path"
+    }
+  ]
+}

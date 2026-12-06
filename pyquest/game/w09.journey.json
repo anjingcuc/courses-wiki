@@ -1,0 +1,105 @@
+{
+  "week": "w09",
+  "title": "API 深入与 Prompt 工程",
+  "decks": ["w09.html"],
+  "deckTabs": [],
+  "beats": [
+    {
+      "id": "w09-b01",
+      "kind": "narration",
+      "speaker": "小蟒",
+      "text": "穿过要塞，前方是魔导塔——塔身刻满符文，塔顶的星象仪嗡嗡作响。七周前你在营地里用 5 行代码第一次调通大模型 API，今天回到起点，拧开引擎盖：四个参数控制 AI 怎么生成，流式输出改善体验；然后学真正决定输出质量的东西——怎么问。"
+    },
+    {
+      "id": "w09-b02",
+      "kind": "point",
+      "title": "开场实验：同样的问题，跑两次",
+      "body": "同一个 prompt 连续调用两次——答案不一样。为什么？你的 prompt → 采样（受参数控制）→ 每次不同的输出。大模型不是检索引擎，是「带概率的生成器」：每个词都是从概率分布里「抽」出来的，抽签的松紧由参数控制。"
+    },
+    {
+      "id": "w09-b03",
+      "kind": "point",
+      "title": "四个核心参数",
+      "body": "`temperature` 控创意——0 = 确定（连跑三次结果一致），代码 / JSON 输出常用 0–0.3，调高更随机，适合创意写作；`top_p` 核采样——只从累积概率前 p 的候选词里抽，与 temperature 二选一调，别同时拉满；`max_tokens` 控成本——输出上限，防烧钱，一次调用多少钱 ≈ token 数 × 单价；`stop` 控边界——停止序列，输出到指定字符串就停，是控制格式的利器。心智模型：temperature 控创意，max_tokens 控成本，stop 控格式。"
+    },
+    {
+      "id": "w09-b04",
+      "kind": "check",
+      "q": "课堂互动里，输出 A「变量的作用是存储数据」连跑三次一字不差，输出 B 每次的花活都不一样。关于两者的温度，哪句判断最准确？",
+      "opts": [
+        "A 是 1.5，B 是 0——温度越高越确定",
+        "A 是 0，B 是 1.5——低温采样近乎确定，高温才随机",
+        "温度只影响 max_tokens，与随机性无关",
+        "两者都是 0.7，差别来自 top_p"
+      ],
+      "a": 1,
+      "explain": "temperature = 0 时采样几乎确定，所以三次结果一致；1.5 偏随机，每次措辞都不同。写代码、出 JSON 用 0–0.3，创意文案才调高。top_p 与 temperature 二选一调，不是随机性的另一台开关。"
+    },
+    {
+      "id": "w09-b05",
+      "kind": "code",
+      "title": "流式输出：第一个字 0.5 秒出现",
+      "code": "stream = client.chat.completions.create(\n    model=\"deepseek-chat\",\n    messages=messages,\n    stream=True,                    # ← 关键开关\n)\n\nfull = \"\"\nfor chunk in stream:                # 逐块到达\n    delta = chunk.choices[0].delta.content\n    if delta:\n        full += delta\n        print(delta, end=\"\", flush=True)  # 打字机效果",
+      "note": "为什么需要：等 10 秒看完整段 vs 逐字出现——体验天差地别。Python 侧依赖 yield 生成器语义：逐块产出而非一次返回，这也是生成器补丁安排在 M5 开头的原因。"
+    },
+    {
+      "id": "w09-b06",
+      "kind": "code",
+      "title": "封装：可配置的 llm_chat() 函数",
+      "code": "def llm_chat(prompt, system=\"你是课程助教\", model=\"deepseek-chat\",\n             temperature=0.7, max_tokens=1024, stream=False):\n    \"\"\"可配置的大模型调用：换模型/调温度/流式，全在这一个函数里。\"\"\"\n    # ... 组装 messages、调 API、处理流式/非流式 ...\n    return reply",
+      "note": "本函数是 W10–W13 所有课的基础设施。课堂演示：用它跑同一个 prompt 的 temperature = 0 / 0.7 / 1.5 三档对比——参数不是玄学，是可以实验测量的。"
+    },
+    {
+      "id": "w09-b07",
+      "kind": "point",
+      "title": "Prompt 工程：五组件结构",
+      "body": "① 角色——你是谁：「你是 Python 专家」，对应 system 消息，设定人设与边界；② 任务——做什么：动词开头、一句话可复述，「审查这段代码的安全问题」优于「看看这个」；③ 约束——边界条件：「只用中文」「不超过 100 字」「没有依据就说不知道」；④ 示例——Few-shot：给 1–3 个输入→输出样例，示例对格式的约束力远强于文字描述；⑤ 输出格式——给谁看：要被程序解析就明确说「输出 JSON，字段为 …」，下周 JSON Mode 是它的工程化版本。加一层组件，输出质量提升一档。"
+    },
+    {
+      "id": "w09-b08",
+      "kind": "point",
+      "title": "Few-shot 与思维链",
+      "body": "Few-shot 教 AI 做什么——两个示例就够它学会模式；Chain of Thought 教 AI 怎么想——「请一步一步分析，每步说明理由，最后给结论」触发推理链，复杂问题质量显著提升。心智模型：示例教它做什么，CoT 教它怎么想，两者常常配合使用。",
+      "code": "# Few-shot（教 AI 做什么）\n输入：开心 → 输出：😊\n输入：难过 → 输出：😢\n输入：惊喜 → 输出：\n\n# Chain of Thought（教 AI 怎么想）\n请一步一步分析这段代码\n每步说明理由，最后给结论"
+    },
+    {
+      "id": "w09-b09",
+      "kind": "playground",
+      "title": "动手：Prompt 迭代实验（五组件模板，f-string 版）",
+      "code": "def build_prompt(code: str) -> str:\n    \"\"\"五组件齐全的代码审查 prompt——你以后写 prompt 就照这个骨架。\"\"\"\n    return f\"\"\"你是 Python 代码审查专家（角色）。\n任务：审查下面的代码，找出安全隐患与边界问题（任务）。\n要求：只输出问题清单，每条一行，没有问题就输出\"无\"（约束）。\n\n示例（Few-shot）：\n代码：api_key = \"sk-123\"\n输出：1. 密钥硬编码，应改用环境变量\n\n请审查的代码：\n{code}\n\"\"\"\n\n# 自己写一段\"可疑代码\"放进去试试\ndemo = 'data = input(\"输入: \")\\nprint(int(data))'\nprint(build_prompt(demo))",
+      "expect": "你是 Python 代码审查专家（角色）。\n任务：审查下面的代码，找出安全隐患与边界问题（任务）。\n要求：只输出问题清单，每条一行，没有问题就输出\"无\"（约束）。\n\n示例（Few-shot）：\n代码：api_key = \"sk-123\"\n输出：1. 密钥硬编码，应改用环境变量\n\n请审查的代码：\ndata = input(\"输入: \")\nprint(int(data))"
+    },
+    {
+      "id": "w09-b10",
+      "kind": "check",
+      "q": "一段 prompt 的任务描述只写了「看看这个」，效果很差。按五组件，最该先改的是哪一项、怎么改？",
+      "opts": [
+        "③ 约束：补一句「不超过 100 字」",
+        "② 任务：改成动词开头、一句话可复述，如「审查这段代码的安全问题」",
+        "④ 示例：先补三个输入→输出样例",
+        "① 角色：把 system 消息写得更长"
+      ],
+      "a": 1,
+      "explain": "任务是五组件的骨架——动词开头、一句话可复述，AI 才知道要执行什么动作。「看看这个」没有可执行的动作，角色、约束、示例都补不回来；先把任务说清，再用约束和示例收紧格式。"
+    },
+    {
+      "id": "w09-b11",
+      "kind": "point",
+      "title": "拓展自学：装饰器原理——那个 @ 到底干了什么",
+      "body": "正课里 `@app.post(\"/chat\")` 只是照抄，这节讲清它凭什么工作。前提：函数是一等公民——可以赋值给变量、当参数传、当返回值还回来。装饰器的全部：接进来一个函数，包一层新功能，还回去一个新函数。把 `@timer` 叠在 `@log` 上再装饰 hello，完全等价于 `hello = timer(log(hello))`——@ 只是「重新赋值」的语法糖；调用顺序外层包内层、先进后出。两个工程细节：`functools.wraps` 保住被装饰函数的名字，否则 `__name__` 会变成 wrapper；带参装饰器比无参多一层「工厂」，`@app.post(\"/chat\")` 就是这种。AI 工程里到处是它：注册路由、加日志、做重试、算耗时，都是「包一层」。课堂不讲，课后自翻。"
+    },
+    {
+      "id": "w09-b12",
+      "kind": "point",
+      "title": "课后练习与下周预告",
+      "body": "课后练习：用 llm_chat() 做 temperature 三档对比实验，记录观察——参数不是玄学，是可以实验测量的。下周 W10 结构化输出与 RAG 基础：让 AI 说「机器话」（JSON Mode / Function Calling），再让它读你的文档（RAG 原理）。"
+    },
+    {
+      "id": "w09-b13",
+      "kind": "scene",
+      "art": "tower",
+      "caption": "星象仪缓缓转动，四颗参数星在轨道上各就各位。去试炼里证明你分得清 temperature 与 top_p、流式与生成器、五组件与 CoT——答完，塔顶的门会通向 W10。"
+    }
+  ],
+  "crossRef": []
+}

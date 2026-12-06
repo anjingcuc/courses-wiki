@@ -1,0 +1,233 @@
+/* 《智域守望》进程异常侦查站与恶意代码静态分析台：声明、证据面板、依据选择与行为链排序。 */
+.zg-analysis-scene {
+  padding-bottom: 60px;
+}
+.zg-lab-notice {
+  margin: 0 0 22px;
+  padding: 20px 24px;
+  border: 1px solid rgba(84, 244, 255, 0.38);
+  border-left: 6px solid var(--zg-cyan);
+  border-radius: 14px;
+  background: rgba(6, 24, 44, 0.96);
+  color: #d7ecff;
+  line-height: 1.7;
+}
+.zg-lab-notice.is-warning {
+  border-color: rgba(255, 120, 140, 0.55);
+  border-left-color: #ff5a72;
+  background: rgba(46, 10, 18, 0.96);
+  color: #ffe3e8;
+}
+.zg-lab-notice-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 22px;
+  letter-spacing: 0.04em;
+}
+.zg-lab-notice.is-warning .zg-lab-notice-title {
+  color: #ff8a9c;
+}
+.zg-lab-notice ul {
+  margin: 0;
+  padding-left: 22px;
+}
+.zg-analysis-brief {
+  margin: 0 0 18px;
+  color: #c4d8eb;
+  line-height: 1.7;
+}
+.zg-lab-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.zg-lab-panels > .zg-lab-panel:only-child {
+  grid-column: 1 / -1;
+}
+.zg-lab-panel {
+  min-width: 0;
+  padding: 20px 22px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 18px;
+  background: rgba(8, 20, 39, 0.96);
+}
+.zg-lab-panel h3 {
+  margin: 0 0 12px;
+  font-size: 22px;
+  color: #effdff;
+}
+.zg-lab-panel-tag {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 211, 106, 0.5);
+  color: var(--zg-gold);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  vertical-align: middle;
+}
+.zg-lab-log {
+  margin: 0;
+  padding: 16px 18px;
+  border-left: 4px solid var(--zg-cyan);
+  border-radius: 10px;
+  color: #c7f9ff;
+  background: #030814;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 17px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.zg-lab-strings {
+  margin: 0;
+  padding: 14px 18px;
+  border-left: 4px solid var(--zg-cyan);
+  border-radius: 10px;
+  background: #030814;
+  list-style: none;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 17px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.zg-lab-strings li::before {
+  content: "“";
+  color: #6f8fb0;
+}
+.zg-lab-strings li::after {
+  content: "”";
+  color: #6f8fb0;
+}
+.zg-lab-meta {
+  margin: 0 0 14px;
+  color: #a9bfd7;
+  line-height: 1.7;
+}
+.zg-lab-step {
+  margin: 22px 0 0;
+  padding: 20px 22px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 18px;
+  background: rgba(8, 20, 39, 0.96);
+}
+.zg-lab-step legend {
+  padding: 0 8px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #effdff;
+}
+.zg-lab-step-hint {
+  margin: 0 0 12px;
+  color: #a9bfd7;
+}
+.zg-lab-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.zg-root .zg-lab-choice {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 12px 16px;
+  text-align: left;
+  line-height: 1.45;
+  background: #0b1b31;
+}
+.zg-lab-choice-marker {
+  color: var(--zg-cyan);
+  font-size: 20px;
+  font-weight: 900;
+}
+.zg-root .zg-lab-choice[aria-pressed="true"] {
+  border-color: var(--zg-gold);
+  background: #17324b;
+  box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.3);
+}
+.zg-lab-choice[aria-pressed="true"] .zg-lab-choice-marker {
+  color: var(--zg-gold);
+}
+.zg-lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 24px;
+}
+.zg-lab-chain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: chain;
+}
+.zg-lab-chain-item {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 12px 16px;
+  border: 1px solid #294a66;
+  border-radius: 12px;
+  background: #0b1b31;
+}
+.zg-lab-chain-item::before {
+  counter-increment: chain;
+  content: counter(chain);
+  color: var(--zg-gold);
+  font-size: 24px;
+  font-weight: 900;
+  text-align: center;
+}
+.zg-lab-chain-item > div {
+  min-width: 0;
+}
+.zg-lab-chain-item strong {
+  display: block;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.zg-lab-chain-item small {
+  color: #8ca8c7;
+}
+.zg-lab-chain-moves {
+  display: flex;
+  gap: 8px;
+}
+.zg-root .zg-lab-chain-moves button {
+  min-height: 40px;
+  padding: 0.4rem 0.9rem;
+}
+.zg-lab-active {
+  color: var(--zg-gold);
+}
+
+@media (max-width: 700px) {
+  .zg-analysis-scene {
+    padding: 20px 16px 48px;
+  }
+  .zg-analysis-scene .zg-lab-challenge,
+  .zg-analysis-scene .zg-lab-step,
+  .zg-analysis-scene .zg-lab-panel,
+  .zg-analysis-scene .zg-lab-notice {
+    padding: 14px;
+  }
+  .zg-lab-panels,
+  .zg-lab-choices {
+    grid-template-columns: 1fr;
+  }
+  .zg-lab-chain-item {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .zg-lab-chain-moves {
+    grid-column: 1 / -1;
+  }
+  .zg-lab-choice-text,
+  .zg-lab-chain-item small {
+    overflow-wrap: anywhere;
+  }
+}

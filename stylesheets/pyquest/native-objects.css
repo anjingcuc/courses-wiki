@@ -1,0 +1,461 @@
+/* ============================================================
+ * native-objects.css — 原生演示：对象空间（#83，native-objects.js）
+ * 羊皮纸内容面 + 游戏调色板（GDD §14）：墨线、日落金、卡纸；三维画布里的羊皮纸地面由 JS 画。
+ * 颜色只用 base.css 的 token 与 color-mix() 派生（#75 token 单一来源）；规则只挂在 .pq-root 下。
+ * 版式三档按容器逻辑宽度（native-objects.js 写 data-pq-obj-layout）：
+ *    wide ≥ 820（实验室操作区 / 展开弹层）：画布 + 侧栏两栏，画布 440px
+ *    mid  520–819（旅程演示列 ≈ 554px）：画布满宽 320px，侧栏（信息卡 | 堆）两栏——整拍尽量少滚动
+ *    stack < 520（窄屏纵向列）：全部单列，画布 260px
+ * ============================================================ */
+
+.pq-root .pq-obj {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  color: var(--pq-ink);
+}
+
+/* ---------- 代码行：输入 · 预设语句 · 执行 ---------- */
+.pq-root .pq-obj__run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+.pq-root .pq-obj__line-label {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.pq-root .pq-obj__line-text {
+  flex: none;
+  font-weight: 600;
+  font-size: 15px;
+}
+.pq-root .pq-obj__line {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--pq-ink);
+  background: var(--pq-paper);
+  color: var(--pq-ink);
+  font: 600 16px var(--pq-font-mono);
+}
+.pq-root .pq-obj__line::placeholder {
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-obj__line:focus-visible {
+  border-color: var(--pq-forest);
+}
+.pq-root .pq-obj__presets {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pq-root .pq-obj__preset {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--pq-radius-pill);
+  border: 1.5px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-white) 55%, transparent);
+  color: var(--pq-ink);
+  font: 600 13.5px var(--pq-font-mono);
+  cursor: pointer;
+  transition: background var(--pq-dur-press) ease, border-color var(--pq-dur-press) ease;
+}
+.pq-root .pq-obj__preset:hover {
+  background: var(--pq-white);
+  border-color: var(--pq-accent);
+}
+.pq-root .pq-obj__go {
+  min-height: 44px;
+  margin-left: auto;
+}
+
+/* ---------- 主区：三维内存空间 | 信息卡 + 堆 ---------- */
+.pq-root .pq-obj__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.pq-root .pq-obj__space {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.pq-root .pq-obj__viewport {
+  position: relative;
+  height: 320px;
+  border: 1.5px solid var(--pq-ink);
+  border-radius: 12px;
+  background: var(--pq-parchment-deep);
+  overflow: hidden;
+  box-shadow: var(--pq-shadow-1);
+}
+.pq-root .pq-obj__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none; /* 拖拽旋转归画布，不滚动页面 */
+  cursor: grab;
+}
+.pq-root .pq-obj__canvas:active {
+  cursor: grabbing;
+}
+.pq-root .pq-obj__viewport:focus-visible {
+  outline: var(--pq-focus-ring);
+  outline-offset: 2px;
+}
+/* 视角按钮：坐在画布左下角的羊皮纸小钢板上，拖拽的键盘替代 */
+.pq-root .pq-obj__cam {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  padding: 6px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pq-parchment) 88%, transparent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--pq-ink) 18%, transparent);
+}
+.pq-root .pq-obj__btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--pq-radius-sm);
+  border: 1.5px solid var(--pq-ink);
+  background: var(--pq-paper);
+  color: var(--pq-ink);
+  font: 600 14px var(--pq-font-body);
+  cursor: pointer;
+  transition: border-color var(--pq-dur-press) ease, background var(--pq-dur-press) ease;
+}
+.pq-root .pq-obj__btn:hover {
+  border-color: var(--pq-forest);
+  background: var(--pq-cream);
+}
+.pq-root .pq-obj__btn:focus-visible {
+  outline: var(--pq-focus-ring);
+  outline-offset: 2px;
+}
+.pq-root .pq-obj__hint {
+  margin: 0;
+  color: var(--pq-ink-soft);
+  font-size: 13.5px;
+}
+/* 命名空间：名字 → 对象（也是读屏用户 / 测试可见的状态镜像）；对象类型色 = base.css token（与画布里的对象同色） */
+.pq-root dl.pq-obj__ns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.pq-root .pq-obj__ns-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border-radius: var(--pq-radius-pill);
+  border: 1px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-white) 45%, transparent);
+}
+.pq-root .pq-obj__ns-row dt {
+  padding: 2px 10px;
+  border-radius: var(--pq-radius-pill);
+  border: 1.5px solid var(--pq-ink);
+  background: var(--pq-parchment-light);
+  color: var(--pq-ink);
+  font: 700 14px var(--pq-font-mono);
+}
+.pq-root .pq-obj__ns-row dd {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 4px solid var(--pq-gold);
+  color: var(--pq-ink);
+  font: 600 13.5px var(--pq-font-mono);
+}
+/* 对象类型色（与画布里的对象同色）：str 森林亮绿 · int 河海青 · float 日落金 · list 裂隙紫 */
+.pq-root .pq-obj__ns-row.is-str dd { border-left-color: var(--pq-forest-bright); }
+.pq-root .pq-obj__ns-row.is-int dd { border-left-color: var(--pq-river); }
+.pq-root .pq-obj__ns-row.is-float dd { border-left-color: var(--pq-gold-bright); }
+.pq-root .pq-obj__ns-row.is-list dd { border-left-color: var(--pq-rift-purple); }
+
+/* 侧栏：信息卡 + 堆 */
+.pq-root .pq-obj__side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.pq-root h3.pq-obj__h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--pq-ink);
+}
+.pq-root .pq-obj__inspect {
+  padding: 12px 14px;
+  border: 1.5px solid var(--pq-ink);
+  border-radius: 12px;
+  background: var(--pq-paper);
+  box-shadow: var(--pq-shadow-1);
+}
+.pq-root .pq-obj__inspect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pq-root .pq-obj__inspect-head h3 {
+  margin: 0;
+}
+.pq-root .pq-obj__inspect-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1.5px solid var(--pq-ink);
+  background: var(--pq-paper);
+  color: var(--pq-ink);
+  font: 700 15px var(--pq-font-body);
+  cursor: pointer;
+}
+.pq-root .pq-obj__inspect-close:focus-visible {
+  outline: var(--pq-focus-ring);
+  outline-offset: 2px;
+}
+.pq-root dl.pq-obj__inspect-rows {
+  margin: 8px 0 0;
+}
+.pq-root .pq-obj__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px dashed color-mix(in srgb, var(--pq-ink) 18%, transparent);
+  font: 600 13.5px var(--pq-font-mono);
+}
+.pq-root .pq-obj__row:last-child {
+  border-bottom: 0;
+}
+.pq-root .pq-obj__row dt {
+  flex: none;
+  color: var(--pq-ink-soft);
+}
+.pq-root .pq-obj__row dd {
+  margin: 0;
+  color: var(--pq-gold-ink);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.pq-root .pq-obj__heap {
+  padding: 12px 14px;
+  border: 1.5px solid var(--pq-gold-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
+}
+.pq-root ol.pq-obj__heap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.pq-root .pq-obj__heap-item.is-ghost {
+  opacity: 0.55;
+}
+.pq-root .pq-obj__orb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--pq-radius-sm);
+  border: 1px solid var(--pq-gold-line);
+  background: var(--pq-paper);
+  color: var(--pq-ink);
+  font: 600 13.5px var(--pq-font-mono);
+  text-align: left;
+  cursor: pointer;
+}
+.pq-root .pq-obj__orb::before {
+  content: "";
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--pq-ink);
+  background: var(--pq-gold);
+  box-shadow: inset -2px -2px 0 color-mix(in srgb, var(--pq-ink) 22%, transparent);
+}
+.pq-root .pq-obj__orb.is-str::before { background: var(--pq-forest-bright); }
+.pq-root .pq-obj__orb.is-int::before { background: var(--pq-river); }
+.pq-root .pq-obj__orb.is-float::before { background: var(--pq-gold-bright); }
+.pq-root .pq-obj__orb.is-list::before { background: var(--pq-rift-purple); }
+.pq-root .pq-obj__orb:hover,
+.pq-root .pq-obj__orb[aria-pressed="true"] {
+  border-color: var(--pq-accent);
+  background: var(--pq-cream);
+}
+.pq-root .pq-obj__orb:focus-visible {
+  outline: var(--pq-focus-ring);
+  outline-offset: 2px;
+}
+.pq-root .pq-obj__heap-note {
+  margin: 8px 0 0;
+  color: var(--pq-ink-soft);
+  font-size: 13px;
+}
+.pq-root .pq-obj__placeholder {
+  color: var(--pq-ink-soft);
+  font-size: 14px;
+  font-style: italic;
+}
+
+/* ---------- 执行记录 + 说明行 ---------- */
+.pq-root ol.pq-obj__log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 200px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.pq-root li.pq-obj__entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+  border-radius: var(--pq-radius-sm);
+  border: 1px solid var(--pq-gold-line);
+  background: color-mix(in srgb, var(--pq-white) 35%, transparent);
+  font-size: 14px;
+}
+.pq-root li.pq-obj__entry[aria-current="true"] {
+  border-color: var(--pq-accent);
+  box-shadow: inset 3px 0 0 var(--pq-accent);
+}
+.pq-root li.pq-obj__entry[data-pq-obj-kind="error"] {
+  border-color: color-mix(in srgb, var(--pq-danger) 55%, transparent);
+}
+.pq-root code.pq-obj__code {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--pq-parchment-deep);
+  color: var(--pq-ink);
+  font: 700 13.5px var(--pq-font-mono);
+}
+.pq-root .pq-obj__summary {
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--pq-ink-soft);
+  font-size: 13.5px;
+}
+.pq-root .pq-obj__verdict {
+  padding: 2px 10px;
+  border-radius: var(--pq-radius-pill);
+  border: 1.5px solid var(--pq-ink);
+  font: 700 13px var(--pq-font-mono);
+}
+.pq-root .pq-obj__verdict.is-true {
+  border-color: var(--pq-forest);
+  background: color-mix(in srgb, var(--pq-forest) 14%, transparent);
+  color: var(--pq-forest-ink);
+}
+.pq-root .pq-obj__verdict.is-false {
+  border-color: var(--pq-danger);
+  background: color-mix(in srgb, var(--pq-danger) 12%, transparent);
+  color: var(--pq-danger);
+}
+.pq-root .pq-obj__caption {
+  min-height: 48px;
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--pq-accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pq-white) 40%, transparent);
+  color: var(--pq-ink-soft);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.pq-root .pq-obj__caption b {
+  color: var(--pq-ink);
+  font-family: var(--pq-font-mono);
+  font-size: 14px;
+}
+
+/* ---------- 版式三档（见文件头） ---------- */
+.pq-root .pq-obj[data-pq-obj-layout="wide"] .pq-obj__main {
+  grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr);
+}
+.pq-root .pq-obj[data-pq-obj-layout="wide"] .pq-obj__viewport {
+  height: 420px;
+}
+.pq-root .pq-obj[data-pq-obj-layout="wide"] ol.pq-obj__heap-list {
+  max-height: 300px;
+}
+.pq-root .pq-obj[data-pq-obj-layout="wide"] ol.pq-obj__log {
+  max-height: 150px;
+}
+.pq-root .pq-obj[data-pq-obj-layout="mid"] .pq-obj__side {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.pq-root .pq-obj[data-pq-obj-layout="mid"] .pq-obj__go {
+  margin-left: 0;
+}
+.pq-root .pq-obj[data-pq-obj-layout="stack"] .pq-obj__viewport {
+  height: 260px;
+}
+.pq-root .pq-obj[data-pq-obj-layout="stack"] .pq-obj__go {
+  margin-left: 0;
+  flex: 1 1 100%;
+}
+.pq-root .pq-obj[data-pq-obj-layout="stack"] ol.pq-obj__heap-list {
+  max-height: 180px;
+}
+.pq-root .pq-obj[data-pq-obj-motion="reduced"] .pq-obj__preset,
+.pq-root .pq-obj[data-pq-obj-motion="reduced"] .pq-obj__btn {
+  transition: none;
+}
+
+/* 旅程正文是「居中 + overflow:auto」的弹性列：内容比它高时顶部会被裁掉且滚不到（flex 居中的已知问题）。
+   只在挂着本原生演示的那一拍改为顶对齐，让整拍都能滚到。 */
+.pq-root .pq-journey__body:has([data-pq-native="object-space"]) {
+  justify-content: flex-start;
+}
+
+/* 实验室操作区高度固定且 overflow:hidden：工具条留在外面，舞台自己滚动，记录与说明行都滚得到 */
+.pq-root .pq-lab-scene__challenge .pq-native[data-pq-native="object-space"] .pq-native__stage,
+.pq-root .pq-native-modal .pq-native[data-pq-native="object-space"] .pq-native__stage {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  overflow-y: auto;
+}
+
+/* 窄屏（≤700px，游戏纵向滚动列） */
+@media (max-width: 700px) {
+  .pq-root .pq-obj {
+    gap: 12px;
+  }
+  .pq-root ol.pq-obj__log {
+    max-height: 220px;
+  }
+}

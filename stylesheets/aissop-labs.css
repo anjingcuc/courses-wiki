@@ -1,0 +1,504 @@
+/* 《智域守望》实验室枢纽、文件签名鉴定所、终端管线组装台与虚拟网络配置室。 */
+.zg-labs {
+  overflow-y: auto;
+  padding: 34px 52px;
+  scrollbar-color: #35617b #091426;
+}
+.zg-lab-card + .zg-lab-card {
+  margin-top: 26px;
+}
+.zg-lab-brief {
+  max-width: 1100px;
+  margin: 16px 0 18px;
+  color: #d6e6f5;
+  font-size: 19px;
+  line-height: 1.7;
+}
+.zg-lab-data {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  margin: 0 0 20px;
+}
+.zg-lab-data-set h4 {
+  margin: 0 0 8px;
+  color: #8ca8c7;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.zg-lab-lines {
+  font-size: 17px;
+  white-space: pre;
+}
+.zg-lab-requirements {
+  margin: 0 0 18px;
+  padding-left: 24px;
+  color: #d6e6f5;
+  font-size: 18px;
+  line-height: 1.8;
+}
+.zg-lab-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 24px 0;
+}
+.zg-lab-heading h2,
+.zg-lab-card-heading h3 {
+  margin: 0;
+}
+.zg-lab-heading p {
+  max-width: 760px;
+  margin: 0;
+  color: #9db5d1;
+}
+.zg-lab-card {
+  padding: 28px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 18px;
+  background: rgba(8, 20, 39, 0.96);
+}
+.zg-lab-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.zg-lab-card-heading h3 {
+  color: #effdff;
+  font-size: 30px;
+}
+.zg-lab-card > p {
+  color: #a9bfd7;
+}
+.zg-lab-progress {
+  color: var(--zg-gold);
+  font-size: 26px;
+}
+.zg-lab-scene-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 24px;
+}
+.zg-root .zg-lab-scene {
+  display: grid;
+  gap: 12px;
+  min-height: 150px;
+  padding: 22px;
+  text-align: left;
+}
+.zg-lab-scene-number {
+  color: #8ca8c7;
+  font-size: 14px;
+  letter-spacing: 0.12em;
+}
+.zg-lab-scene strong {
+  font-size: 22px;
+}
+.zg-lab-incomplete {
+  color: #b7c8da;
+}
+.zg-lab-complete {
+  color: #83f4c5;
+}
+.zg-lab-balance {
+  color: var(--zg-gold);
+  font-size: 24px;
+  white-space: nowrap;
+}
+.zg-lab-challenge {
+  padding: 28px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 18px;
+  background: rgba(8, 20, 39, 0.96);
+}
+.zg-lab-challenge h3 {
+  margin: 14px 0;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.zg-lab-hex {
+  display: block;
+  padding: 20px;
+  border-left: 4px solid var(--zg-cyan);
+  border-radius: 10px;
+  color: #c7f9ff;
+  background: #030814;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 20px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.zg-lab-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 22px 0;
+}
+.zg-lab-feedback {
+  min-height: 30px;
+  font-weight: 800;
+}
+.zg-lab-feedback.is-wrong {
+  color: #ffadc0;
+}
+.zg-lab-feedback.is-correct {
+  color: #83f4c5;
+}
+.zg-lab-explanation {
+  color: #c4d8eb;
+  line-height: 1.7;
+}
+.zg-lab-inspector {
+  margin-top: 20px;
+  padding: 26px 28px;
+  border: 1px solid rgba(185, 135, 255, 0.38);
+  border-radius: 18px;
+  background: rgba(14, 17, 42, 0.96);
+}
+.zg-lab-inspector h3 {
+  margin: 0 0 10px;
+  font-size: 26px;
+}
+.zg-lab-inspector > p {
+  color: #b9cbe0;
+  line-height: 1.65;
+}
+.zg-lab-file-name {
+  margin-top: 18px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.zg-lab-file-hex:empty {
+  display: none;
+}
+.zg-lab-file-verdict.is-correct {
+  color: #83f4c5;
+}
+.zg-lab-file-verdict.is-wrong {
+  color: #ffadc0;
+}
+
+@media (max-width: 700px) {
+  .zg-lab-heading,
+  .zg-lab-card-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .zg-lab-scene-list,
+  .zg-lab-options {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 终端管线组装台：卡片池、管线轨道与模拟输出。 */
+.zg-lab-section {
+  margin: 18px 0 10px;
+  color: #effdff;
+  font-size: 20px;
+}
+.zg-lab-pool,
+.zg-lab-track {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 96px;
+  padding: 16px;
+  border: 1px dashed rgba(84, 244, 255, 0.35);
+  border-radius: 14px;
+  background: rgba(3, 8, 20, 0.7);
+}
+.zg-lab-track {
+  border-style: solid;
+  border-color: rgba(84, 244, 255, 0.5);
+  background: rgba(6, 18, 38, 0.9);
+}
+.zg-lab-track.is-drop-target {
+  border-color: var(--zg-gold);
+  background: rgba(60, 46, 12, 0.5);
+}
+.zg-root .zg-lab-cmd {
+  display: grid;
+  gap: 4px;
+  min-width: 220px;
+  max-width: 360px;
+  padding: 12px 16px;
+  text-align: left;
+  cursor: grab;
+}
+.zg-root .zg-lab-cmd:active {
+  cursor: grabbing;
+}
+.zg-lab-cmd-label {
+  color: #effdff;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.zg-lab-cmd-note {
+  color: #8ca8c7;
+  font-size: 14px;
+}
+.zg-lab-cmd.is-on-track {
+  border-color: var(--zg-gold);
+}
+.zg-lab-cmd-slot {
+  color: var(--zg-gold);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+}
+.zg-root .zg-lab-cmd.is-sealed {
+  border-color: rgba(255, 173, 192, 0.6);
+  background: repeating-linear-gradient(135deg, rgba(60, 20, 30, 0.9) 0 10px, rgba(30, 12, 20, 0.9) 10px 20px);
+  cursor: not-allowed;
+}
+.zg-root .zg-lab-cmd.is-sealed .zg-lab-cmd-label {
+  text-decoration: line-through;
+}
+.zg-lab-track-empty {
+  margin: auto;
+  color: #8ca8c7;
+}
+.zg-lab-hint {
+  margin: 12px 0 0;
+  color: #8ca8c7;
+  font-size: 15px;
+}
+.zg-lab-actions {
+  display: flex;
+  gap: 12px;
+  margin: 18px 0;
+}
+.zg-lab-output {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border-left: 4px solid var(--zg-cyan);
+  border-radius: 10px;
+  background: #030814;
+}
+.zg-lab-output-note,
+.zg-lab-output-halt {
+  margin: 0;
+  color: #9db5d1;
+}
+.zg-lab-output-halt {
+  color: #ffadc0;
+  font-weight: 700;
+}
+.zg-lab-output-stream {
+  margin: 0;
+  color: #c7f9ff;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 17px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.zg-lab-output-stream.is-stderr {
+  color: #ffb3c6;
+}
+.zg-lab-output-stream.is-file {
+  color: #ffe2a3;
+}
+.zg-lab-cmd-seal {
+  color: #ffadc0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.zg-lab-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 30px;
+  align-items: start;
+}
+.zg-lab-workbench-left,
+.zg-lab-workbench-right {
+  display: grid;
+  gap: 14px;
+}
+.zg-lab-workbench-left .zg-lab-brief {
+  margin: 0;
+}
+.zg-lab-workbench .zg-lab-section:first-child {
+  margin-top: 0;
+}
+.zg-lab-workbench .zg-lab-data {
+  margin: 0;
+}
+.zg-lab-workbench .zg-lab-feedback,
+.zg-lab-workbench .zg-lab-explanation {
+  margin: 0;
+}
+@media (max-width: 700px) {
+  .zg-lab-workbench {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 虚拟网络配置室：模拟接线、接入方式单选与连通矩阵。 */
+.zg-lab-topology {
+  padding: 14px 18px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 14px;
+  background: rgba(3, 8, 20, 0.7);
+}
+.zg-lab-topology svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.zg-lab-node {
+  fill: rgba(12, 30, 55, 0.95);
+  stroke: var(--zg-cyan);
+  stroke-width: 1.5;
+}
+.zg-lab-node-text {
+  fill: #effdff;
+  font-size: 15px;
+  text-anchor: middle;
+}
+.zg-lab-wire {
+  stroke: rgba(140, 168, 199, 0.5);
+  stroke-width: 3;
+  stroke-dasharray: 8 8;
+}
+.zg-lab-wire.is-connected {
+  stroke: var(--zg-gold);
+  stroke-dasharray: none;
+}
+.zg-lab-topology-caption {
+  margin: 10px 0 0;
+  color: #ffe2a3;
+  font-size: 16px;
+}
+.zg-lab-modes {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid rgba(84, 244, 255, 0.3);
+  border-radius: 14px;
+}
+.zg-lab-modes legend {
+  padding: 0 6px;
+  color: #effdff;
+  font-size: 19px;
+}
+.zg-lab-mode {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 14px;
+  align-items: center;
+  padding: 10px 14px;
+  border: 1px solid rgba(84, 244, 255, 0.22);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.zg-lab-mode:has(input:checked) {
+  border-color: var(--zg-gold);
+  background: rgba(60, 46, 12, 0.45);
+}
+.zg-lab-mode input {
+  grid-row: span 2;
+  width: 22px;
+  height: 22px;
+  accent-color: var(--zg-gold);
+}
+.zg-lab-mode-label {
+  color: #effdff;
+  font-size: 20px;
+  font-weight: 700;
+}
+.zg-lab-mode-detail {
+  color: #8ca8c7;
+  font-size: 15px;
+}
+.zg-lab-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 17px;
+}
+.zg-lab-matrix th,
+.zg-lab-matrix td {
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(84, 244, 255, 0.18);
+  text-align: left;
+}
+.zg-lab-matrix thead th {
+  color: var(--zg-cyan);
+  font-size: 15px;
+  letter-spacing: 0.06em;
+}
+.zg-lab-matrix td.is-reach {
+  color: #83f4c5;
+}
+.zg-lab-matrix td.is-blocked {
+  color: #ffadc0;
+}
+.zg-lab-matrix-verdict.is-ok {
+  color: #83f4c5;
+  font-weight: 800;
+}
+.zg-lab-matrix-verdict.is-bad {
+  color: #ffadc0;
+  font-weight: 800;
+}
+
+/* 反馈与解释置于工作台左栏顶部，无需滚动即可见。 */
+.zg-lab-results {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border-left: 4px solid transparent;
+  border-radius: 10px;
+}
+.zg-lab-results:has(.is-wrong) {
+  border-left-color: #ffadc0;
+  background: rgba(70, 20, 32, 0.35);
+}
+.zg-lab-results:has(.is-correct) {
+  border-left-color: #83f4c5;
+  background: rgba(16, 56, 44, 0.35);
+}
+.zg-lab-results .zg-lab-feedback:empty {
+  min-height: 0;
+}
+/* 覆盖 Material 的 .md-typeset code 浅色配色，合成数据与命令卡沿用深色终端配色。 */
+.zg-root .zg-lab-lines {
+  color: #c7f9ff;
+  background: #030814;
+  box-shadow: none;
+}
+.zg-root .zg-lab-cmd-label {
+  padding: 0;
+  color: #effdff;
+  background: none;
+  box-shadow: none;
+}
+.zg-lab-workbench .zg-lab-results .zg-lab-feedback,
+.zg-lab-workbench .zg-lab-results .zg-lab-explanation {
+  margin: 0;
+}
+/* 枢纽：三张实验卡片在 1366×768 下尽量同屏。 */
+.zg-lab-hub .zg-lab-heading {
+  margin: 12px 0 14px;
+}
+.zg-lab-hub .zg-lab-card {
+  padding: 18px 28px 22px;
+}
+.zg-lab-hub .zg-lab-card + .zg-lab-card {
+  margin-top: 16px;
+}
+.zg-lab-hub .zg-lab-scene-list {
+  margin-top: 14px;
+}
+.zg-root .zg-lab-hub .zg-lab-scene {
+  min-height: 104px;
+  padding: 14px 20px;
+}

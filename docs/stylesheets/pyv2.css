@@ -377,6 +377,62 @@
 .pyv2-tl-item .meta { font-size: 11.5px; font-family: var(--pyv2-font-mono); color: var(--pyv2-muted-2); margin-left: 8px; }
 .pyv2-tl-item p { font-size: 13px; margin: 4px 0 0; }
 
+/* ---------- 期末项目（主页） ---------- */
+.pyv2-final .fc {
+  background: #ffffff;
+  border: 1px solid var(--pyv2-border);
+  border-radius: 14px;
+  padding: 18px 22px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+.pyv2-final .fc.accent { border-left: 5px solid var(--pyv2-sky); }
+.pyv2-final .fc.accent-v { border-left: 5px solid #d55e00; }
+.pyv2-final .fc.accent-g { border-left: 5px solid #047857; }
+.pyv2-final .ftag {
+  display: block;
+  align-self: flex-start;
+  width: fit-content;
+  font-size: 11.5px;
+  font-family: var(--pyv2-font-mono);
+  font-weight: 700;
+  letter-spacing: 1px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(2, 132, 199, 0.07);
+  border: 1px solid rgba(2, 132, 199, 0.25);
+  color: var(--pyv2-sky-deep);
+  margin-bottom: 8px;
+}
+.pyv2-final .ftag.v {
+  background: rgba(213, 94, 0, 0.07);
+  border-color: rgba(213, 94, 0, 0.3);
+  color: #9a3412;
+}
+.pyv2-final .ftag.g {
+  background: rgba(4, 120, 87, 0.07);
+  border-color: rgba(4, 120, 87, 0.25);
+  color: #047857;
+}
+.pyv2-final .ftitle { display: block; font-size: 19px; color: var(--pyv2-text); margin-bottom: 6px; }
+.pyv2-final .fsub { font-size: 17px; color: var(--pyv2-text); margin: 0 0 8px; }
+.pyv2-final p { font-size: 14.5px; color: var(--pyv2-body); }
+.pyv2-final ol { font-size: 15px; padding-left: 22px; color: var(--pyv2-body); }
+.pyv2-final ol li { margin: 5px 0; }
+.pyv2-final ol[start="4"], .pyv2-final ol[start="9"], .pyv2-final ol[start="11"] { margin-top: 4px; }
+.pyv2-final .fgroup { font-size: 15px; font-weight: 700; color: var(--pyv2-text); margin: 12px 0 2px; }
+.pyv2-final .small { font-size: 13px; color: var(--pyv2-muted); margin: 10px 0 0; }
+.pyv2-final table { font-size: 14px; width: 100%; margin: 8px 0 0; border-collapse: collapse; }
+.pyv2-final th, .pyv2-final td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--pyv2-border); vertical-align: top; }
+.pyv2-final th { color: var(--pyv2-muted); font-weight: 600; white-space: nowrap; }
+.pyv2-final pre { background: #f8fafc; border: 1px solid var(--pyv2-border); border-radius: 10px; padding: 12px 14px; margin: 8px 0 0; overflow-x: auto; }
+.pyv2-final pre code { font-size: 13px; font-family: var(--pyv2-font-mono); color: var(--pyv2-text); background: none; }
+.pyv2-final .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 14px; }
+.pyv2-final .fgrid3 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
+.pyv2-final .fstack { display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 900px) {
+  .pyv2-final .fgrid, .pyv2-final .fgrid3 { grid-template-columns: 1fr; }
+}
+
 /* ---------- Pyodide 运行场（浅色编辑器） ---------- */
 .py-playground {
   background: #ffffff;

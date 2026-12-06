@@ -11,17 +11,18 @@ hide:
       <div>
         <div class="badge-row">
           <span class="badge">V2 · 2026 修订版</span>
-          <span class="badge v">48 课时 · 8 模块</span>
+          <span class="badge v">48 课时 · 5 模块</span>
           <span class="badge">2026 秋季</span>
         </div>
         <h1>Python 程序设计<br><span class="grad">面向 AI 时代的修订版</span></h1>
         <p class="sub">AI 已经能写出可运行的代码，编程课还教什么？本课程的回答：<b style="color:#0f172a">提出需求、发现问题、设计品味</b>。
-        48 课时从第一行代码走到独立交付一个包含前端、后端与 AI 能力的完整应用——全程与 AI 结对开发，
-        并在期末答辩中说明每个需求、判断与设计取舍的理由。</p>
+        从第一行代码走到独立交付一个可交互、可持久化、可测试的完整应用——全程与 AI 结对开发，
+        并在期末项目中说明每个需求、判断与设计取舍的理由。</p>
         <div class="cta-row">
           <a class="pyv2-btn primary" href="v2/m0/">从 M0 开始学习 →</a>
           <a class="pyv2-btn ghost" href="/courses-wiki/pyquest/">进入闯关 · 蟒蛇远征 →</a>
           <a class="pyv2-btn ghost" href="#_2">查看课程地图</a>
+          <a class="pyv2-btn ghost" href="#final-project">期末项目要求 →</a>
           <a class="pyv2-btn ghost" href="/courses-wiki/teaching-innovation/">教学创新汇报 →</a>
         </div>
       </div>
@@ -57,10 +58,10 @@ hide:
 
 <div class="pyv2" data-pyv2-page>
   <span id="_2"></span>
-  <h2 id="weeks" class="pyv2-weeks-h2" style="font-size:22px;">8 幕 × 16 周 · 课程时间线</h2>
-  <p>模块是「幕」，周课件是「场」：8 个模块把 16 周分为 8 幕，幕标题直达模块页（要点串讲、运行场、随堂小测）。
+  <h2 id="weeks" class="pyv2-weeks-h2" style="font-size:22px;">5 幕 × 8 周 · 课程时间线</h2>
+  <p>模块是「幕」，周课件是「场」：5 个模块把前 8 周分为 5 幕，幕标题直达模块页（要点串讲、运行场、随堂小测）。
   每张周卡片直达当周周课件，并按主/次顺序列出经典课件的对照章节，课堂上可即时对照切换新旧讲法。
-  在经典课件中没有对照章节的周标注「全新内容」——本课程近半内容为本次修订新增。</p>
+  在经典课件中没有对照章节的周标注「全新内容」。剩余课时用于期末项目，要求见下方<a href="#final-project" style="color:#0284c7;font-weight:600;">期末项目</a>板块。</p>
 
   <div class="pyv2-timeline">
   <section class="pyv2-act" id="act-m0">
@@ -224,138 +225,6 @@ hide:
     </div>
     <p class="act-cross">W07「数据可视化与虚拟环境」跨 M3 / M4 两幕，周卡片见 <a href="#act-m3">M3 幕</a>；也可直接进入 <a href="v2/slides/w07-venv.html">W07-B 虚拟环境交互课件</a>。</p>
   </section>
-
-  <section class="pyv2-act" id="act-m5">
-    <div class="act-head">
-      <span class="act-mid">M5</span>
-      <h3>AI 应用开发</h3>
-      <span class="act-range">L19–L30 · W09–W13 · 课程核心模块</span>
-      <a class="act-link" href="v2/m5/">模块页 →</a>
-    </div>
-    <div class="act-weeks">
-      <!-- WEEKMAP:BEGIN cards:m5 -->
-      <div class="pyv2-week-card" data-anim>
-        <div class="wk-head">
-          <span class="wk-no">W09</span>
-          <span class="wk-lessons">L19–L20</span>
-          <span class="wk-badge">全新内容</span>
-        </div>
-        <b class="wk-title">API 深入与 Prompt 工程</b>
-        <p class="wk-summary">四参数 · 流式输出 · Prompt 五组件 · Few-shot 与 CoT</p>
-        <div class="wk-links">
-          <a class="wk-go" href="v2/slides/w09.html">周课件 →</a>
-        </div>
-      </div>
-      <div class="pyv2-week-card" data-anim>
-        <div class="wk-head">
-          <span class="wk-no">W10</span>
-          <span class="wk-lessons">L21–L22</span>
-          <span class="wk-badge">全新内容</span>
-        </div>
-        <b class="wk-title">结构化输出与 RAG 基础</b>
-        <p class="wk-summary">JSON Mode · Function Calling · 幻觉与 RAG 原理</p>
-        <div class="wk-links">
-          <a class="wk-go" href="v2/slides/w10.html">周课件 →</a>
-        </div>
-      </div>
-      <div class="pyv2-week-card" data-anim>
-        <div class="wk-head">
-          <span class="wk-no">W11</span>
-          <span class="wk-lessons">L23–L24</span>
-          <span class="wk-badge">全新内容</span>
-        </div>
-        <b class="wk-title">RAG 实战与多模态</b>
-        <p class="wk-summary">numpy 手搓完整 RAG 链路 · Vision 看图 · TTS 说话</p>
-        <div class="wk-links">
-          <a class="wk-go" href="v2/slides/w11.html">周课件 →</a>
-        </div>
-      </div>
-      <div class="pyv2-week-card" data-anim>
-        <div class="wk-head">
-          <span class="wk-no">W12</span>
-          <span class="wk-lessons">L25–L26</span>
-          <span class="wk-badge">全新内容</span>
-        </div>
-        <b class="wk-title">AI Agent</b>
-        <p class="wk-summary">ReAct 循环手写 · 工具设计 · 故障防护与能力边界</p>
-        <div class="wk-links">
-          <a class="wk-go" href="v2/slides/w12.html">周课件 →</a>
-        </div>
-      </div>
-      <div class="pyv2-week-card" data-anim>
-        <div class="wk-head">
-          <span class="wk-no">W13</span>
-          <span class="wk-lessons">L27–L30</span>
-        </div>
-        <b class="wk-title">FastAPI 前后端与方法论</b>
-        <p class="wk-summary">路由与 Pydantic · fetch 前端 · 对话记忆 · 五步开发流程</p>
-        <div class="wk-links">
-          <a class="wk-go" href="v2/slides/w13.html">周课件 →</a>
-          <span class="wk-ref">对照章节 <a class="pri" href="web/slideshow.html">第 10 章 Web 开发</a></span>
-        </div>
-      </div>
-      <!-- WEEKMAP:END cards:m5 -->
-    </div>
-  </section>
-
-  <section class="pyv2-act" id="act-m6">
-    <div class="act-head">
-      <span class="act-mid">M6</span>
-      <h3>综合项目实战</h3>
-      <span class="act-range">L31–L44 · W14–W16</span>
-      <a class="act-link" href="v2/m6/">模块页 →</a>
-    </div>
-    <div class="act-weeks">
-      <!-- WEEKMAP:BEGIN cards:m6 -->
-      <div class="pyv2-week-card" data-anim>
-        <div class="wk-head">
-          <span class="wk-no">W14</span>
-          <span class="wk-lessons">L31–L34</span>
-          <span class="wk-badge">全新内容</span>
-        </div>
-        <b class="wk-title">项目启动与冲刺一</b>
-        <p class="wk-summary">项目池选题 · MVP 定义 · 架构设计 · 后端与 AI 核心</p>
-        <div class="wk-links">
-          <a class="wk-go" href="v2/slides/w14.html">周课件 →</a>
-        </div>
-      </div>
-      <div class="pyv2-week-card" data-anim>
-        <div class="wk-head">
-          <span class="wk-no">W15</span>
-          <span class="wk-lessons">L35–L39</span>
-          <span class="wk-badge">全新内容</span>
-        </div>
-        <b class="wk-title">联调、独立排查与部署</b>
-        <p class="wk-summary">联调三坑 · 独立排查日 · Bug Bash · 部署就绪</p>
-        <div class="wk-links">
-          <a class="wk-go" href="v2/slides/w15.html">周课件 →</a>
-        </div>
-      </div>
-      <div class="pyv2-week-card" data-anim>
-        <div class="wk-head">
-          <span class="wk-no">W16</span>
-          <span class="wk-lessons">L40–L48</span>
-          <span class="wk-badge">全新内容</span>
-        </div>
-        <b class="wk-title">答辩与课程总结</b>
-        <p class="wk-summary">打磨与答辩 · 优秀代码复盘 · 能力模型与进阶路线</p>
-        <div class="wk-links">
-          <a class="wk-go" href="v2/slides/w16.html">周课件 →</a>
-        </div>
-      </div>
-      <!-- WEEKMAP:END cards:m6 -->
-    </div>
-  </section>
-
-  <section class="pyv2-act" id="act-m7">
-    <div class="act-head">
-      <span class="act-mid">M7</span>
-      <h3>总结与展望</h3>
-      <span class="act-range">L45–L48 · W16</span>
-      <a class="act-link" href="v2/m7/">模块页 →</a>
-    </div>
-    <p class="act-cross">W16「答辩与课程总结」跨 M6 / M7 两幕，周卡片见 <a href="#act-m6">M6 幕</a>。</p>
-  </section>
   </div>
 </div>
 
@@ -384,38 +253,118 @@ hide:
     <a class="pyv2-demo-card" href="demos/rag.html" data-anim>
       <span class="tag">流程模拟</span>
       <b>RAG：让 AI 读你的文档</b>
-      <p>文档切分 → 向量化 → 语义检索 → 拼接 Prompt → 生成回答，完整呈现 M5 的核心架构。</p>
+      <p>文档切分 → 向量化 → 语义检索 → 拼接 Prompt → 生成回答，完整呈现检索增强生成的核心架构。</p>
       <span class="go">进入演示 →</span>
     </a>
   </div>
 </div>
 
-<div class="pyv2" data-pyv2-page>
-  <h2 style="font-size:22px;">作业线与考核</h2>
-  <div style="display:grid;grid-template-columns:1.2fr 1fr;gap:22px;" class="pyv2-two">
-    <div>
-      <div class="pyv2-tl">
-        <div class="pyv2-tl-item" data-anim><b>① 数据处理脚本</b><span class="meta">W3 发布</span>
-          <p>处理真实 JSON/CSV：提取、转换、统计。数据结构选型是关键。</p></div>
-        <div class="pyv2-tl-item" data-anim><b>② API 调用项目</b><span class="meta">W6 发布</span>
-          <p>调用公开 API 获取数据并结构化处理，处理超时与错误。</p></div>
-        <div class="pyv2-tl-item" data-anim><b>③ 模块化重构</b><span class="meta">W8 发布</span>
-          <p>把单文件脚本重构为模块化项目，.env 管密钥。</p></div>
-        <div class="pyv2-tl-item v" data-anim><b>④ Prompt 工程实战</b><span class="meta">W9 发布</span>
-          <p>设计结构化 Prompt 模板，鼓励大量 AI 实验。</p></div>
-        <div class="pyv2-tl-item v" data-anim><b>⑤ RAG 迷你应用</b><span class="meta">W11 发布</span>
-          <p>小型文档问答系统：向量化、检索、生成完整链路。</p></div>
-        <div class="pyv2-tl-item v" data-anim><b>⑥ 期末大项目</b><span class="meta">W14 启动 · W16 答辩</span>
-          <p>完整 AI 应用 + AI 协作日志 + 答辩。</p></div>
+<div class="pyv2 pyv2-final" data-pyv2-page>
+  <h2 style="font-size:22px;" id="final-project">期末项目</h2>
+  <p>个人完成，两个命题<b>任选其一</b>，满分均为 100 分。在课程仓库新建分支 <code>0x04</code> 提交；不安排课堂演示。截止时间以课堂通知为准。</p>
+
+  <div class="fgrid">
+    <div class="fc accent">
+      <span class="ftag">命题一 · 基础路径</span>
+      <b class="ftitle">既有数据分析增强</b>
+      <p>在 <code>0x02</code> 爬虫与 <code>0x03</code> 可视化作业基础上继续完善，不能原样重交。</p>
+      <ol>
+        <li>增加数据去重，处理至少两类异常或边界情况（空数据、缺失字段、非法数值、请求超时、解析失败等）</li>
+        <li>回答 <b>2 个分析问题</b>，完成 <b>2 幅</b>规范图表（含标题、轴名、单位）</li>
+        <li>导出清洗后的数据与统计结果（CSV 或 JSON）</li>
+        <li>核心逻辑整理为职责清楚的函数</li>
+        <li><b>独立测试文件</b>，至少 3 个用例，覆盖正常输入与边界输入</li>
+        <li>报告中标注本次新增或重构的内容，解释清洗规则、图表结论和程序局限</li>
+      </ol>
+      <p class="small">参考增量工作量 4–6 小时，适合希望巩固已有作业、以较低投入完成的同学。</p>
+    </div>
+
+    <div class="fc accent-v">
+      <span class="ftag v">命题二 · 综合路径</span>
+      <b class="ftitle">完整 Python 应用</b>
+      <p>用 Python（可结合 HTML/JS 等其他语言）独立完成一个<b>可交互、可持久化、可测试</b>的完整应用。命令行界面即可，GUI/Web 为可选加分项。</p>
+      <p class="fgroup" style="margin-top:10px;">选题方向（任选其一，也可自拟）</p>
+      <table>
+        <tr><th>方向</th><th>示例</th><th>核心流程</th></tr>
+        <tr><td><b>游戏</b></td><td>回合制 / 文字冒险 / 棋类</td><td>读取配置 → 回合交互 → 显示状态 → 存档/读档</td></tr>
+        <tr><td><b>备份工具</b></td><td>目录增量备份与同步</td><td>扫描 → 对比快照 → 同步计划 → 预演/执行 → 日志</td></tr>
+        <tr><td><b>照片整理工具</b></td><td>按日期/地点/重复照片归类</td><td>读取 EXIF → 去重分组 → 整理计划 → 执行记录</td></tr>
+        <tr><td>文件/文本工具</td><td>批量重命名、笔记管理</td><td>扫描/输入 → 处理 → 输出 → 保存状态</td></tr>
+        <tr><td>学习管理</td><td>题库错题训练</td><td>导入 → 练习 → 判分查询 → 保存历史</td></tr>
+        <tr><td>数据研究</td><td>多源数据对比分析</td><td>获取 → 清洗统计 → 图表结论 → 报告</td></tr>
+      </table>
+      <p class="small">自拟题目须在 README 说明用户、解决的问题和核心流程；核心工作量必须来自自己的需求处理、状态变化和程序逻辑。参考增量工作量 10–16 小时。</p>
+    </div>
+  </div>
+
+  <div class="fc" style="margin-top:18px;">
+    <b class="fsub">命题二必做要求</b>
+    <div class="fgrid">
+      <div>
+        <p class="fgroup">A. 完整闭环</p>
+        <ol>
+          <li>一句话说清「谁使用、解决什么问题」</li>
+          <li>跑通「输入/读取 → 核心处理 → 输出/展示 → 保存」</li>
+          <li>至少 <b>3 项相互关联</b>的功能</li>
+        </ol>
+        <p class="fgroup">B. 工程化</p>
+        <ol start="4">
+          <li>用 JSON/CSV 保存跨运行的状态或结果</li>
+          <li>合理处理空输入、文件不存在、非法格式</li>
+          <li><b>配置分离</b>：路径、规则、参数不硬编码</li>
+          <li><b>运行日志</b>：记录关键运行信息与错误</li>
+          <li>按职责拆分模块，用函数组织核心逻辑</li>
+        </ol>
+      </div>
+      <div>
+        <p class="fgroup">C. 测试与复现</p>
+        <ol start="9">
+          <li>随附可离线运行的样例数据，教师无需联网、无需个人文件即可复跑</li>
+          <li>不硬编码个人绝对路径，按 README 可从干净副本重跑</li>
+        </ol>
+        <p class="fgroup">D. 文档</p>
+        <ol start="11">
+          <li><code>README.md</code>：选题、功能、环境、运行命令、目录说明</li>
+          <li><code>REPORT.md</code>：需求、设计、<b>至少 2 个核心函数讲解</b>、一项设计取舍、测试结果与局限</li>
+          <li><code>DESIGN.md</code>：模块职责、核心数据流</li>
+        </ol>
       </div>
     </div>
-    <div data-anim>
-      <h3 style="margin-bottom:6px;">期末项目池（五选一）</h3>
-      <p>AI 知识库助手（RAG）· 智能学伴（Function Calling）· AI 创意工坊（多模态）· 智能数据分析师（NL2Code）· AI 客服机器人</p>
-      <h3 style="margin:14px 0 6px;">AI 协作</h3>
-      <p>全课程鼓励 AI 协作开发，同时坚持一条底线：<b>提交的每一行代码，你都要能解释「干什么、为什么」</b>。</p>
-      <h3 style="margin:14px 0 6px;">课件与课堂</h3>
-      <p>每周课件见上方「8 幕 × 16 周 · 课程时间线」板块；课程相关安排以课堂说明为准。</p>
+    <p class="small">可选拓展（不计入必做）：图形界面、Web 前端、AI 功能、增量构建、回放/撤销、多源数据融合等，只按完成质量评价。</p>
+  </div>
+
+  <div class="fc accent-g" style="margin-top:18px;">
+    <b class="fsub">AI 协作要求（两命题共同必做）</b>
+    <ol>
+      <li>使用 AI 时，提交 <code>AI_LOG.md</code>，记录关键提示词、AI 输出中的问题、你的修改及原因</li>
+      <li><b>保留原始对话</b>（导出文件、截图或链接均可）</li>
+    </ol>
+  </div>
+
+  <div class="fgrid3">
+    <div class="fc">
+      <b class="fsub">提交清单</b>
+      <pre><code>仓库分支 0x04/
+├─ README.md
+├─ REPORT.md
+├─ DESIGN.md            # 命题二必交
+├─ AI_LOG.md            # AI对话记录
+├─ pyproject.toml 或 requirements.txt
+├─ src/ 或 app/         # 源代码
+├─ tests/ 或 test_*.py  # 独立测试文件
+├─ data/                # 离线样例数据
+└─ output/              # 运行输出、图表或报告</code></pre>
+      <p class="small">不提交 <code>.venv/</code>、缓存、密钥、口令、隐私数据或无关大文件；引用他人代码、数据或素材须注明来源与许可。</p>
+    </div>
+    <div class="fc">
+      <b class="fsub">建议节奏</b>
+      <table>
+        <tr><th>阶段</th><th>完成内容</th></tr>
+        <tr><td>第 1 周</td><td>确定命题与选题，写出用户和核心流程，跑通最小闭环</td></tr>
+        <tr><td>第 2 周</td><td>完成关联功能、配置、日志与存档</td></tr>
+        <tr><td>第 3 周</td><td>补边界处理、独立测试、文档与复现检查</td></tr>
+      </table>
+      <p class="small">进度落后时，先保住核心闭环，再删减非必要扩展，不以牺牲可运行性换取功能数量。</p>
     </div>
   </div>
 </div>

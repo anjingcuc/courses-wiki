@@ -33,6 +33,10 @@ CHAPTERS = WM["chapters"]
 
 CONSUMER_COUNT = 5  # A–E；--check 的 OK 文案与测试据此
 
+# 主页时间线呈现的模块（幕）。M5–M7 的周映射仍留在 week-map.json 中供其他消费点使用，
+# 只是不再在 docs/python.md 渲染周卡片。
+HOMEPAGE_MODULES = ["m0", "m1", "m2", "m3", "m4"]
+
 
 def wnum(w):  # "w05" -> 5
     return int(w["week"][1:])
@@ -200,7 +204,10 @@ def replace_marked(text, begin, end, block, bootstrap):
 
 
 def sync_homepage(text):
-    for mod in ["m0", "m1", "m2", "m3", "m4", "m5", "m6"]:
+    # 主页时间线只呈现 M0–M4：M5/M6/M7（AI 应用开发、综合项目实战、总结与展望）
+    # 已不在本学期课堂讲授范围内，期末要求改为主页「期末项目」板块单独说明。
+    # week-map.json 仍保留 W09–W16 的映射，供周课件、模块页与《蟒蛇远征》关卡表继续使用。
+    for mod in HOMEPAGE_MODULES:
         begin = f"<!-- WEEKMAP:BEGIN cards:{mod} -->"
         end = f"<!-- WEEKMAP:END cards:{mod} -->"
         block = gen_cards_block(mod)
